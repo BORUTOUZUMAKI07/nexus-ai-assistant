@@ -39,7 +39,7 @@ async function submitPassword() {
   fireEvent.change(screen.getByLabelText(/email address/i), {
     target: { value: "totp@example.com" },
   })
-  fireEvent.change(screen.getByLabelText(/password/i), {
+  fireEvent.change(screen.getByLabelText("Password"), {
     target: { value: "password123" },
   })
   fireEvent.click(screen.getByRole("button", { name: /sign in/i }))
