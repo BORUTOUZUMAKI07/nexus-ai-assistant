@@ -30,7 +30,7 @@ describe("sign-in form accessibility", () => {
 
   it("associates every visible label with its input", () => {
     render(<SignInPage />)
-    for (const name of [/email address/i, /password/i]) {
+    for (const name of ["Email address", "Password"]) {
       const input = screen.getByLabelText(name)
       expect(input.tagName).toBe("INPUT")
       expect(input).toHaveAttribute("id")
