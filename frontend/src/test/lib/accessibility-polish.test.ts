@@ -36,6 +36,20 @@ describe("accessibility polish — styles and toaster configuration", () => {
     )
   })
 
+  it("snaps scroll-reveal hidden so every pass can animate in again", () => {
+    const hidden = css.match(
+      /:where\([^)]*\)\s*\.sr\s*\{([^}]*)\}/
+    )
+    expect(hidden).not.toBeNull()
+    expect(hidden?.[1]).not.toMatch(/transition\s*:/)
+
+    const shown = css.match(
+      /:where\([^)]*\)\s*\.sr\.in-view\s*\{([^}]*)\}/
+    )
+    expect(shown).not.toBeNull()
+    expect(shown?.[1]).toMatch(/transition\s*:/)
+  })
+
   it("lifts the toaster above the fixed mobile composer without changing desktop", () => {
     const source = read("components/ui/sonner.tsx")
     expect(source).toContain("mobileOffset")
