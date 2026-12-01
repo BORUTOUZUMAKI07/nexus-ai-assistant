@@ -18,7 +18,7 @@ redis_client: redis.Redis = redis.from_url(
     settings.REDIS_URL,
     encoding="utf-8",
     decode_responses=True,
-    max_connections=20,
+    max_connections=settings.REDIS_MAX_CONNECTIONS,
     protocol=2,
     socket_connect_timeout=2.0,
     socket_timeout=2.0,
