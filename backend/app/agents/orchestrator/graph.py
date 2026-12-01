@@ -18,8 +18,8 @@ from typing import Any, Literal
 import structlog
 from backend.app.core.config import settings
 from backend.app.core.redaction import redact_dsn
-from psycopg import AsyncConnection
 from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
 
 try:
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -48,7 +48,6 @@ from backend.app.agents.orchestrator.nodes import (
     synthesizer_node,
     tool_node,
 )
-from backend.app.agents.orchestrator.resilient_checkpointer import ResilientPostgresSaver
 from backend.app.agents.orchestrator.retry_policy import (
     TIMEOUTS,
     policy_for,
@@ -524,23 +523,67 @@ def _resolve_checkpoint_dsn_candidates() -> tuple[str, str | None]:
     return preferred, None
 
 
-async def _open_checkpointer(dsn: str) -> Any:
-    """Connect, wrap and ``setup()`` a checkpointer, releasing the socket on failure.
+if AsyncPostgresSaver is not None:
 
-    A failed ``setup()`` leaves an open psycopg connection, which would leak a
-    pooler slot on every retry of the session-mode attempt.
-    """
-    conn = await AsyncConnection.connect(
-        dsn,
-        autocommit=True,
-        prepare_threshold=None,
-        row_factory=dict_row,
+    class PooledAsyncPostgresSaver(AsyncPostgresSaver):
+        """AsyncPostgresSaver backed by a psycopg pool for concurrent checkpoint I/O.
+
+        LangGraph 3.2.x serializes all saver operations through ``self.lock`` in
+        ``_cursor()``, even when ``conn`` is an ``AsyncConnectionPool``. That keeps a
+        single connection safe but defeats pool concurrency. For pool-backed savers we
+        skip the global lock and rely on per-connection checkout from the pool.
+        """
+
+        def __init__(
+            self,
+            pool: AsyncConnectionPool,
+            *,
+            serde: Any = None,
+        ) -> None:
+            super().__init__(conn=pool, serde=serde)
+            self.pool = pool
+
+        @asynccontextmanager
+        async def _cursor(self, *, pipeline: bool = False):  # type: ignore[override]
+            from langgraph.checkpoint.postgres import _ainternal
+
+            if isinstance(self.conn, AsyncConnectionPool) and not pipeline and not self.pipe:
+                async with _ainternal.get_connection(self.conn) as conn:
+                    async with conn.cursor(binary=True, row_factory=dict_row) as cur:
+                        yield cur
+                return
+            async with super()._cursor(pipeline=pipeline) as cur:
+                yield cur
+
+        async def aclose(self) -> None:
+            if not self.pool.closed:
+                await self.pool.close()
+
+else:  # pragma: no cover - dependency missing
+
+    class PooledAsyncPostgresSaver:  # type: ignore[no-redef]
+        """Placeholder when langgraph-checkpoint-postgres is unavailable."""
+
+
+async def _open_checkpointer(dsn: str) -> Any:
+    """Open a pooled checkpointer and run setup, closing the pool on failure."""
+    if AsyncPostgresSaver is None:
+        raise RuntimeError("langgraph-checkpoint-postgres is not installed")
+
+    pool = AsyncConnectionPool(
+        conninfo=dsn,
+        min_size=1,
+        max_size=settings.LANGGRAPH_CHECKPOINT_POOL_MAX_SIZE,
+        kwargs={
+            "autocommit": True,
+            "prepare_threshold": None,
+            "row_factory": dict_row,
+        },
+        open=False,
+        check=AsyncConnectionPool.check_connection,
     )
-    checkpointer = ResilientPostgresSaver(
-        dsn=dsn,
-        conn=conn,
-        saver_factory=AsyncPostgresSaver,
-    )
+    await pool.open()
+    checkpointer = PooledAsyncPostgresSaver(pool)
     try:
         await checkpointer.setup()
     except Exception:
@@ -553,19 +596,14 @@ async def _open_checkpointer(dsn: str) -> Any:
 async def lifespan_graph() -> AsyncIterator[None]:
     """
     FastAPI lifespan-compatible context manager.
-    Opens the AsyncPostgresSaver checkpointer connection (durable short-term
-    memory) shared across the app, and compiles the workflow graph.
+    Opens a pooled AsyncPostgresSaver checkpointer (durable short-term memory)
+    shared across the app, and compiles the workflow graph.
     Call from main.py lifespan.
 
-    Note on the installed langgraph-checkpoint-postgres (3.1.x): AsyncPostgresSaver
-    is bound to a single psycopg AsyncConnection — it exposes no pool API, so all
-    threads share one checkpointer connection (safe: async ops serialise at the
-    protocol level; throughput is bounded by that connection).
-
-    That single long-lived connection is wrapped in a ResilientPostgresSaver,
-    which replaces it if the server closes it. Without that, one reaped socket
-    kills every subsequent stream with "server closed the connection
-    unexpectedly" — see resilient_checkpointer.py for the full account.
+    The checkpointer uses a psycopg AsyncConnectionPool so concurrent chat runs can
+    read/write checkpoints without serializing on one connection. PooledAsyncPostgresSaver
+    removes AsyncPostgresSaver's global cursor lock for pool mode while keeping per-
+    connection safety. The pool handles connection lifecycle and health checks.
 
     Production behaviour is fail-fast: if the Postgres checkpointer is missing or
     cannot connect, startup ABORTS instead of silently degrading to MemorySaver
@@ -591,10 +629,8 @@ async def lifespan_graph() -> AsyncIterator[None]:
 
     if AsyncPostgresSaver is not None:
         try:
-            # `_open_checkpointer` owns the connection details (autocommit,
-            # `prepare_threshold=None` for poolers, releasing the socket when
-            # `setup()` fails) and the ResilientPostgresSaver wrapper — see its
-            # docstring for why each of those is load-bearing.
+            # `_open_checkpointer` owns pool creation, checkpointer setup, and
+            # cleanup on failure so retries don't leak pooler connections.
             try:
                 checkpointer = await _open_checkpointer(pg_dsn)
             except Exception as upgraded_exc:
@@ -608,9 +644,9 @@ async def lifespan_graph() -> AsyncIterator[None]:
                         "The session-mode port (5432) of this pooler is not "
                         "reachable, so the checkpointer is using the "
                         "transaction-mode DSN from DATABASE_URL instead. "
-                        "ResilientPostgresSaver reconnects if the pooler reaps "
-                        "the socket. Set LANGGRAPH_CHECKPOINT_DSN to a "
-                        "session-mode or direct DSN to remove this fallback."
+                        "Pool health checks replace dead connections, but a "
+                        "session-mode or direct DSN is still preferred. Set "
+                        "LANGGRAPH_CHECKPOINT_DSN to remove this fallback."
                     ),
                 )
                 checkpointer = await _open_checkpointer(pooler_fallback_dsn)

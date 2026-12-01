@@ -159,12 +159,14 @@ def redis_backend():
     dynamically, so swapping both the client and the singleton here routes every
     cache-backed code path (refresh-token guards, revocation) to the container.
     """
+    from backend.app.core.config import settings
+
     url = get_redis_url("nexus_redis")
     cache_module.redis_client = redis.from_url(
         url,
         encoding="utf-8",
         decode_responses=True,
-        max_connections=20,
+        max_connections=settings.REDIS_MAX_CONNECTIONS,
         protocol=2,
         socket_connect_timeout=2.0,
         socket_timeout=2.0,

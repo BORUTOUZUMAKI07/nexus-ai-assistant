@@ -48,3 +48,11 @@ def test_missing_redis_py_fails_import_instead_of_installing_a_fake():
 
     assert result.returncode != 0, "import must fail loudly when redis-py is missing"
     assert "ModuleNotFoundError" in result.stderr
+
+
+def test_redis_pool_size_is_configurable_with_safe_default():
+    from backend.app.core.config import settings
+    from backend.app.infrastructure.cache import redis_client as module
+
+    assert settings.REDIS_MAX_CONNECTIONS == 20
+    assert module.redis_client.connection_pool.max_connections == settings.REDIS_MAX_CONNECTIONS
