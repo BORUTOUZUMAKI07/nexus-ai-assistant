@@ -279,45 +279,68 @@ def test_provider_failure_reports_failed_channel_not_dev(monkeypatch):
     """A configured-but-broken provider must not masquerade as the dev sink."""
     from backend.app.services.notifications import email as mod
 
-    monkeypatch.setattr(mod.settings, "RESEND_API_KEY", "")
-    monkeypatch.setattr(mod.settings, "SMTP_USER", "user")
-    monkeypatch.setattr(mod.settings, "SMTP_PASSWORD", "pass")
-    monkeypatch.setattr(mod.settings, "SMTP_TLS", False)
-    monkeypatch.setattr(mod.settings, "SMTP_PORT", 587)
+    monkeypatch.setattr(mod.settings, "GOOGLE_OAUTH_CLIENT_ID", "client-id")
+    monkeypatch.setattr(mod.settings, "GOOGLE_OAUTH_CLIENT_SECRET", "client-secret")
+    monkeypatch.setattr(mod.settings, "GMAIL_REFRESH_TOKEN", "refresh-token")
+    monkeypatch.setattr(mod.settings, "EMAIL_FROM", "sender@example.com")
 
-    class _BoomSMTP:
-        def __init__(self, *args, **kwargs):
-            raise OSError("smtp.internal.host connection refused")
+    class _Resp:
+        status_code = 500
+        text = "gmail.googleapis.com connection refused"
+        is_success = False
 
-    monkeypatch.setattr(mod, "SMTP", _BoomSMTP)
+        def json(self):
+            return {"access_token": "access-token"}
+
+    class _FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, **kwargs):
+            if url == mod.settings.GMAIL_TOKEN_URL:
+                return _Resp()
+            return _Resp()
+
+    monkeypatch.setattr(mod.httpx, "AsyncClient", lambda *a, **k: _FakeClient())
 
     result = _await(mod.email_service.send("a@b.com", "s", "<p>x</p>"))
 
     assert result["sent"] is False
     assert result["channel"] == "failed"
     # The provider error text names a host and must not reach the caller.
-    assert "smtp.internal.host" not in result["message"]
+    assert "gmail.googleapis.com" not in result["message"]
 
 
 def test_no_provider_still_uses_the_dev_channel(monkeypatch):
     from backend.app.services.notifications import email as mod
 
-    monkeypatch.setattr(mod.settings, "RESEND_API_KEY", "")
-    monkeypatch.setattr(mod.settings, "SMTP_USER", "")
-    monkeypatch.setattr(mod.settings, "SMTP_PASSWORD", "")
+    monkeypatch.setattr(mod.settings, "GOOGLE_OAUTH_CLIENT_ID", "")
+    monkeypatch.setattr(mod.settings, "GOOGLE_OAUTH_CLIENT_SECRET", "")
+    monkeypatch.setattr(mod.settings, "GMAIL_REFRESH_TOKEN", "")
 
     result = _await(mod.email_service.send("a@b.com", "s", "<p>x</p>"))
 
     assert result["channel"] == "dev"
 
 
-def test_resend_rejection_reports_failed_without_leaking_the_provider(monkeypatch):
+def test_gmail_rejection_reports_failed_without_leaking_the_provider(monkeypatch):
     from backend.app.services.notifications import email as mod
 
-    monkeypatch.setattr(mod.settings, "RESEND_API_KEY", "test-key")
+    monkeypatch.setattr(mod.settings, "GOOGLE_OAUTH_CLIENT_ID", "client-id")
+    monkeypatch.setattr(mod.settings, "GOOGLE_OAUTH_CLIENT_SECRET", "client-secret")
+    monkeypatch.setattr(mod.settings, "GMAIL_REFRESH_TOKEN", "refresh-token")
+    monkeypatch.setattr(mod.settings, "EMAIL_FROM", "sender@example.com")
 
     class _Resp:
         status_code = 500
+        text = "oauth2.googleapis.com internal error refresh-token"
+
+        @property
+        def is_success(self):
+            return False
 
     class _FakeClient:
         async def __aenter__(self):
@@ -335,7 +358,8 @@ def test_resend_rejection_reports_failed_without_leaking_the_provider(monkeypatc
 
     assert result["channel"] == "failed"
     assert "500" not in result["message"]
-    assert "api.resend.com" not in result["message"]
+    assert "oauth2.googleapis.com" not in result["message"]
+    assert "refresh-token" not in result["message"]
 
 
 # ─── #9 TOTP replay ──────────────────────────────────────────────────────────

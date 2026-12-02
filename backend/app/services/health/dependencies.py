@@ -174,10 +174,14 @@ def _langsmith_status() -> dict[str, Any]:
 
 
 def _email_status() -> dict[str, Any]:
-    if settings.RESEND_API_KEY:
-        return {"status": OK, "channel": "resend"}
-    if settings.SMTP_USER and settings.SMTP_PASSWORD:
-        return {"status": OK, "channel": "smtp"}
+    sender = getattr(settings, "GMAIL_FROM", None) or getattr(settings, "EMAIL_FROM", None)
+    if (
+        getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", None)
+        and getattr(settings, "GOOGLE_OAUTH_CLIENT_SECRET", None)
+        and getattr(settings, "GMAIL_REFRESH_TOKEN", None)
+        and sender
+    ):
+        return {"status": OK, "channel": "gmail"}
     return {"status": NOT_CONFIGURED, "channel": "dev_sink"}
 
 

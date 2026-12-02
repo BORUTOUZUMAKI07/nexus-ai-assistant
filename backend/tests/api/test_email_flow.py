@@ -1,7 +1,7 @@
 """
 Unit tests for email-verification + password-reset token flows (fail-open):
 signed tokens, wrong-purpose rejection, uniform forgot-password envelopes, and
-dev-channel magic links — no SMTP/Resend required.
+dev-channel magic links — no real email provider required.
 """
 import asyncio
 from datetime import timedelta
@@ -179,7 +179,7 @@ async def test_forgot_password_envelope_is_identical_for_known_and_unknown(
     """The known-address branch must not be distinguishable by response body.
 
     The old code returned the mail service's result verbatim, so the known
-    branch leaked ``channel: dev`` (or an SMTP error) while the unknown branch
+    branch leaked ``channel: dev`` (or a provider error) while the unknown branch
     returned ``sent: False, channel: noop``. Any deviation here -- an extra
     key, a different ``sent`` -- is the enumeration oracle returning.
     """
