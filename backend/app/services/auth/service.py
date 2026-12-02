@@ -55,9 +55,10 @@ _REPLAY_POLL_SECONDS = 0.05
 # The password-reset route only needs the mail-send to complete synchronously in
 # local dev, where it returns a dev link the UI follows. In production the send
 # is fire-and-forget so the known-address and unknown-address branches take
-# comparable time (a synchronous SMTP round trip is a timing oracle for account
-# existence even when the response body is identical). Tasks are kept alive in a
-# module-level set so the event loop cannot garbage-collect one mid-flight.
+# comparable time (a synchronous Gmail HTTPS round trip is a timing oracle for
+# account existence even when the response body is identical). Tasks are kept
+# alive in a module-level set so the event loop cannot garbage-collect one
+# mid-flight.
 _EMAIL_TASKS: set["asyncio.Task[None]"] = set()
 
 
@@ -437,8 +438,8 @@ class AuthService:
             envelope["dev_link"] = link
             await send_coro
         else:
-            # Fire-and-forget. Awaiting a synchronous SMTP round trip on the
-            # known-address branch only is a timing oracle for account
+            # Fire-and-forget. Awaiting a synchronous Gmail HTTPS round trip on
+            # the known-address branch only is a timing oracle for account
             # existence even when the response body is byte-identical.
             _dispatch_email(send_coro)
         return envelope

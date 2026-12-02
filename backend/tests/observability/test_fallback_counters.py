@@ -28,7 +28,13 @@ async def test_email_dev_sink_is_counted(monkeypatch):
     monkeypatch.setattr(
         email_mod,
         "settings",
-        SimpleNamespace(RESEND_API_KEY=None, SMTP_USER=None, SMTP_PASSWORD=None, EMAIL_FROM="from@example.com"),
+        SimpleNamespace(
+            GOOGLE_OAUTH_CLIENT_ID=None,
+            GOOGLE_OAUTH_CLIENT_SECRET=None,
+            GMAIL_REFRESH_TOKEN=None,
+            EMAIL_FROM="from@example.com",
+            EMAIL_FROM_NAME="Nexus AI Assistant",
+        ),
     )
 
     result = await email_mod.EmailService().send("to@example.com", "subject", "<p>body</p>", "body")

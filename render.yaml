@@ -116,19 +116,14 @@ services:
         sync: false
       - key: APP_PUBLIC_URL
         sync: false
-      # Email (verification, invites, shares).
-      - key: SMTP_HOST
+      # Email (verification, invites, shares) via Gmail API over HTTPS. Reuses the
+      # Google OAuth client above; GMAIL_REFRESH_TOKEN is a separate gmail.send grant.
+      - key: GMAIL_REFRESH_TOKEN
         sync: false
-      - key: SMTP_PORT
-        sync: false
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
-      - key: SMTP_TLS
-        value: "true"
       - key: EMAIL_FROM
         sync: false
+      - key: EMAIL_FROM_NAME
+        value: "Nexus AI Assistant"
       # MCP mount.
       - key: MCP_AUTH_ENABLED
         value: "true"

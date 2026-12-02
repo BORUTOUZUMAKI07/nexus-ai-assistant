@@ -1013,14 +1013,25 @@ class Settings(BaseSettings):
     PDF_VISION_MAX_TOKENS: int = Field(default=2048)
     PDF_VISION_TIMEOUT_SECONDS: float = Field(default=90.0)
 
-    # ── Email (Free Gmail SMTP or Resend) ──────────────────────────────────────
-    SMTP_HOST: str = Field(default="smtp.gmail.com")
-    SMTP_PORT: int = Field(default=587)
-    SMTP_USER: str | None = None
-    SMTP_PASSWORD: str | None = None
-    SMTP_TLS: bool = Field(default=True)
-    RESEND_API_KEY: str | None = None
+    # ── Email (Gmail API over HTTPS) ───────────────────────────────────────────
+    # Render Free blocks outbound SMTP ports, so mail is sent through Gmail's
+    # HTTPS API. The Google OAuth client above is reused; GMAIL_REFRESH_TOKEN is
+    # a separate one-time grant scoped to
+    # https://www.googleapis.com/auth/gmail.send (never the sign-in token).
+    # EMAIL_FROM must be the authenticated mailbox or a verified Gmail alias.
+    # Source: https://developers.google.com/workspace/gmail/api/guides/sending
+    GMAIL_REFRESH_TOKEN: str | None = Field(
+        default=None, description="Admin Gmail refresh token granted the gmail.send scope"
+    )
+    GMAIL_TOKEN_URL: str = Field(default="https://oauth2.googleapis.com/token")
+    GMAIL_API_URL: str = Field(
+        default="https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
+    )
+    # Accepted alias for deployments that follow the other Nexus projects'
+    # GMAIL_FROM naming. EMAIL_FROM remains the default so existing configs work.
+    GMAIL_FROM: str | None = Field(default=None)
     EMAIL_FROM: str = Field(default="noreply@nexus-assistant.ai")
+    EMAIL_FROM_NAME: str = Field(default="Nexus AI Assistant")
 
     # ── MCP ────────────────────────────────────────────────────────────────────
     MCP_SERVER_NAME: str = Field(default="nexus-mcp")

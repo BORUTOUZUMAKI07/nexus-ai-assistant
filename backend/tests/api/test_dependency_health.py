@@ -24,7 +24,12 @@ EXPECTED_SERVICES = {
     "storage",
     "email",
 }
-SECRET_MARKERS = ("secret-mem0-value", "secret-ls-value", "secret-sr-value", "secret-smtp-value")
+SECRET_MARKERS = (
+    "secret-mem0-value",
+    "secret-ls-value",
+    "secret-sr-value",
+    "secret-gmail-refresh",
+)
 
 
 class FakeMemoryClient:
@@ -45,9 +50,10 @@ class FakeSettings:
     SUPABASE_URL = "https://db.example.com"
     SUPABASE_SERVICE_ROLE_KEY = "secret-sr-value"
     STORAGE_BUCKET = "nexus-files"
-    RESEND_API_KEY = None
-    SMTP_USER = "user@example.com"
-    SMTP_PASSWORD = "secret-smtp-value"
+    GOOGLE_OAUTH_CLIENT_ID = "google-client-id"
+    GOOGLE_OAUTH_CLIENT_SECRET = "secret-google-client"
+    GMAIL_REFRESH_TOKEN = "secret-gmail-refresh"
+    EMAIL_FROM = "sender@example.com"
     HEALTH_DEPENDENCIES_CACHE_TTL_SECONDS = 30.0
     HEALTH_DEPENDENCIES_TIMEOUT_SECONDS = 2.0
 
@@ -185,6 +191,13 @@ async def test_collect_marks_degraded_when_a_probe_fails(monkeypatch):
     assert result["status"] == "degraded"
     assert result["services"]["database"]["status"] == "degraded"
     assert result["services"]["redis"]["status"] == "ok"
+
+
+def test_email_status_names_gmail_only_when_the_send_grant_is_complete(monkeypatch):
+    assert deps._email_status() == {"status": "ok", "channel": "gmail"}
+
+    monkeypatch.setattr(deps.settings, "GMAIL_REFRESH_TOKEN", "")
+    assert deps._email_status() == {"status": "not_configured", "channel": "dev_sink"}
 
 
 def test_existing_redis_fail_open_counter_is_surfaced(monkeypatch):
