@@ -378,6 +378,17 @@ export default function SignInPage() {
             </div>
           </div>
 
+          {mode === "login" && !awaitingTwoFactor && (
+            <div className="text-right">
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-[var(--accent-ink)] hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
+          )}
+
           {awaitingTwoFactor && (
             <div>
               <label htmlFor="signin-two-factor-code" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
