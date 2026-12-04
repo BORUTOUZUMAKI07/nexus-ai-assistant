@@ -100,6 +100,81 @@ class UserSettingsService:
             logger.warning("mem0_get_history_failed", mem0_id=memory.mem0_id, error=str(exc))
             return []
 
+    async def list_memory_items(
+        self,
+        user_id: UUID,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        include_archived: bool = False,
+    ):
+        from backend.app.services.memory.canonical import CanonicalMemoryService
+
+        return await CanonicalMemoryService(session=self._repo.session).list_items(
+            user_id, limit=limit, offset=offset, include_archived=include_archived
+        )
+
+    async def list_memory_episodes(
+        self,
+        user_id: UUID,
+        *,
+        conversation_id: UUID | None = None,
+        limit: int = 20,
+        offset: int = 0,
+        include_archived: bool = False,
+    ):
+        from backend.app.services.memory.canonical import CanonicalMemoryService
+
+        return await CanonicalMemoryService(session=self._repo.session).list_episodes(
+            user_id,
+            conversation_id=conversation_id,
+            limit=limit,
+            offset=offset,
+            include_archived=include_archived,
+        )
+
+    async def list_memory_procedures(
+        self,
+        user_id: UUID,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        include_archived: bool = False,
+    ):
+        from backend.app.services.memory.canonical import CanonicalMemoryService
+
+        return await CanonicalMemoryService(session=self._repo.session).list_procedures(
+            user_id, limit=limit, offset=offset, include_archived=include_archived
+        )
+
+    async def list_memory_working_sets(
+        self,
+        user_id: UUID,
+        *,
+        conversation_id: UUID | None = None,
+        limit: int = 20,
+        offset: int = 0,
+        include_archived: bool = False,
+    ):
+        from backend.app.services.memory.canonical import CanonicalMemoryService
+
+        return await CanonicalMemoryService(session=self._repo.session).list_working_sets(
+            user_id,
+            conversation_id=conversation_id,
+            limit=limit,
+            offset=offset,
+            include_archived=include_archived,
+        )
+
+    async def list_memory_audit(
+        self, user_id: UUID, *, limit: int = 50, offset: int = 0
+    ):
+        from backend.app.services.memory.canonical import CanonicalMemoryService
+
+        return await CanonicalMemoryService(session=self._repo.session).list_audit(
+            user_id, limit=limit, offset=offset
+        )
+
     async def list_api_keys(self, user_id: UUID, *, limit: int = 50, offset: int = 0):
         return await self._repo.get_api_keys(user_id, limit=limit, offset=offset)
 
