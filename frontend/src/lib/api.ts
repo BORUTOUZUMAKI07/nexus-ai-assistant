@@ -150,6 +150,101 @@ export interface UserMemoryCreate {
   source_conversation_id?: string | null;
 }
 
+export interface MemoryProvenance {
+  source?: string;
+  actor?: string;
+  conversation_id?: string | null;
+  message_ids?: string[];
+  trace_id?: string | null;
+  model?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+export interface CanonicalMemoryItem {
+  id: string;
+  user_id: string;
+  content: string;
+  category: string;
+  scope: string;
+  confidence: number;
+  importance: number;
+  status: string;
+  version: number;
+  source_conversation_id: string | null;
+  mem0_id: string | null;
+  provenance: Record<string, unknown>;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CanonicalMemoryEpisode {
+  id: string;
+  user_id: string;
+  conversation_id: string | null;
+  summary: string;
+  carried_state: Record<string, unknown>;
+  source_message_ids: string[];
+  span_start: string | null;
+  span_end: string | null;
+  provenance: Record<string, unknown>;
+  confidence: number;
+  importance: number;
+  status: string;
+  version: number;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CanonicalMemoryProcedure {
+  id: string;
+  user_id: string;
+  name: string;
+  trigger: string;
+  steps: string[];
+  provenance: Record<string, unknown>;
+  confidence: number;
+  importance: number;
+  success_count: number;
+  failure_count: number;
+  status: string;
+  version: number;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CanonicalMemoryWorkingSet {
+  id: string;
+  user_id: string;
+  conversation_id: string;
+  snapshot: Record<string, unknown>;
+  goal: string | null;
+  open_questions: string[];
+  artifacts: string[];
+  provenance: Record<string, unknown>;
+  status: string;
+  version: number;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CanonicalMemoryAuditEntry {
+  id: string;
+  user_id: string;
+  action: string;
+  target_kind: string;
+  target_id: string | null;
+  actor: string;
+  trace_id: string | null;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
 export interface APIKey {
   id: string;
   user_id: string;
@@ -998,6 +1093,57 @@ export async function deleteMemory(id: string): Promise<void> {
   if (!res.ok && res.status !== 404) {
     throw new Error(`Delete memory failed: ${res.status}`);
   }
+}
+
+export async function fetchCanonicalMemoryItems(): Promise<CanonicalMemoryItem[]> {
+  const res = await nexusFetch(`${API_BASE}/settings/memory/items`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`Fetch memory items failed: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchCanonicalMemoryEpisodes(
+  conversationId?: string
+): Promise<CanonicalMemoryEpisode[]> {
+  const query = conversationId
+    ? `?conversation_id=${encodeURIComponent(conversationId)}`
+    : "";
+  const res = await nexusFetch(`${API_BASE}/settings/memory/episodes${query}`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`Fetch memory episodes failed: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchCanonicalMemoryProcedures(): Promise<
+  CanonicalMemoryProcedure[]
+> {
+  const res = await nexusFetch(`${API_BASE}/settings/memory/procedures`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`Fetch memory procedures failed: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchCanonicalMemoryWorkingSets(): Promise<
+  CanonicalMemoryWorkingSet[]
+> {
+  const res = await nexusFetch(`${API_BASE}/settings/memory/working`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`Fetch working memory failed: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchCanonicalMemoryAudit(): Promise<
+  CanonicalMemoryAuditEntry[]
+> {
+  const res = await nexusFetch(`${API_BASE}/settings/memory/audit`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`Fetch memory audit failed: ${res.status}`);
+  return res.json();
 }
 
 export async function fetchAPIKeys(): Promise<APIKey[]> {

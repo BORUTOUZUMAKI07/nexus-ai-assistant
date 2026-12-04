@@ -62,6 +62,101 @@ export const mockAPIKeys = [
   },
 ]
 
+export const mockCanonicalMemoryItems = [
+  {
+    id: "mitem-1",
+    user_id: "user-1",
+    content: "Prefers TypeScript examples",
+    category: "preference",
+    scope: "user",
+    confidence: 0.9,
+    importance: 0.6,
+    status: "active",
+    version: 1,
+    source_conversation_id: "conv-1",
+    mem0_id: "mem0-1",
+    provenance: { source: "mem0" },
+    expires_at: null,
+    created_at: "2026-09-01T10:00:00Z",
+    updated_at: "2026-09-01T10:00:00Z",
+  },
+]
+
+export const mockCanonicalMemoryEpisodes = [
+  {
+    id: "mep-1",
+    user_id: "user-1",
+    conversation_id: "conv-1",
+    summary: "Debugged a flaky deploy and agreed to pin the runtime.",
+    carried_state: {},
+    source_message_ids: ["msg-1", "msg-2"],
+    span_start: null,
+    span_end: null,
+    provenance: { source: "compaction" },
+    confidence: 0.7,
+    importance: 0.6,
+    status: "active",
+    version: 1,
+    expires_at: null,
+    created_at: "2026-09-02T10:00:00Z",
+    updated_at: "2026-09-02T10:00:00Z",
+  },
+]
+
+export const mockCanonicalMemoryProcedures = [
+  {
+    id: "mproc-1",
+    user_id: "user-1",
+    name: "research-web-search",
+    trigger: "Compare two frameworks",
+    steps: ["1. web_search", "2. fetch_page", "3. summarise"],
+    provenance: { source: "tool" },
+    confidence: 0.8,
+    importance: 0.6,
+    success_count: 3,
+    failure_count: 1,
+    status: "active",
+    version: 2,
+    expires_at: null,
+    created_at: "2026-09-03T10:00:00Z",
+    updated_at: "2026-09-04T10:00:00Z",
+  },
+]
+
+export const mockCanonicalMemoryWorkingSets = [
+  {
+    id: "mwork-1",
+    user_id: "user-1",
+    conversation_id: "conv-1",
+    snapshot: { mode: "normal" },
+    goal: "Ship the memory layer",
+    open_questions: ["Which tiers ship first?"],
+    artifacts: ["migration plan"],
+    provenance: { source: "turn" },
+    status: "active",
+    version: 2,
+    expires_at: null,
+    created_at: "2026-09-05T10:00:00Z",
+    updated_at: "2026-09-05T11:00:00Z",
+  },
+]
+
+export const mockCanonicalMemoryAudit = [
+  {
+    id: "maudit-1",
+    user_id: "user-1",
+    action: "memory.item.created",
+    target_kind: "item",
+    target_id: "mitem-1",
+    actor: "system",
+    trace_id: "trace-1",
+    before: {},
+    after: { content: "Prefers TypeScript examples" },
+    details: { provenance: { source: "mem0" } },
+    created_at: "2026-09-01T10:00:00Z",
+  },
+]
+
 export const mockSessions = [
   {
     family_id: "fam-current",
@@ -742,6 +837,21 @@ export const handlers = [
   }),
   http.delete("/api/settings/memories/:id", () =>
     HttpResponse.json(null, { status: 204 })
+  ),
+  http.get("/api/settings/memory/items", () =>
+    HttpResponse.json(mockCanonicalMemoryItems)
+  ),
+  http.get("/api/settings/memory/episodes", () =>
+    HttpResponse.json(mockCanonicalMemoryEpisodes)
+  ),
+  http.get("/api/settings/memory/procedures", () =>
+    HttpResponse.json(mockCanonicalMemoryProcedures)
+  ),
+  http.get("/api/settings/memory/working", () =>
+    HttpResponse.json(mockCanonicalMemoryWorkingSets)
+  ),
+  http.get("/api/settings/memory/audit", () =>
+    HttpResponse.json(mockCanonicalMemoryAudit)
   ),
   http.get("/api/settings/keys", () => HttpResponse.json(mockAPIKeys)),
   http.post("/api/settings/keys", async ({ request }) => {
