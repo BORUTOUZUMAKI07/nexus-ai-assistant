@@ -183,6 +183,12 @@ email_service = EmailService()
 
 
 def build_email_link(route: str, token: str) -> str:
-    """Builds an absolute magic-link URL for the (then-typical) frontend route."""
-    origin = settings.APP_PUBLIC_URL or "http://localhost:3000"
+    """Builds an absolute magic-link URL for the (then-typical) frontend route.
+
+    ``APP_PUBLIC_URL`` is operator-supplied and commonly pasted with a trailing
+    slash. Concatenating it verbatim produced ``https://host//reset-password``
+    in real delivered mail; some proxies normalise that, some do not. Strip the
+    trailing slashes here so the link is canonical regardless of the env value.
+    """
+    origin = (settings.APP_PUBLIC_URL or "http://localhost:3000").rstrip("/")
     return f"{origin}{route}{token}"

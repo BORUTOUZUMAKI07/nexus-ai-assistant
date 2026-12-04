@@ -190,3 +190,35 @@ async def test_gmail_requires_the_oauth_client_and_sender_to_be_configured(monke
     result = await email_mod.EmailService().send("a@b.com", "s", "<p>x</p>")
 
     assert result["channel"] == "dev"
+
+
+def test_build_email_link_does_not_double_the_path_separator(monkeypatch):
+    """A trailing slash in APP_PUBLIC_URL must not leak into delivered mail.
+
+    Production had ``APP_PUBLIC_URL=https://host/`` and the reset email linked to
+    ``https://host//reset-password?token=...``. It happened to resolve, but the
+    non-canonical path is at the mercy of proxies and mail clients.
+    """
+    monkeypatch.setattr(
+        email_mod,
+        "settings",
+        SimpleNamespace(APP_PUBLIC_URL="https://nexus.example.com/"),
+    )
+
+    assert (
+        email_mod.build_email_link("/reset-password?token=", "abc123")
+        == "https://nexus.example.com/reset-password?token=abc123"
+    )
+
+
+def test_build_email_link_keeps_a_clean_origin_unchanged(monkeypatch):
+    monkeypatch.setattr(
+        email_mod,
+        "settings",
+        SimpleNamespace(APP_PUBLIC_URL="https://nexus.example.com"),
+    )
+
+    assert (
+        email_mod.build_email_link("/verify-email?token=", "abc123")
+        == "https://nexus.example.com/verify-email?token=abc123"
+    )
