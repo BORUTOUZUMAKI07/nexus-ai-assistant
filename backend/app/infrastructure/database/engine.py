@@ -12,6 +12,7 @@ try:
     import backend.app.domain.experiment.models  # noqa: F401
     import backend.app.domain.file.models  # noqa: F401
     import backend.app.domain.hook.models  # noqa: F401
+    import backend.app.domain.memory.models  # noqa: F401
     import backend.app.domain.optimization.models  # noqa: F401
     import backend.app.domain.org.models  # noqa: F401
     import backend.app.domain.plan.models  # noqa: F401
