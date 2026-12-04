@@ -16,6 +16,15 @@ from backend.app.domain.conversation.repository import ConversationRepository
 from backend.app.domain.experiment.models import BanditReward
 from backend.app.domain.file.models import File, FileChunk, FileMetadata
 from backend.app.domain.hook.models import HookPolicy
+from backend.app.domain.memory.models import (
+    MemoryAuditLog,
+    MemoryEdge,
+    MemoryEpisode,
+    MemoryItem,
+    MemoryProcedure,
+    MemoryWorkingSet,
+    MemoryWriteOutbox,
+)
 from backend.app.domain.org.models import Organization, OrganizationInvite, OrganizationMember
 from backend.app.domain.plan.models import Plan
 from backend.app.domain.prompt.models import PromptTemplate, PromptVersion
@@ -125,6 +134,27 @@ class AccountService:
         except Exception as exc:
             logger.warning("mem0_account_export_failed", user_id=str(user_id), error=str(exc))
 
+        # Canonical tiers are the system of record for new writes, so an export
+        # that only read user_memories + mem0 would silently miss episodes,
+        # learned procedures, working state and the audit trail.
+        canonical_items = (await self.session.exec(
+            select(MemoryItem).where(MemoryItem.user_id == user_id)
+        )).all()
+        canonical_episodes = (await self.session.exec(
+            select(MemoryEpisode).where(MemoryEpisode.user_id == user_id)
+        )).all()
+        canonical_procedures = (await self.session.exec(
+            select(MemoryProcedure).where(MemoryProcedure.user_id == user_id)
+        )).all()
+        canonical_working = (await self.session.exec(
+            select(MemoryWorkingSet).where(MemoryWorkingSet.user_id == user_id)
+        )).all()
+        canonical_audit = (await self.session.exec(
+            select(MemoryAuditLog)
+            .where(MemoryAuditLog.user_id == user_id)
+            .order_by(MemoryAuditLog.created_at.asc())
+        )).all()
+
         api_keys = (await self.session.exec(
             select(APIKey).where(APIKey.user_id == user_id)
         )).all()
@@ -177,6 +207,94 @@ class AccountService:
                 for m in memories
             ],
             "mem0_memories": mem0_memories,
+            "canonical_memory": {
+                "semantic": [
+                    {
+                        "id": str(m.id),
+                        "content": m.content,
+                        "category": m.category,
+                        "scope": m.scope,
+                        "confidence": m.confidence,
+                        "importance": m.importance,
+                        "status": m.status,
+                        "version": m.version,
+                        "source_conversation_id": (
+                            str(m.source_conversation_id) if m.source_conversation_id else None
+                        ),
+                        "provenance": m.provenance,
+                        "expires_at": m.expires_at.isoformat() if m.expires_at else None,
+                        "created_at": m.created_at.isoformat() if m.created_at else None,
+                        "updated_at": m.updated_at.isoformat() if m.updated_at else None,
+                    }
+                    for m in canonical_items
+                ],
+                "episodic": [
+                    {
+                        "id": str(e.id),
+                        "conversation_id": str(e.conversation_id) if e.conversation_id else None,
+                        "summary": e.summary,
+                        "carried_state": e.carried_state,
+                        "source_message_ids": e.source_message_ids,
+                        "confidence": e.confidence,
+                        "importance": e.importance,
+                        "status": e.status,
+                        "version": e.version,
+                        "provenance": e.provenance,
+                        "expires_at": e.expires_at.isoformat() if e.expires_at else None,
+                        "created_at": e.created_at.isoformat() if e.created_at else None,
+                    }
+                    for e in canonical_episodes
+                ],
+                "procedural": [
+                    {
+                        "id": str(p.id),
+                        "name": p.name,
+                        "trigger": p.trigger,
+                        "steps": p.steps,
+                        "confidence": p.confidence,
+                        "importance": p.importance,
+                        "success_count": p.success_count,
+                        "failure_count": p.failure_count,
+                        "status": p.status,
+                        "version": p.version,
+                        "provenance": p.provenance,
+                        "expires_at": p.expires_at.isoformat() if p.expires_at else None,
+                        "created_at": p.created_at.isoformat() if p.created_at else None,
+                    }
+                    for p in canonical_procedures
+                ],
+                "working": [
+                    {
+                        "id": str(w.id),
+                        "conversation_id": str(w.conversation_id),
+                        "snapshot": w.snapshot,
+                        "goal": w.goal,
+                        "open_questions": w.open_questions,
+                        "artifacts": w.artifacts,
+                        "status": w.status,
+                        "version": w.version,
+                        "provenance": w.provenance,
+                        "expires_at": w.expires_at.isoformat() if w.expires_at else None,
+                        "created_at": w.created_at.isoformat() if w.created_at else None,
+                    }
+                    for w in canonical_working
+                ],
+                "audit": [
+                    {
+                        "id": str(a.id),
+                        "action": a.action,
+                        "target_kind": a.target_kind,
+                        "target_id": str(a.target_id) if a.target_id else None,
+                        "actor": a.actor,
+                        "trace_id": a.trace_id,
+                        "before": a.before,
+                        "after": a.after,
+                        "details": a.details,
+                        "created_at": a.created_at.isoformat() if a.created_at else None,
+                    }
+                    for a in canonical_audit
+                ],
+            },
             "api_keys": [
                 {
                     "provider": k.provider,
@@ -262,7 +380,22 @@ class AccountService:
         await self.session.exec(delete(PromptVersion).where(PromptVersion.created_by == user_id))
         await self.session.exec(delete(PromptTemplate).where(PromptTemplate.user_id == user_id))
 
-        # 6. User-scoped rows.
+        # 6. User-scoped rows. Canonical memory tables carry live FKs to users.id
+        #    and must be cleared before the user row; edges/outbox/audit reference
+        #    the memory rows, so delete them first.
+        await self.session.exec(delete(MemoryEdge).where(MemoryEdge.user_id == user_id))
+        await self.session.exec(delete(MemoryAuditLog).where(MemoryAuditLog.user_id == user_id))
+        await self.session.exec(
+            delete(MemoryWriteOutbox).where(MemoryWriteOutbox.user_id == user_id)
+        )
+        await self.session.exec(
+            delete(MemoryWorkingSet).where(MemoryWorkingSet.user_id == user_id)
+        )
+        await self.session.exec(
+            delete(MemoryProcedure).where(MemoryProcedure.user_id == user_id)
+        )
+        await self.session.exec(delete(MemoryEpisode).where(MemoryEpisode.user_id == user_id))
+        await self.session.exec(delete(MemoryItem).where(MemoryItem.user_id == user_id))
         await self.session.exec(delete(UserMemory).where(UserMemory.user_id == user_id))
         try:
             from backend.app.services.memory.long_term import long_term_memory

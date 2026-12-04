@@ -7,6 +7,13 @@ from uuid import UUID
 
 from backend.app.api.deps import get_current_user, get_user_settings_service
 from backend.app.core.exceptions import ResourceNotFoundError
+from backend.app.domain.memory.schemas import (
+    MemoryAuditLogResponse,
+    MemoryEpisodeResponse,
+    MemoryItemResponse,
+    MemoryProcedureResponse,
+    MemoryWorkingSetResponse,
+)
 from backend.app.domain.user.models import User
 from backend.app.domain.user.schemas import (
     APIKeyCreate,
@@ -80,6 +87,84 @@ async def get_memory_history(
         return await settings_svc.get_memory_history(current_user.id, memory_id)
     except ResourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=exc.message)
+
+
+@router.get("/memory/items", response_model=list[MemoryItemResponse])
+async def list_memory_items(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=1000000),
+    include_archived: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    settings_svc: UserSettingsService = Depends(get_user_settings_service),
+):
+    return await settings_svc.list_memory_items(
+        current_user.id,
+        limit=limit,
+        offset=offset,
+        include_archived=include_archived,
+    )
+
+
+@router.get("/memory/episodes", response_model=list[MemoryEpisodeResponse])
+async def list_memory_episodes(
+    conversation_id: UUID | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=1000000),
+    include_archived: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    settings_svc: UserSettingsService = Depends(get_user_settings_service),
+):
+    return await settings_svc.list_memory_episodes(
+        current_user.id,
+        conversation_id=conversation_id,
+        limit=limit,
+        offset=offset,
+        include_archived=include_archived,
+    )
+
+
+@router.get("/memory/procedures", response_model=list[MemoryProcedureResponse])
+async def list_memory_procedures(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=1000000),
+    include_archived: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    settings_svc: UserSettingsService = Depends(get_user_settings_service),
+):
+    return await settings_svc.list_memory_procedures(
+        current_user.id,
+        limit=limit,
+        offset=offset,
+        include_archived=include_archived,
+    )
+
+
+@router.get("/memory/working", response_model=list[MemoryWorkingSetResponse])
+async def list_memory_working_sets(
+    conversation_id: UUID | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=1000000),
+    include_archived: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    settings_svc: UserSettingsService = Depends(get_user_settings_service),
+):
+    return await settings_svc.list_memory_working_sets(
+        current_user.id,
+        conversation_id=conversation_id,
+        limit=limit,
+        offset=offset,
+        include_archived=include_archived,
+    )
+
+
+@router.get("/memory/audit", response_model=list[MemoryAuditLogResponse])
+async def list_memory_audit(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=1000000),
+    current_user: User = Depends(get_current_user),
+    settings_svc: UserSettingsService = Depends(get_user_settings_service),
+):
+    return await settings_svc.list_memory_audit(current_user.id, limit=limit, offset=offset)
 
 
 @router.get("/keys", response_model=list[APIKeyResponse])
