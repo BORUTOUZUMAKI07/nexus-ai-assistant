@@ -70,10 +70,7 @@ def test_migration_is_the_single_head_after_the_outbox_revision():
 
 
 def test_migration_creates_every_table_and_named_constraint():
-    migration = _migration()
-    source = (
-        pathlib.Path(_MIGRATION_PATH).read_text(encoding="utf-8")
-    )
+    source = pathlib.Path(_MIGRATION_PATH).read_text(encoding="utf-8")
     for table in _TABLES:
         assert f"CREATE TABLE IF NOT EXISTS {table}" in source
     for name in _UNIQUE_CONSTRAINTS:

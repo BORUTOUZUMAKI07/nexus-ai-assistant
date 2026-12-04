@@ -54,7 +54,7 @@ def decay_confidence(
     anchor = max(anchors) if anchors else now
     elapsed_days = max(0.0, (now - anchor).total_seconds() / 86400.0)
     decayed = confidence * (0.5 ** (elapsed_days / max(half_life_days, 0.001)))
-    return round(max(CONFIDENCE_FLOOR, min(1.0, decayed)), 6)
+    return float(round(max(CONFIDENCE_FLOOR, min(1.0, decayed)), 6))
 
 
 def reinforce_confidence(confidence: float) -> float:
@@ -112,7 +112,8 @@ def _stable(value: Any) -> Any:
     if isinstance(value, UUID):
         return str(value)
     if isinstance(value, datetime):
-        return coerce_datetime(value).isoformat() if coerce_datetime(value) else ""
+        coerced = coerce_datetime(value)
+        return coerced.isoformat() if coerced else ""
     if isinstance(value, (list, tuple)):
         return [_stable(item) for item in value]
     if isinstance(value, dict):

@@ -47,3 +47,8 @@ backend/app/services/llm/text_cleanup.py
 backend/app/services/llm/structured_parse.py
 backend/app/services/tools/pdf_vision.py
 backend/app/services/tools/effect_scan.py
+backend/app/services/memory/contracts.py
+backend/app/services/memory/policy.py
+backend/app/services/memory/integration.py
+backend/app/services/memory/worker.py
+backend/app/domain/memory/schemas.py

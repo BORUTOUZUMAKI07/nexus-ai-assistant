@@ -40,6 +40,7 @@ from backend.app.services.llm.structured_output import (
     structured_service,  # noqa: F401  (tests monkeypatch nodes.structured_service)
 )
 from backend.app.services.llm.structured_parse import validate_object
+from backend.app.services.memory import integration as memory_integration
 from backend.app.services.memory.lifecycle import should_persist_memory
 from backend.app.services.memory.long_term import long_term_memory
 from backend.app.services.memory.preferences import is_memory_enabled
@@ -144,6 +145,15 @@ async def _mirror_memories_to_table(
                 user_id=user_uuid,
                 facts=facts,
                 source_conv_id=conv_uuid,
+            )
+            # The canonical table is the system of record for new writes; the
+            # legacy mirror stays as the compatibility read model. Written in
+            # the same session so a fact cannot exist in one tier only.
+            await memory_integration.write_items_from_facts(
+                user_uuid,
+                facts,
+                conversation_id=conv_uuid,
+                session=session,
             )
         logger.info(
             "memories_mirrored_to_table",
@@ -285,6 +295,18 @@ def _message_content(message: Any) -> Any:
     if isinstance(message, dict):
         return message.get("content", "")
     return str(message)
+
+
+def _message_id_of(message: Any) -> Any:
+    """Best-effort durable id of a state message.
+
+    Replayed messages are dicts from the client and may carry an ``id``; graph
+    messages may expose one directly. A missing id is not an error — provenance
+    then falls back to the conversation and summary text for idempotency.
+    """
+    if isinstance(message, dict):
+        return message.get("id")
+    return getattr(message, "id", None)
 
 
 def _latest_user_content(messages: Any) -> Any:
@@ -652,6 +674,29 @@ async def planner_node(state: ExecutionState) -> dict[str, Any]:
         if memory_block:
             logger.info("mem0_memories_loaded_for_planner", user_id=user_id, count=len(recalled_items))
 
+        # Canonical ties: episodic summaries, learned procedures and the
+        # compiled working set have no other delivery path, so recall them
+        # directly. When mem0 produced nothing, allow the durable semantic
+        # mirror as a fallback rather than losing all personalisation.
+        try:
+            canonical_block = await memory_integration.recall_block(
+                user_id,
+                last_user_msg,
+                conversation_id=state.get("conversation_id"),
+                include_semantic=not bool(memory_block),
+            )
+            if canonical_block:
+                memory_block = memory_integration.merge_blocks(
+                    memory_block, canonical_block
+                )
+                logger.info(
+                    "canonical_memories_loaded_for_planner",
+                    user_id=user_id,
+                    has_semantic_fallback=not bool(recalled_items),
+                )
+        except Exception as exc:
+            logger.warning("canonical_recall_failed_for_planner", error=str(exc))
+
     # Two execution shapes are a single direct answer: the explicit Fast toggle
     # (`mode == "fast"`) and a plain conversational turn whose router decision
     # (`execution_mode == "simple_chat"`) is re-validated here. In both cases
@@ -926,6 +971,7 @@ async def tool_node(state: AgentState) -> dict[str, Any]:
     pending = state.get("pending_tool_calls", [])
     user_id = _authenticated_user_id(state)
     tool_results: list[dict[str, Any]] = list(state.get("tool_results", []))
+    new_results: list[dict[str, Any]] = []
 
     if user_id is None:
         logger.error(
@@ -980,11 +1026,13 @@ async def tool_node(state: AgentState) -> dict[str, Any]:
             )
             reason = decision.get("reason") or (decision.get("data") or {}).get("reason", "")
             if not approved:
-                tool_results.append({
+                denied = {
                     "tool_name": tool_name,
                     "status": "denied",
                     "error": f"Tool execution rejected by user: {reason}",
-                })
+                }
+                tool_results.append(denied)
+                new_results.append(denied)
                 continue
 
         try:
@@ -1000,6 +1048,22 @@ async def tool_node(state: AgentState) -> dict[str, Any]:
             # propagate out of the node and kill the whole run.
             result = {"tool_name": tool_name, "status": "error", "error": str(exc)}
         tool_results.append(result)
+        new_results.append(result)
+
+    # Learn a reusable workflow only when this turn actually used more than one
+    # tool. Best-effort: procedural memory must never fail the tool loop.
+    if new_results:
+        try:
+            await memory_integration.learn_procedure_from_tools(
+                user_id,
+                conversation_id=state.get("conversation_id"),
+                task_type=state.get("task_type"),
+                user_text=_latest_user_content(state.get("messages", [])),
+                tool_results=new_results,
+                trace_id=state.get("trace_id"),
+            )
+        except Exception as exc:
+            logger.warning("procedural_memory_write_failed", error=str(exc))
 
     return {"tool_results": tool_results, "pending_tool_calls": []}
 
@@ -1451,6 +1515,28 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                     logger.warning("agent_history_summarization_failed", error=str(exc))
                     _episodic = ""
                 if _episodic:
+                    # Persist the durable episode before the summary is decorated
+                    # for the prompt. The pure summary is what a later recall
+                    # should surface; the omission note is prompt scaffolding.
+                    try:
+                        await memory_integration.write_episode(
+                            user_id,
+                            _episodic,
+                            conversation_id=state.get("conversation_id"),
+                            source_message_ids=(
+                                _message_id_of(m) for m in _funnel["summary_input"]
+                            ),
+                            carried_state={
+                                "task_type": state.get("task_type"),
+                                "mode": state.get("mode"),
+                                "plan": state.get("plan") or [],
+                                "dropped_turns": _funnel["dropped"],
+                            },
+                            trace_id=state.get("trace_id"),
+                            model=settings.FAST_MODEL,
+                        )
+                    except Exception as exc:
+                        logger.warning("episodic_memory_write_failed", error=str(exc))
                     if _funnel["dropped"]:
                         # Say what was omitted. A silent drop reads to the model as
                         # "this is the whole conversation", which is how a summarised
@@ -2003,6 +2089,41 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
             logger.warning("mem0_save_failed_non_blocking", error=str(exc))
     elif user_id and memory_enabled:
         logger.info("memory_write_skipped", reason=memory_decision.reason)
+
+    # Persist the compiled working state for the next turn. This is not the
+    # transcript (the checkpointer owns that); it is the small, durable set of
+    # facts the next planner pass needs without replaying the thread.
+    if user_id and memory_enabled:
+        try:
+            working_snapshot = {
+                "mode": state.get("mode"),
+                "task_type": state.get("task_type"),
+                "plan": state.get("plan") or [],
+                "current_step": _coerce_int(state.get("current_step"), 0),
+                "tool_names": [
+                    str(r.get("tool_name") or "")
+                    for r in tool_results
+                    if isinstance(r, dict) and r.get("tool_name")
+                ],
+                "citation_count": len(citations),
+                "answer_model": answer_model,
+                "artifact_id": state.get("artifact_id"),
+            }
+            working_artifacts: list[str] = []
+            if state.get("artifact_created") and state.get("artifact_title"):
+                working_artifacts.append(str(state.get("artifact_title")))
+            await memory_integration.write_working_set(
+                user_id,
+                conversation_id=state.get("conversation_id"),
+                snapshot=working_snapshot,
+                goal=str(last_user_content or response_text)[:500],
+                open_questions=[],
+                artifacts=working_artifacts,
+                trace_id=state.get("trace_id"),
+                model=answer_model,
+            )
+        except Exception as exc:
+            logger.warning("working_memory_write_failed", error=str(exc))
 
     ai_message = AIMessage(content=response_text)
     return {

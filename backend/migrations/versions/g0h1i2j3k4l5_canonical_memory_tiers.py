@@ -161,6 +161,7 @@ def upgrade() -> None:
             provenance JSONB NOT NULL DEFAULT '{{}}'::jsonb,
             status VARCHAR NOT NULL DEFAULT 'active',
             version INTEGER NOT NULL DEFAULT 1,
+            idempotency_key VARCHAR NOT NULL DEFAULT '',
             expires_at TIMESTAMP WITHOUT TIME ZONE,
             created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT {_UPDATED_AT_DEFAULT},
             updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT {_UPDATED_AT_DEFAULT},
@@ -179,6 +180,16 @@ def upgrade() -> None:
     op.execute(
         "CREATE INDEX IF NOT EXISTS ix_memory_working_sets_status "
         "ON memory_working_sets (status)"
+    )
+    # A database that ran an earlier revision of this migration already has the
+    # table but not the idempotency column; keep the revision replayable.
+    op.execute(
+        "ALTER TABLE memory_working_sets "
+        "ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR NOT NULL DEFAULT ''"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_memory_working_sets_idempotency_key "
+        "ON memory_working_sets (idempotency_key)"
     )
 
     op.execute(f"""

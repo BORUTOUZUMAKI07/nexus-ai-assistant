@@ -382,6 +382,17 @@ class Settings(BaseSettings):
     MEM0_API_KEY: str | None = None
     MEMORY_EXTRACTION_MODEL: str = Field(default="groq/qwen/qwen3.8-27b")
 
+    # ── Unified memory layer ───────────────────────────────────────────────────
+    # Canonical memory rows are written synchronously; the outbox worker only
+    # derives edges/audit projections. Keeping the layer enabled by default is
+    # what makes episodic/procedural/working memory actually persistent.
+    MEMORY_LAYER_ENABLED: bool = True
+    MEMORY_OUTBOX_ENABLED: bool = True
+    MEMORY_OUTBOX_POLL_SECONDS: int = Field(default=30, ge=1, le=3600)
+    MEMORY_WORKING_TTL_MINUTES: int = Field(default=120, ge=1, le=10080)
+    MEMORY_EPISODE_TTL_DAYS: int = Field(default=90, ge=1, le=3650)
+    MEMORY_PROCEDURE_TTL_DAYS: int = Field(default=180, ge=1, le=3650)
+
     # ── Object Storage (Supabase Storage — uses SUPABASE_URL + SERVICE_ROLE_KEY) ─
     # Storage goes through the Supabase REST API (infrastructure/storage/
     # supabase_storage.py), which needs no boto2 credentials. The four
