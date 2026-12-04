@@ -36,6 +36,7 @@ import { IntegrationsSettings } from "@/features/settings/IntegrationsSettings";
 import { AgentCapabilities } from "@/features/settings/AgentCapabilities";
 import { TwoFactorSettings } from "@/features/settings/TwoFactorSettings";
 import { SessionsSettings } from "@/features/settings/SessionsSettings";
+import { MemoryTiersPanel } from "@/features/settings/MemoryTiersPanel";
 import { AUTOMATIC_MODEL_TIERS, MODELS, canonicalModelId, modelDisplayName } from "@/lib/models";
 
 export const SettingsView: React.FC = () => {
@@ -505,6 +506,9 @@ export const SettingsView: React.FC = () => {
 
       {/* Tools + skills the agent actually runs with */}
       <AgentCapabilities />
+
+      {/* Canonical four-tier memory: semantic, episodic, procedural, working. */}
+      <MemoryTiersPanel />
 
       {/* Persistent memories */}
       <div className="glass-panel p-6 space-y-4">

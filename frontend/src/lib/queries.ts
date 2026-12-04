@@ -4,6 +4,11 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   fetchAPIKeys,
   fetchArtifacts,
+  fetchCanonicalMemoryAudit,
+  fetchCanonicalMemoryEpisodes,
+  fetchCanonicalMemoryItems,
+  fetchCanonicalMemoryProcedures,
+  fetchCanonicalMemoryWorkingSets,
   fetchOrganizations,
   fetchWebhooks,
   fetchAuditReport,
@@ -98,6 +103,11 @@ export const webhookKeys = {
 export const settingsKeys = {
   settings: ["settings"] as const,
   memories: ["settings", "memories"] as const,
+  memoryItems: ["settings", "memory", "items"] as const,
+  memoryEpisodes: ["settings", "memory", "episodes"] as const,
+  memoryProcedures: ["settings", "memory", "procedures"] as const,
+  memoryWorking: ["settings", "memory", "working"] as const,
+  memoryAudit: ["settings", "memory", "audit"] as const,
   keys: ["settings", "keys"] as const,
   sessions: ["auth", "sessions"] as const,
 };
@@ -250,6 +260,46 @@ export function useSettingsQuery(enabled = true) {
 
 export function useMemoriesQuery() {
   return useQuery({ queryKey: settingsKeys.memories, queryFn: fetchMemories });
+}
+
+export function useMemoryItemsQuery(enabled = true) {
+  return useQuery({
+    queryKey: settingsKeys.memoryItems,
+    queryFn: fetchCanonicalMemoryItems,
+    enabled,
+  });
+}
+
+export function useMemoryEpisodesQuery(conversationId?: string, enabled = true) {
+  return useQuery({
+    queryKey: [...settingsKeys.memoryEpisodes, conversationId ?? "all"],
+    queryFn: () => fetchCanonicalMemoryEpisodes(conversationId),
+    enabled,
+  });
+}
+
+export function useMemoryProceduresQuery(enabled = true) {
+  return useQuery({
+    queryKey: settingsKeys.memoryProcedures,
+    queryFn: fetchCanonicalMemoryProcedures,
+    enabled,
+  });
+}
+
+export function useMemoryWorkingSetsQuery(enabled = true) {
+  return useQuery({
+    queryKey: settingsKeys.memoryWorking,
+    queryFn: fetchCanonicalMemoryWorkingSets,
+    enabled,
+  });
+}
+
+export function useMemoryAuditQuery(enabled = true) {
+  return useQuery({
+    queryKey: settingsKeys.memoryAudit,
+    queryFn: fetchCanonicalMemoryAudit,
+    enabled,
+  });
 }
 
 export function useAPIKeysQuery() {
