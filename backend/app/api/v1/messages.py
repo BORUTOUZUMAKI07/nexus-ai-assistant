@@ -44,6 +44,7 @@ from backend.app.services.evaluation.guardrail_service import (
 )
 from backend.app.services.evaluation.quality_service import quality_service
 from backend.app.services.experiments.service import experiment_service
+from backend.app.services.memory import integration as memory_integration
 from backend.app.services.memory.lifecycle import should_persist_memory
 from backend.app.services.memory.long_term import long_term_memory
 from backend.app.services.memory.preferences import is_memory_enabled
@@ -63,7 +64,13 @@ router = APIRouter(prefix="/conversations/{conversation_id}/messages", tags=["me
 
 
 async def _recall_memory_block(
-    query: str, user_id: UUID, endpoint: str, *, memory_enabled: bool
+    query: str,
+    user_id: UUID,
+    endpoint: str,
+    *,
+    memory_enabled: bool,
+    conversation_id: UUID | None = None,
+    session: Any = None,
 ) -> tuple[str, list[dict[str, Any]]]:
     """Load long-term memories for a direct /messages turn.
 
@@ -81,7 +88,18 @@ async def _recall_memory_block(
     except Exception as exc:
         logger.warning("direct_message_memory_recall_failed", endpoint=endpoint, error=str(exc))
         count_fallback("mem0_recall_direct_messages")
-        return "", []
+        block, recalled_items = "", []
+    # Episodic/procedural/working memory has no mem0 equivalent. Recall it from
+    # the canonical store and keep mem0 as the semantic slot to avoid injecting
+    # the same fact twice.
+    canonical_block = await memory_integration.recall_block(
+        user_id,
+        query,
+        conversation_id=conversation_id,
+        include_semantic=not bool(block),
+        session=session,
+    )
+    block = memory_integration.merge_blocks(block, canonical_block)
     if block:
         logger.info("direct_message_memories_loaded", endpoint=endpoint, user_id=str(user_id))
     return block, recalled_items
@@ -141,6 +159,26 @@ async def _persist_memory_from_exchange(
             user_id=user_id,
             facts=extracted,
             source_conv_id=conversation_id,
+        )
+        # Canonical semantic rows are the durable system of record; the table
+        # mirror above stays the compatibility read model.
+        await memory_integration.write_items_from_facts(
+            user_id,
+            extracted,
+            conversation_id=conversation_id,
+            session=session,
+            source="mem0",
+        )
+        await memory_integration.write_working_set(
+            user_id,
+            conversation_id=conversation_id,
+            snapshot={
+                "mode": "direct",
+                "goal": user_text[:500],
+                "last_response": assistant_text[:500],
+            },
+            goal=user_text[:500],
+            session=session,
         )
         logger.info(
             "direct_message_memory_saved",
@@ -243,6 +281,8 @@ async def send_message_sync(
         user_id=current_user.id,
         endpoint="sync",
         memory_enabled=memory_enabled,
+        conversation_id=conversation_id,
+        session=usage_svc._repo.session,
     )
     system_prompt = prompt_compiler.append_memory_block(system_prompt, memory_block)
     cache_variant = _memory_scoped_variant(experiment_variant, memory_block)
@@ -485,6 +525,8 @@ async def send_message_stream(
         user_id=current_user.id,
         endpoint="stream",
         memory_enabled=memory_enabled,
+        conversation_id=conversation_id,
+        session=usage_svc._repo.session,
     )
     system_prompt = prompt_compiler.append_memory_block(system_prompt, memory_block)
 

@@ -296,8 +296,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
                     async with async_session_factory() as session:
                         count = await UserRepository(session).decay_stale_memories(batch_limit=500)
-                        if count:
-                            logger.info("periodic_memory_decay_run", decayed_count=count)
+                        from backend.app.domain.memory.repository import MemoryRepository
+
+                        canonical_count = await MemoryRepository(session).decay_and_archive(
+                            batch_limit=500
+                        )
+                        if count or canonical_count:
+                            logger.info(
+                                "periodic_memory_decay_run",
+                                decayed_count=count,
+                                canonical_count=canonical_count,
+                            )
                 except asyncio.CancelledError:
                     break
                 except Exception as exc:
@@ -343,6 +352,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         else:
             logger.info("post_answer_outbox_worker_disabled")
 
+        # Memory projection worker. Canonical rows are durable with or without
+        # it; this drains the outbox that builds derived edges.
+        from backend.app.services.memory.worker import (
+            MemoryOutboxWorker,
+            memory_outbox_worker_enabled,
+        )
+
+        memory_outbox_worker = None
+        if memory_outbox_worker_enabled():
+            memory_outbox_worker = MemoryOutboxWorker(session_factory=async_session_factory)
+            memory_outbox_worker.start()
+            logger.info("memory_outbox_worker_started")
+        else:
+            logger.info("memory_outbox_worker_disabled")
+
         # 4c. Start the FastMCP sub-application's own lifespan so its
         #     streamable-HTTP session-manager task group is running before the
         #     first request. Mounting the sub-app does not start it; without this
@@ -362,6 +386,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             finally:
                 if outbox_worker is not None:
                     await outbox_worker.stop()
+                if memory_outbox_worker is not None:
+                    await memory_outbox_worker.stop()
                 decay_task.cancel()
                 retry_task.cancel()
         else:
@@ -393,6 +419,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                     finally:
                         if outbox_worker is not None:
                             await outbox_worker.stop()
+                        if memory_outbox_worker is not None:
+                            await memory_outbox_worker.stop()
                         decay_task.cancel()
                         telemetry_task.cancel()
                         if app is not None and hasattr(app, "state"):
@@ -411,6 +439,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 finally:
                     if outbox_worker is not None:
                         await outbox_worker.stop()
+                    if memory_outbox_worker is not None:
+                        await memory_outbox_worker.stop()
                     decay_task.cancel()
                     telemetry_task.cancel()
 

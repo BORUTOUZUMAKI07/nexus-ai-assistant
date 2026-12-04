@@ -137,6 +137,7 @@ class MemoryWorkingSet(SQLModel, table=True):
     provenance: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSONB, nullable=True))
     status: str = Field(default="active", index=True)
     version: int = Field(default=1)
+    idempotency_key: str = Field(default="", index=True)
     expires_at: datetime | None = Field(default=None)
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
