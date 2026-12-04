@@ -1271,6 +1271,46 @@ export async function verifyEmailToken(token: string): Promise<CurrentUser> {
   return (await res.json()) as CurrentUser;
 }
 
+/**
+ * Ask the backend to email a password-reset link (no session required).
+ *
+ * The response is deliberately identical for known and unknown addresses, so
+ * callers must show the same neutral confirmation either way; do not assume a
+ * 2xx means an account exists. A cold-start retry can re-send the mail if the
+ * first attempt reached the backend but the proxy timed out, which is an
+ * acceptable trade for not stranding a first visitor behind an idle backend.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  const res = await authPostWithWakeRetry(`${API_BASE}/auth/forgot-password`, {
+    email,
+  });
+  if (!res.ok) {
+    throw await parseError(res, "Could not send the password reset email");
+  }
+}
+
+/**
+ * Redeem a password-reset token and set a new password (no session required).
+ *
+ * Uses a plain `nexusFetch`, not the wake-retry helper: the token is single-use,
+ * so replaying a request the backend already processed would turn a successful
+ * reset into an "already used" error.
+ */
+export async function resetPassword(payload: {
+  token: string;
+  new_password: string;
+}): Promise<CurrentUser> {
+  const res = await nexusFetch(`${API_BASE}/auth/reset-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw await parseError(res, "Password reset failed");
+  }
+  return (await res.json()) as CurrentUser;
+}
+
 /** The OAuth identity providers the sign-in page offers. */
 export type OAuthProviderName = string;
 

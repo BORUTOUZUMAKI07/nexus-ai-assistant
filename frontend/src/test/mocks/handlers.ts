@@ -442,6 +442,14 @@ export const handlers = [
 
   http.post("/api/auth/verify-email", () => HttpResponse.json(mockUser)),
 
+  // Password reset: the request endpoint answers with the same neutral envelope
+  // for known and unknown addresses, so the mock reflects that shape rather
+  // than a truthy "sent" only for a registered account.
+  http.post("/api/auth/forgot-password", () =>
+    HttpResponse.json({ sent: true, channel: "email", dev_link: null })
+  ),
+  http.post("/api/auth/reset-password", () => HttpResponse.json(mockUser)),
+
   // The browser never sends Authorization headers — tokens live in httpOnly
   // cookies that the Next proxy attaches server-side. Normally these requests
   // are "authenticated", so handlers below don't gate on a header.
