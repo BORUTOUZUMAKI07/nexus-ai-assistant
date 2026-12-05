@@ -17,6 +17,11 @@ class UsageLogCreate(BaseModel):
     provider: str = "groq"
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    #: Run-level token total when it differs from ``prompt + completion``.
+    #: The streamed executor bills every model call in the run (planner, critic,
+    #: synthesizer) but only has an answer-level prompt/completion split, so the
+    #: honest run total is carried separately and defaults to the sum.
+    total_tokens: int | None = None
     cached_tokens: int = 0
     latency_ms: float = 0.0
     cost_usd: float = 0.0

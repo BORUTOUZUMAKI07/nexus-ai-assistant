@@ -52,18 +52,38 @@ class CostTrackingService:
         prompt_tokens: int,
         completion_tokens: int,
         org_id: UUID | None = None,
+        *,
+        total_cost_usd: float | None = None,
+        commit: bool = True,
     ) -> CostLog:
         """
         Persists the monthly aggregate CostLog row only (does NOT create a UsageLog).
         Call alongside existing usage logging so the billing-period rollup stays in sync.
         ``org_id`` attributes the row to the caller's organization for per-org
         cost rollups (multi-tenant observability).
+        ``total_cost_usd`` overrides the priced total with the run-level estimate
+        (the streamed executor knows every model call, not just this answer).
+        ``commit=False`` lets the caller fold this row into a larger transaction
+        (the streamed executor writes message + usage + cost atomically).
         """
         price_model = cls._price_model(model)
         pricing = MODEL_PRICING.get(price_model, MODEL_PRICING["default"])
         input_cost = (prompt_tokens / 1_000_000) * pricing["input"]
         output_cost = (completion_tokens / 1_000_000) * pricing["output"]
         cost = round(input_cost + output_cost, 6)
+        if total_cost_usd is not None:
+            # Run-level override: keep input+output == total by scaling the
+            # answer-priced split up to the observed run total. Billing rollups
+            # must not report a total that disagrees with its own components.
+            override = max(0.0, float(total_cost_usd))
+            if cost > 0:
+                scale = override / cost
+                input_cost = round(input_cost * scale, 6)
+                output_cost = round(output_cost * scale, 6)
+            else:
+                input_cost = 0.0
+                output_cost = override
+            cost = override
 
         current_period = datetime.now(UTC).replace(tzinfo=None).strftime("%Y-%m")
         cost_entry = CostLog(
@@ -76,7 +96,7 @@ class CostTrackingService:
             total_cost=cost,
             billing_period=current_period,
         )
-        created = await UsageRepository(session).create(cost_entry)
+        created = await UsageRepository(session).create(cost_entry, commit=commit)
         logger.info("monthly_cost_log_recorded", user_id=str(user_id), model=model, total_cost=cost, period=current_period)
         return created
 
