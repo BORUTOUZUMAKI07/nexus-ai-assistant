@@ -80,17 +80,43 @@ def upgrade() -> None:
         for column in table.columns:
             if column.name in present:
                 continue
-            if (
-                not column.nullable
-                and column.default is None
-                and column.server_default is None
-            ):
+            has_python_default = column.default is not None
+            has_server_default = column.server_default is not None
+            if not column.nullable and not has_python_default and not has_server_default:
                 # Cannot satisfy existing rows; leave it to a written backfill.
                 continue
             ddl = CreateColumn(column).compile(dialect=bind.dialect)
-            bind.execute(
-                sa.text(f'ALTER TABLE "{table.name}" ADD COLUMN {ddl}')
-            )
+            ddl_sql = str(ddl)
+            # A Python-side default is not emitted as SQL DEFAULT by
+            # CreateColumn, so NOT NULL + python-only default would fail on
+            # tables that already have rows. Add a transient SQL default from
+            # the scalar value, then drop it (model keeps the Python default).
+            transient_default = None
+            if not column.nullable and has_python_default and not has_server_default:
+                arg = getattr(column.default, "arg", None)
+                if isinstance(arg, (str, int, float, bool)):
+                    transient_default = arg
+                    if isinstance(arg, bool):
+                        literal = "true" if arg else "false"
+                    elif isinstance(arg, str):
+                        literal = "'" + arg.replace("'", "''") + "'"
+                    else:
+                        literal = str(arg)
+                    if "DEFAULT" not in ddl_sql.upper():
+                        ddl_sql = ddl_sql + f" DEFAULT {literal}"
+                else:
+                    # Non-scalar python default (e.g. factory) cannot be
+                    # expressed as SQL default; skip to avoid corrupting data.
+                    continue
+            bind.execute(sa.text(f'ALTER TABLE "{table.name}" ADD COLUMN {ddl_sql}'))
+            if transient_default is not None:
+                # Keep schema close to model (no server default) while having
+                # satisfied existing rows during ADD COLUMN.
+                bind.execute(
+                    sa.text(
+                        f'ALTER TABLE "{table.name}" ALTER COLUMN "{column.name}" DROP DEFAULT'
+                    )
+                )
             added.append(f"{table.name}.{column.name}")
 
     if added:

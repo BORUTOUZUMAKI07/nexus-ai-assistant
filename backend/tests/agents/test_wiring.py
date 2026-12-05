@@ -40,8 +40,8 @@ async def test_record_cost_log_persists_aggregate_cost_entry(monkeypatch):
     created: list = []
     fake_repo = MagicMock()
 
-    async def fake_create(entity):
-        created.append(entity)
+    async def fake_create(entity, commit: bool = True):
+        created.append((entity, commit))
         return entity
 
     fake_repo.create = fake_create

@@ -299,7 +299,7 @@ class _FakeConvRepo:
                 return c
         return None
 
-    async def delete(self, conv):
+    async def delete(self, conv, *, commit=True):
         self.deleted.append(conv)
 
 

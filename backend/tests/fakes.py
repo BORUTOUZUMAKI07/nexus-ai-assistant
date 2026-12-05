@@ -319,6 +319,12 @@ class FakeRunSession:
     async def commit(self) -> None:
         self.store.commits += 1
 
+    async def flush(self) -> None:
+        # The real AsyncSession.flush() sends pending changes without committing.
+        # touch_run(commit=False) uses it so the heartbeat can share a transaction
+        # with the event batch.
+        return None
+
     async def refresh(self, obj: Any) -> None:
         return None
 

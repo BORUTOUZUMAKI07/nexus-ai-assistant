@@ -15,9 +15,10 @@ from backend.app.services.outbox.models import PostAnswerTask
 BACKEND = Path(__file__).resolve().parents[2]
 VERSIONS = BACKEND / "migrations" / "versions"
 REVISION = "f9a0b1c2d3e4"
-# The canonical memory revision is the current head; it must still extend the
-# outbox revision so the graph stays linear.
+# The canonical memory revision extends the outbox revision. The erasure
+# purge-task revision extends the canonical one and is the current single head.
 CANONICAL_REVISION = "g0h1i2j3k4l5"
+HEAD_REVISION = "h1i2j3k4l5m6"
 MIGRATION = next(VERSIONS.glob(f"{REVISION}_*.py"), None)
 
 
@@ -50,7 +51,8 @@ def test_outbox_revision_is_the_single_head_after_the_integrity_repair():
     graph = _graph()
     parents = {parent for parent in graph.values() if parent is not None}
     heads = sorted(set(graph) - parents)
-    assert heads == [CANONICAL_REVISION]
+    assert heads == [HEAD_REVISION]
+    assert graph[HEAD_REVISION] == CANONICAL_REVISION
     assert graph[CANONICAL_REVISION] == REVISION
     assert graph[REVISION] == "e7f8a9b0c1d2"
 
