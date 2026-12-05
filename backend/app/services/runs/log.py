@@ -61,6 +61,14 @@ DEFAULT_FLUSH_INTERVAL_SECONDS = 0.05
 # Only matters when the broker dropped frames or the reader is between runs.
 DEFAULT_POLL_SECONDS = 0.5
 
+# An idle reader backs off to this ceiling. A fixed 0.5 s poll is two database
+# reads per reader per second -- with a handful of open streams that is more
+# connection churn than the pool can sustain, and the churn is highest exactly
+# when a run is quiet (a long model call, a parked HITL run), which is when the
+# reader has nothing to gain from polling faster. Activity resets the delay, so
+# a live stream is still followed at the base cadence.
+MAX_POLL_SECONDS = 5.0
+
 # A batch that fails every attempt is dropped rather than retried forever, so a
 # broken database cannot grow the buffer without limit. The cost is a hole in the
 # replay, which the terminal `done` frame's full `content` reconciles.
@@ -246,7 +254,13 @@ class RunWriter:
         for attempt in range(_FLUSH_ATTEMPTS):
             try:
                 async with self._session_factory() as session:
-                    await RunRepository(session).add_events(self._run_id, rows)
+                    repo = RunRepository(session)
+                    # Every durable batch is also proof of life. Folding the
+                    # heartbeat into the same transaction means a busy run needs
+                    # no extra connection, and a run that flushes at least once
+                    # per interval can never be mistaken for a dead one.
+                    await repo.touch_run(self._run_id, commit=False)
+                    await repo.add_events(self._run_id, rows)
             except Exception as exc:
                 logger.warning(
                     "run_event_flush_failed",
@@ -318,14 +332,38 @@ async def tail_run(
             if len(rows) < REPLAY_PAGE_SIZE:
                 return
 
-    async def is_terminal(run_id_: UUID) -> bool:
-        async with session_factory() as session:
-            status = await RunRepository(session).get_run(run_id_)
-        # A missing run row is terminal: there is nothing to follow and nothing
-        # left to replay. Callers get an empty stream rather than a hang.
-        return status is None or status.status != "running"
+    base_poll = max(0.05, float(poll_seconds))
+    max_poll = max(base_poll, MAX_POLL_SECONDS)
+    poll_delay = base_poll
 
-    catch_up_gen = catch_up()
+    async def poll_idle(
+        cursor: int,
+    ) -> tuple[bool, list[tuple[int, dict[str, Any]]]]:
+        """Read status and every newly-durable frame in **one** session.
+
+        The idle path used to open two sessions per tick (``is_terminal`` then
+        ``catch_up``), and each one is a pooled connection checkout. At a fixed
+        0.5 s poll that is four checkouts per reader per second; halving it is
+        the difference between a few quiet streams and exhausting the pool.
+        Both reads share one session, so they also see a consistent snapshot.
+        """
+        frames: list[tuple[int, dict[str, Any]]] = []
+        next_cursor = cursor
+        async with session_factory() as session:
+            repo = RunRepository(session)
+            run = await repo.get_run(run_id)
+            terminal = run is None or run.status != "running"
+            while True:
+                rows = await repo.events_after(run_id, next_cursor)
+                if not rows:
+                    break
+                for row in rows:
+                    frames.append((row.seq, row.payload))
+                    next_cursor = row.seq
+                if len(rows) < REPLAY_PAGE_SIZE:
+                    break
+        return terminal, frames
+
     # A frame taken off the queue but not yet delivered. Holding it rather than
     # discarding it is what makes "no consumed frame is ever lost" true by
     # construction: without it, a frame whose predecessors were not yet durable
@@ -334,12 +372,14 @@ async def tail_run(
     # gap branch below.
     pending: tuple[int, dict[str, Any]] | None = None
     try:
-        async for frame in catch_up_gen:
-            yield frame
-
-        # Checked once up front so a client that joins an already-finished run
-        # returns immediately instead of waiting out the first poll interval.
-        if await is_terminal(run_id):
+        # One poll answers both "is it over?" and "what is durable?" so a client
+        # joining an already-finished run returns immediately without a second
+        # session, and a fresh run starts following with one.
+        terminal, durable = await poll_idle(state["cursor"])
+        for seq, payload in durable:
+            state["cursor"] = seq
+            yield payload
+        if terminal:
             return
 
         item: SubscriberItem
@@ -348,20 +388,27 @@ async def tail_run(
             # the frames before it have arrived -- see the gap branch below.
             if pending is not None and state["cursor"] + 1 == pending[0]:
                 item, pending = pending, None
+                poll_delay = base_poll
             else:
                 try:
-                    item = await asyncio.wait_for(queue.get(), timeout=poll_seconds)
+                    item = await asyncio.wait_for(queue.get(), timeout=poll_delay)
                 except (TimeoutError, asyncio.TimeoutError):
                     # Idle. Either the broker dropped frames for this reader, or
-                    # the executor died without signalling. Both are answered by
-                    # re-reading the durable copy and re-checking status. This
-                    # wait is also what paces the retry of a pending frame, so a
-                    # gap that never closes costs one read per interval rather
-                    # than spinning.
-                    if await is_terminal(run_id):
+                    # the executor died without signalling. One session answers
+                    # both questions: whether the run is terminal and what became
+                    # durable since the cursor.
+                    terminal, durable = await poll_idle(state["cursor"])
+                    for seq, payload in durable:
+                        state["cursor"] = seq
+                        yield payload
+                    if terminal:
                         break
-                    async for frame in catch_up():
-                        yield frame
+                    # Back off only while the stream is silent. Any delivered
+                    # frame below resets the delay to the base cadence, so a
+                    # live run is not slowed down by this.
+                    poll_delay = (
+                        base_poll if durable else min(max_poll, poll_delay * 2)
+                    )
                     continue
 
             if isinstance(item, _EndOfRun):
@@ -380,8 +427,10 @@ async def tail_run(
                 # the executor will not publish it a second time, so the only thing
                 # that can still deliver it is this loop.
                 pending = item
+                poll_delay = base_poll
                 continue
             state["cursor"] = seq
+            poll_delay = base_poll
             yield frame
 
         # Terminal (or end-of-run signal): the executor commits its final batch

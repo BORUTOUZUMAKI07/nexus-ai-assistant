@@ -88,6 +88,7 @@ class RunRepository(BaseRepository[AgentRun]):
         message_id: UUID | None = None,
         error: str | None = None,
         event_count: int = 0,
+        commit: bool = True,
     ) -> AgentRun | None:
         """Mark a run terminal.
 
@@ -106,9 +107,69 @@ class RunRepository(BaseRepository[AgentRun]):
         run.finished_at = datetime.now(UTC).replace(tzinfo=None)
         run.updated_at = run.finished_at
         self.session.add(run)
-        await self.session.commit()
-        await self.session.refresh(run)
+        if commit:
+            await self.session.commit()
+            await self.session.refresh(run)
+        else:
+            await self.session.flush()
         return run
+
+    async def touch_run(self, run_id: UUID, *, commit: bool = True) -> bool:
+        """Refresh a running run's ``updated_at`` heartbeat.
+
+        The liveness signal is deliberately the existing column rather than a
+        new one: ``updated_at`` is already maintained by every write, so a run
+        that is making progress is distinguishable from a process that died
+        holding the row. No-op once the run is terminal, so a late flush after
+        ``finish_run`` cannot make a finished run look alive again.
+
+        Uses a load-mutate-commit rather than a bulk ``UPDATE`` so the same
+        narrow session surface the run tests already fake keeps working.
+        """
+        run = await self.get_run(run_id)
+        if run is None or run.status != "running":
+            return False
+        run.updated_at = datetime.now(UTC).replace(tzinfo=None)
+        self.session.add(run)
+        if commit:
+            await self.session.commit()
+        else:
+            await self.session.flush()
+        return True
+
+    async def reap_stale_runs(
+        self, *, stale_before: datetime, limit: int = 200
+    ) -> int:
+        """Fail runs whose heartbeat has not advanced within the window.
+
+        A process that dies mid-run (deploy, OOM, free-tier spin-down) leaves
+        the row at ``running`` forever: every reader waits on a run nobody owns,
+        and the per-thread slot guard can refuse the conversation permanently.
+        There is no in-process supervisor left to notice, so this sweep is the
+        tombstone. Bounded by ``limit`` so a large backlog is drained over
+        several ticks instead of one long transaction.
+        """
+        result = await self.session.exec(
+            select(AgentRun)
+            .where(
+                AgentRun.status == "running",
+                AgentRun.updated_at < stale_before,
+            )
+            .order_by(AgentRun.updated_at.asc())  # type: ignore[attr-defined]
+            .limit(limit)
+        )
+        stale = list(result.all())
+        if not stale:
+            return 0
+        now = datetime.now(UTC).replace(tzinfo=None)
+        for run in stale:
+            run.status = "failed"
+            run.error = "stale run reaped: no heartbeat within the staleness window"
+            run.finished_at = now
+            run.updated_at = now
+            self.session.add(run)
+        await self.session.commit()
+        return len(stale)
 
     # ── events ────────────────────────────────────────────────────────────
 

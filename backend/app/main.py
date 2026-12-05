@@ -335,6 +335,51 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
         retry_task = asyncio.create_task(_run_periodic_webhook_retry())
 
+        # 4g. Reap runs orphaned by a dead executor. The sweep runs once at
+        #     startup (before its first sleep) so a crash-looping deploy does
+        #     not leave yesterday's "running" rows blocking rejoin until the
+        #     first timer tick, then on a timer. Fail-open inside the service.
+        async def _run_periodic_run_reaper():
+            from backend.app.services.runs.reaper import reap_stale_runs
+
+            while True:
+                try:
+                    await reap_stale_runs(session_factory=async_session_factory)
+                except asyncio.CancelledError:
+                    break
+                except Exception as exc:  # pragma: no cover - service is fail-open
+                    logger.warning(
+                        "run_reaper_loop_failed", error_type=type(exc).__name__
+                    )
+                await asyncio.sleep(settings.RUN_REAPER_INTERVAL_SECONDS)
+
+        reaper_task = asyncio.create_task(_run_periodic_run_reaper())
+
+        # 4h. Retry cross-store purges owed by a DB erasure. The purge rows are
+        #     committed with the erasure itself; this sweep is what makes the
+        #     post-commit attempt recoverable when the process dies before it
+        #     finishes. Fail-open inside the service.
+        async def _run_periodic_erasure_reconcile():
+            from backend.app.services.erasure import reconcile_purge_tasks
+
+            while True:
+                try:
+                    reaped = await reconcile_purge_tasks(
+                        session_factory=async_session_factory
+                    )
+                    if reaped:
+                        logger.info("erasure_purge_sweep_run", attempted=reaped)
+                except asyncio.CancelledError:
+                    break
+                except Exception as exc:  # pragma: no cover - service is fail-open
+                    logger.warning(
+                        "erasure_purge_loop_failed",
+                        error_type=type(exc).__name__,
+                    )
+                await asyncio.sleep(settings.ERASURE_RECONCILE_INTERVAL_SECONDS)
+
+        erasure_task = asyncio.create_task(_run_periodic_erasure_reconcile())
+
         # 4f. Durable post-answer outbox worker. Enqueueing happens on the run
         #     path regardless, so polling is opt-in: the code can be deployed
         #     before f9a0b1c2d3e4 is applied. Set POST_ANSWER_OUTBOX_ENABLED=true
@@ -390,6 +435,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                     await memory_outbox_worker.stop()
                 decay_task.cancel()
                 retry_task.cancel()
+                reaper_task.cancel()
+                erasure_task.cancel()
         else:
             try:
                 if app is not None:
@@ -422,6 +469,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                         if memory_outbox_worker is not None:
                             await memory_outbox_worker.stop()
                         decay_task.cancel()
+                        retry_task.cancel()
+                        reaper_task.cancel()
+                        erasure_task.cancel()
                         telemetry_task.cancel()
                         if app is not None and hasattr(app, "state"):
                             try:
@@ -442,6 +492,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                     if memory_outbox_worker is not None:
                         await memory_outbox_worker.stop()
                     decay_task.cancel()
+                    retry_task.cancel()
+                    reaper_task.cancel()
+                    erasure_task.cancel()
                     telemetry_task.cancel()
 
     # Graceful Shutdown (outside lifespan_graph context — pool already closed)

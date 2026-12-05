@@ -39,10 +39,12 @@ import structlog
 from backend.app.core.config import settings
 from backend.app.core.logging import bind_request_context, clear_request_context
 from backend.app.core.spend import (
+    BudgetExhaustedError,
     cached_tokens_seen,
     clear_spend_meter,
     current_spend_meter,
 )
+from backend.app.domain.run.repository import RunRepository
 from backend.app.domain.run.service import RunService
 from backend.app.domain.usage.schemas import UsageLogCreate
 from backend.app.infrastructure.ai.litellm_client import ai_client, resolve_provider
@@ -168,9 +170,75 @@ def spawn_run_task(coro: Coroutine[Any, Any, None], *, run_id: UUID) -> asyncio.
                 run_id=str(run_id),
                 error_type=type(finished.exception()).__name__,
             )
+        if finished.cancelled() or finished.exception() is not None:
+            # Last-resort terminal transition. `execute_run` normally does this
+            # itself, including on cancellation, but a failure *inside* that
+            # handling would otherwise leave the row running and every reader
+            # waiting. The reaper is the slower backstop; this is the fast one.
+            try:
+                asyncio.get_running_loop().create_task(
+                    _fail_orphaned_run(run_id),
+                    name=f"nexus-run-terminal-{run_id}",
+                )
+            except RuntimeError:
+                # Loop already shutting down; the reaper will catch it.
+                pass
 
     task.add_done_callback(_release)
     return task
+
+
+async def _fail_orphaned_run(run_id: UUID) -> None:
+    """Mark a run failed if its task ended without doing so. Best-effort."""
+    try:
+        async with async_session_factory() as session:
+            repo = RunRepository(session)
+            run = await repo.get_run(run_id)
+            if run is None or run.status != "running":
+                return
+            await repo.finish_run(
+                run_id,
+                status="failed",
+                error="run task ended without a terminal status",
+            )
+        # Wake any reader still parked on the broker. A reader that misses it
+        # still ends on the next status poll, so this is latency, not truth.
+        run_broker.publish_end(run_id)
+        logger.error("run_marked_failed_after_task_end", run_id=str(run_id))
+    except Exception as exc:
+        logger.warning(
+            "run_terminal_fallback_failed",
+            run_id=str(run_id),
+            error_type=type(exc).__name__,
+        )
+
+
+async def _heartbeat_run(
+    run_id: UUID,
+    session_factory: Callable[[], Any],
+    interval_seconds: float,
+) -> None:
+    """Refresh the run's liveness timestamp while the executor is working.
+
+    The graph can spend minutes inside one model call without emitting a frame,
+    which means the writer's flush heartbeat never fires. Without this loop a
+    slow-but-healthy run would look exactly like a dead process to the reaper.
+    """
+    while True:
+        await asyncio.sleep(max(1.0, float(interval_seconds)))
+        try:
+            async with session_factory() as session:
+                await RunRepository(session).touch_run(run_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            # Fail-open: heartbeats are liveness hints. A transient database
+            # error must not cancel the run that is actually producing an answer.
+            logger.warning(
+                "run_heartbeat_failed",
+                run_id=str(run_id),
+                error_type=type(exc).__name__,
+            )
 
 
 async def execute_run(
@@ -229,6 +297,14 @@ async def execute_run(
     # bound in the request would be gone by the time the graph actually runs.
     # Fail-open -- a lookup failure must never cost the user their answer.
     _byok_token = None
+    # Independent of frame production: a long model call writes no frames, so
+    # the writer's flush-based heartbeat cannot cover the case this exists for.
+    heartbeat_task = asyncio.create_task(
+        _heartbeat_run(
+            run_id, session_factory, settings.RUN_HEARTBEAT_INTERVAL_SECONDS
+        ),
+        name=f"nexus-run-heartbeat-{run_id}",
+    )
     try:
         try:
             async with session_factory() as _byok_session:
@@ -280,6 +356,21 @@ async def execute_run(
                 raise
             except Exception as exc:
                 logger.exception("stream_error", run_id=str(run_id), error=str(exc))
+                # A budget refusal is not a provider failure: the message should
+                # say the ceiling was hit, not leak an internal exception string.
+                # The run row still records the precise reason for operators.
+                public_error = str(exc)
+                if isinstance(exc, BudgetExhaustedError):
+                    logger.warning(
+                        "run_budget_exhausted",
+                        run_id=str(run_id),
+                        reason=exc.reason,
+                    )
+                    public_error = (
+                        "This run reached its spending limit before the answer "
+                        "was finished. The partial answer was saved; start a new "
+                        "turn to continue."
+                    )
                 # The error frame goes out FIRST, before any persistence work. It
                 # used to be emitted after `_persist_reply`, so a failure inside
                 # that write (or inside the checkpoint reads feeding it) killed
@@ -288,7 +379,7 @@ async def execute_run(
                 # assistant row -- observed live on a vision turn, where the
                 # transcript stayed silent and nothing said why.
                 try:
-                    await writer.emit({"type": "error", "message": str(exc)})
+                    await writer.emit({"type": "error", "message": public_error})
                 except Exception as emit_exc:  # pragma: no cover - writer is in-memory
                     logger.warning(
                         "run_error_frame_emit_failed",
@@ -456,6 +547,11 @@ async def execute_run(
             )
     finally:
         clear_request_context()
+        heartbeat_task.cancel()
+        try:
+            await heartbeat_task
+        except asyncio.CancelledError:
+            pass
         # A spend meter left bound keeps charging the next run served by this
         # task and, once exhausted, silently disables the ceiling for it too.
         clear_spend_meter()
@@ -951,6 +1047,8 @@ async def _persist_reply(
     citations: list[dict[str, Any]] | None = None,
     tool_calls: list[dict[str, Any]] | None = None,
     model: str | None = None,
+    run_total_tokens: int | None = None,
+    run_cost_usd: float | None = None,
 ) -> UUID | None:
     """Write the assistant message, usage row and cost row for this run.
 
@@ -978,6 +1076,22 @@ async def _persist_reply(
         logger.info("bookkeeping_finished", run_id=str(run_id))
         return None
     response_model = model or settings.DEFAULT_MODEL
+    # The run's own meter is the only thing that saw every model call (planner,
+    # critic, researcher, synthesizer). The answer-level estimates below cover
+    # just the final reply, so billing/telemetry used to undercount a multi-call
+    # turn by however many calls preceded the answer. Preference order:
+    # explicit caller values -> bound meter -> answer estimate.
+    meter = current_spend_meter()
+    observed_run_tokens = (
+        run_total_tokens
+        if run_total_tokens is not None
+        else (meter.tokens if meter is not None else 0)
+    )
+    observed_run_cost = (
+        run_cost_usd
+        if run_cost_usd is not None
+        else (meter.estimated_cost_usd if meter is not None else 0.0)
+    )
     try:
         async with session_factory() as session:
             conv_svc = ConversationService(session)
@@ -995,6 +1109,15 @@ async def _persist_reply(
             cached_tok = min(cached_tokens_seen(), prompt_tok)
             cost_usd = cost_tracking_service.calculate_cost(
                 response_model, prompt_tok, comp_tok
+            )
+            # Answer-only estimates are kept for provenance; the persisted rows
+            # carry the run-level totals the meter observed, falling back to the
+            # answer estimate when no meter was bound (unit tests, non-agent
+            # paths). A zero meter is "not measured", never "spent nothing".
+            answer_total_tokens = prompt_tok + comp_tok
+            effective_total_tokens = observed_run_tokens or answer_total_tokens
+            effective_cost_usd = (
+                observed_run_cost if observed_run_cost > 0 else cost_usd
             )
             last_user = ""
             if user_messages:
@@ -1020,6 +1143,9 @@ async def _persist_reply(
                     citations=citations or [],
                     tool_calls=tool_calls or [],
                     cost_usd=cost_usd,
+                    prompt_tokens=prompt_tok,
+                    completion_tokens=comp_tok,
+                    commit=False,
                 )
             async with trace_span(
                 "chat.persist.usage_log",
@@ -1035,13 +1161,14 @@ async def _persist_reply(
                         provider=resolve_provider(response_model),
                         prompt_tokens=prompt_tok,
                         completion_tokens=comp_tok,
+                        total_tokens=effective_total_tokens,
                         cached_tokens=cached_tok,
                         # The non-stream path passes `duration_ms` here; omitting it
                         # left every streamed run at 0, which is why
                         # `average_latency_ms` read 0 for them. `latency_ms` is in
                         # scope on the call above (`evaluate_response_quality`).
                         latency_ms=latency_ms,
-                        cost_usd=cost_usd,
+                        cost_usd=effective_cost_usd,
                         metadata_json={
                             "quality": quality,
                             # Recorded, not inferred: 0.0 here means "the provider
@@ -1049,7 +1176,19 @@ async def _persist_reply(
                             # decides whether the static-first prompt is paying off.
                             "cached_tokens": cached_tok,
                             "cache_hit_rate": round(cached_tok / prompt_tok, 4) if prompt_tok else 0.0,
+                            # Answer-only provenance. The row totals above are
+                            # run-level (every model call in the turn); these two
+                            # say how much of it the final answer accounted for,
+                            # so the two numbers can be reconciled rather than
+                            # mistaken for a discrepancy.
+                            "answer_prompt_tokens": prompt_tok,
+                            "answer_completion_tokens": comp_tok,
+                            "answer_total_tokens": answer_total_tokens,
+                            "answer_cost_usd": round(cost_usd, 6),
+                            "run_total_tokens": effective_total_tokens,
+                            "run_cost_usd": round(effective_cost_usd, 6),
                         },
+                        commit=False,
                     )
                 )
             async with trace_span(
@@ -1064,6 +1203,8 @@ async def _persist_reply(
                     provider=resolve_provider(response_model),
                     prompt_tokens=prompt_tok,
                     completion_tokens=comp_tok,
+                    total_cost_usd=effective_cost_usd,
+                    commit=False,
                 )
             await session.commit()
             # The assistant row, usage row and cost row above are one committed
