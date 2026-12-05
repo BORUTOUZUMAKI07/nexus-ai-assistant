@@ -6,7 +6,9 @@ Account lifecycle service — GDPR data export and right-to-erasure.
 row is never blocked by a NO-ACTION foreign key.
 """
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 import structlog
@@ -35,6 +37,12 @@ from backend.app.domain.user.models import APIKey, User, UserMemory, UserSetting
 from backend.app.domain.webhook.models import WebhookDelivery, WebhookEndpoint
 from backend.app.infrastructure.storage.supabase_storage import storage_client
 from backend.app.infrastructure.vector.qdrant_client import vector_db
+from backend.app.services.erasure import (
+    ErasurePurger,
+    PurgeSpec,
+    attempt_purge_jobs,
+    enqueue_purge_tasks,
+)
 from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -47,12 +55,17 @@ class AccountService:
         session: AsyncSession,
         vector_store=None,
         storage=None,
+        session_factory: Callable[[], Any] | None = None,
     ) -> None:
         self.session = session
         # Cross-store deletes (HLD: saga/reconciliation) are injected so tests
         # can substitute fakes — default to the live Qdrant/Supabase clients.
         self._vector_store = vector_store if vector_store is not None else vector_db
         self._storage = storage if storage is not None else storage_client
+        # A separate unit of work for post-commit purge bookkeeping. Supplied by
+        # the request dependency; omitted in session-scoped tests, where the
+        # reconciliation sweep owns the result instead.
+        self._session_factory = session_factory
 
     async def export_user_data(self, user_id: UUID) -> dict:
         """Fully portable GDPR export of the user's data (machines + humans)."""
@@ -397,12 +410,6 @@ class AccountService:
         await self.session.exec(delete(MemoryEpisode).where(MemoryEpisode.user_id == user_id))
         await self.session.exec(delete(MemoryItem).where(MemoryItem.user_id == user_id))
         await self.session.exec(delete(UserMemory).where(UserMemory.user_id == user_id))
-        try:
-            from backend.app.services.memory.long_term import long_term_memory
-
-            await long_term_memory.delete_all_for_user(user_id)
-        except Exception as exc:
-            logger.warning("mem0_account_erasure_failed", user_id=str(user_id), error=str(exc))
         await self.session.exec(delete(APIKey).where(APIKey.user_id == user_id))
         await self.session.exec(delete(UserSettings).where(UserSettings.user_id == user_id))
 
@@ -434,23 +441,35 @@ class AccountService:
         )
         await self.session.exec(delete(Organization).where(Organization.owner_id == user_id))
 
-        # 10. The user row itself.
+        # 10. The user row itself, plus the durable record of the cross-store
+        #     purges this erasure owes. Both are in this one transaction: the DB
+        #     is authoritative, and a committed erasure must not lose the tasks
+        #     that remove the copies it cannot reach transactionally.
+        purge_specs = [
+            PurgeSpec(kind="vector_user", user_id=user_id),
+            PurgeSpec(kind="mem0", user_id=user_id),
+            *[
+                PurgeSpec(kind="storage", user_id=user_id, target=path)
+                for path in storage_paths
+            ],
+        ]
+        purge_task_ids = await enqueue_purge_tasks(self.session, purge_specs)
         await self.session.delete(user)
         await self.session.commit()
 
-        # 11. Cross-store erasure (fail-open saga step): purge the user's
-        #     Qdrant vectors and object-storage blobs. Failures are logged, never
-        #     raised — GDPR erasure already succeeded in the DB; the periodic
-        #     reconciliation sweep re-attempts anything left behind.
-        try:
-            await self._vector_store.delete_by_filter({"user_id": str(user_id)})
-        except Exception as exc:
-            logger.warning("gdpr_vector_purge_failed", user_id=str(user_id), error=str(exc))
-        for path in storage_paths:
-            try:
-                await self._storage.delete(path)
-            except Exception as exc:
-                logger.warning("gdpr_storage_delete_failed", user_id=str(user_id), path=path, error=str(exc))
+        # 11. Cross-store erasure now runs *after* the commit, so a rollback can
+        #     never leave a store erased for an account that still exists. The
+        #     durable task rows cover the case where this best-effort attempt
+        #     dies with the process; the periodic reconciliation sweep retries
+        #     whatever is not marked succeeded.
+        await attempt_purge_jobs(
+            self._session_factory,
+            purge_specs,
+            purge_task_ids,
+            purger=ErasurePurger(
+                vector_store=self._vector_store, storage=self._storage
+            ),
+        )
 
         logger.info("account_deleted", user_id=str(user_id))
 

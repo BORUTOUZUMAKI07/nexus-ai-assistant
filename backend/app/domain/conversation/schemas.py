@@ -112,6 +112,8 @@ class ConversationResponse(BaseModel):
 class ConversationDetailResponse(ConversationResponse):
     system_prompt: str | None
     messages: list[MessageResponse] = Field(default_factory=list)
+    has_more_before: bool = False
+    before_cursor: str | None = None
 
 
 class BranchCreate(BaseModel):

@@ -31,18 +31,27 @@ class IBaseRepository(ABC, Generic[ModelType]):
         raise NotImplementedError
 
     @abstractmethod
-    async def create(self, entity: ModelType) -> ModelType:
-        """Persist a new entity into the database."""
+    async def create(self, entity: ModelType, *, commit: bool = True) -> ModelType:
+        """Persist a new entity into the database.
+
+        ``commit=False`` leaves the transaction open so several writes that
+        belong to one logical operation can be committed atomically by the
+        caller. Without it, a multi-row write (message + usage + cost) is only
+        *eventually* consistent: a failure between rows leaves a visible reply
+        with no billing row, or billing that points at a missing message.
+        """
         raise NotImplementedError
 
     @abstractmethod
-    async def update(self, entity: ModelType, update_data: dict[str, Any]) -> ModelType:
-        """Update fields on an existing entity."""
+    async def update(
+        self, entity: ModelType, update_data: dict[str, Any], *, commit: bool = True
+    ) -> ModelType:
+        """Update fields on an existing entity (``commit=False`` leaves the tx open)."""
         raise NotImplementedError
 
     @abstractmethod
-    async def delete(self, id: UUID) -> bool:
-        """Remove an entity by primary key."""
+    async def delete(self, id: UUID, *, commit: bool = True) -> bool:
+        """Remove an entity by primary key (``commit=False`` leaves the tx open)."""
         raise NotImplementedError
 
 
@@ -66,25 +75,39 @@ class BaseRepository(IBaseRepository[ModelType]):
         result = await self.session.exec(statement)
         return list(result.all())
 
-    async def create(self, entity: ModelType) -> ModelType:
+    async def create(self, entity: ModelType, *, commit: bool = True) -> ModelType:
         self.session.add(entity)
-        await self.session.commit()
-        await self.session.refresh(entity)
+        if commit:
+            await self.session.commit()
+            await self.session.refresh(entity)
+        else:
+            # Flush (not commit) so server-side defaults and FK checks run while
+            # the caller still owns the transaction boundary. The caller is
+            # responsible for the eventual commit and refresh.
+            await self.session.flush()
         return entity
 
-    async def update(self, entity: ModelType, update_data: dict[str, Any]) -> ModelType:
+    async def update(
+        self, entity: ModelType, update_data: dict[str, Any], *, commit: bool = True
+    ) -> ModelType:
         for key, value in update_data.items():
             if value is not None and hasattr(entity, key):
                 setattr(entity, key, value)
         self.session.add(entity)
-        await self.session.commit()
-        await self.session.refresh(entity)
+        if commit:
+            await self.session.commit()
+            await self.session.refresh(entity)
+        else:
+            await self.session.flush()
         return entity
 
-    async def delete(self, id: UUID) -> bool:
+    async def delete(self, id: UUID, *, commit: bool = True) -> bool:
         entity = await self.get_by_id(id)
         if entity:
             await self.session.delete(entity)
-            await self.session.commit()
+            if commit:
+                await self.session.commit()
+            else:
+                await self.session.flush()
             return True
         return False

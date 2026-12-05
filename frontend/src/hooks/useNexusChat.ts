@@ -1479,6 +1479,9 @@ export function useNexusChat(options: UseNexusChatOptions = {}) {
   // page shows a skeleton on this, and it used to keep its own flag around its
   // own loader -- which is the second writer this ordering exists to remove.
   const [isHydrating, setIsHydrating] = useState(false);
+  const [hasMoreBefore, setHasMoreBefore] = useState(false);
+  const [beforeCursor, setBeforeCursor] = useState<string | null>(null);
+  const [isLoadingEarlier, setIsLoadingEarlier] = useState(false);
 
   /**
    * Re-attach to a run, unless its answer is already in the transcript.
@@ -1528,6 +1531,8 @@ export function useNexusChat(options: UseNexusChatOptions = {}) {
         // would put conversation A's messages under conversation B's name.
         if (overtaken()) return;
         updateMessages(messagesFromHistory(detail.messages));
+        setHasMoreBefore(Boolean(detail.has_more_before));
+        setBeforeCursor(detail.before_cursor ?? null);
         // Re-baseline before the check below. Applying the history is itself a
         // write, so without this the loader would immediately outdate itself and
         // the rejoin it is supposed to be followed by would never run -- a guard
@@ -1572,6 +1577,9 @@ export function useNexusChat(options: UseNexusChatOptions = {}) {
     const nextId = options.conversationId ?? "";
     if (previousConversationIdRef.current === nextId) return;
     previousConversationIdRef.current = nextId;
+    setHasMoreBefore(false);
+    setBeforeCursor(null);
+    setIsLoadingEarlier(false);
     // These all describe the conversation being left: its stage, its verdict,
     // its error and any follow-ups typed against its answer. Carrying them into
     // another transcript produced a "Writing…" chip and a review panel over a
@@ -1758,6 +1766,30 @@ export function useNexusChat(options: UseNexusChatOptions = {}) {
     [updateMessages]
   );
 
+  const loadEarlierMessages = useCallback(async () => {
+    const conversationId = optionsRef.current.conversationId;
+    if (!conversationId || !beforeCursor || isLoadingEarlier) return;
+    setIsLoadingEarlier(true);
+    try {
+      const detail = await fetchConversation(conversationId, { before: beforeCursor });
+      if (optionsRef.current.conversationId !== conversationId) return;
+      const older = messagesFromHistory(detail.messages);
+      if (older.length > 0) {
+        updateMessages((prev) => {
+          const seen = new Set(prev.map((m) => m.id));
+          const merged = older.filter((m) => !seen.has(m.id));
+          return merged.length > 0 ? [...merged, ...prev] : prev;
+        });
+      }
+      setHasMoreBefore(Boolean(detail.has_more_before));
+      setBeforeCursor(detail.before_cursor ?? null);
+    } catch (err) {
+      console.warn("Failed to load earlier messages:", err);
+    } finally {
+      setIsLoadingEarlier(false);
+    }
+  }, [beforeCursor, isLoadingEarlier, updateMessages]);
+
   // Abort any in-flight SSE stream or completion watcher on unmount so we don't
   // leak a connection (or a poll loop) or call state setters on an unmounted
   // component. The watcher has its own controller because `stop()` deliberately
@@ -1773,6 +1805,9 @@ export function useNexusChat(options: UseNexusChatOptions = {}) {
   return {
     messages,
     isHydrating,
+    hasMoreBefore,
+    isLoadingEarlier,
+    loadEarlierMessages,
     input,
     handleInputChange,
     handleSubmit,

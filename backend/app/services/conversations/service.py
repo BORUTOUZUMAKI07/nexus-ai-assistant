@@ -2,6 +2,7 @@
 Conversation Application Service.
 Owns all conversation CRUD, forking, and message retrieval use cases (SRP).
 """
+from collections.abc import Callable
 from typing import Any, NamedTuple
 from uuid import UUID
 
@@ -16,6 +17,12 @@ from backend.app.domain.conversation.schemas import (
 )
 from backend.app.domain.file.models import File
 from backend.app.infrastructure.vector.qdrant_client import vector_db
+from backend.app.services.erasure import (
+    ErasurePurger,
+    PurgeSpec,
+    attempt_purge_jobs,
+    enqueue_purge_tasks,
+)
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -40,11 +47,19 @@ class ConversationService:
     Application service for conversation management use cases.
     """
 
-    def __init__(self, session: AsyncSession, vector_store=None) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        vector_store=None,
+        session_factory: Callable[[], Any] | None = None,
+    ) -> None:
         self._repo = ConversationRepository(session)
         self._session = session
         # Vector purge on conversation delete is injected for fake-based tests.
         self._vector_store = vector_store if vector_store is not None else vector_db
+        # Separate unit of work for post-commit purge bookkeeping; omitted in
+        # session-scoped tests, where the reconciliation sweep records instead.
+        self._session_factory = session_factory
 
     async def list_conversations(
         self,
@@ -75,14 +90,32 @@ class ConversationService:
         return conv
 
     async def get_conversation(
-        self, conversation_id: UUID, user_id: UUID
+        self,
+        conversation_id: UUID,
+        user_id: UUID,
+        *,
+        limit: int = 100,
+        before: str | None = None,
     ) -> ConversationDetailResponse:
         conv = await self._repo.get_by_id(conversation_id, user_id=user_id)
         if not conv:
             raise ResourceNotFoundError("Conversation", str(conversation_id))
-        messages = await self._repo.get_messages(conversation_id)
+        before_cursor = self._repo.decode_message_cursor(before) if before else None
+        # Fetch one extra row so we know whether an older page exists without a
+        # second COUNT(*) query. The extra row is dropped from the response.
+        page_size = max(1, min(limit, 200))
+        rows = await self._repo.get_messages(
+            conversation_id, limit=page_size + 1, before=before_cursor
+        )
+        has_more_before = len(rows) > page_size
+        if has_more_before:
+            rows = rows[-page_size:]
         detail = ConversationDetailResponse.model_validate(conv)
-        detail.messages = messages
+        detail.messages = rows
+        detail.has_more_before = has_more_before
+        detail.before_cursor = (
+            self._repo.encode_message_cursor(rows[0]) if has_more_before and rows else None
+        )
         return detail
 
     async def update_conversation(
@@ -114,18 +147,25 @@ class ConversationService:
             )).all()
         ]
 
-        await self._repo.delete(conv)
+        # The purge rows and the cascade are one transaction: a crash before the
+        # commit must not leave a purge task for a conversation that still
+        # exists, and a commit without the task would leak the vectors with
+        # nothing that remembers to remove them.
+        purge_specs = [
+            PurgeSpec(kind="vector_file", user_id=conv.user_id, target=str(fid))
+            for fid in file_ids
+        ]
+        task_ids = await enqueue_purge_tasks(self._session, purge_specs)
+        await self._repo.delete(conv, commit=False)
+        await self._session.commit()
 
-        for fid in file_ids:
-            try:
-                await self._vector_store.delete_by_filter({"file_id": str(fid)})
-            except Exception as exc:
-                logger.warning(
-                    "conversation_vector_purge_failed",
-                    conversation_id=str(conversation_id),
-                    file_id=str(fid),
-                    error=str(exc),
-                )
+        # Attempt immediately for latency; failures stay pending for the sweep.
+        await attempt_purge_jobs(
+            self._session_factory,
+            purge_specs,
+            task_ids,
+            purger=ErasurePurger(vector_store=self._vector_store),
+        )
         logger.info("conversation_deleted", conversation_id=str(conversation_id))
 
     async def fork_conversation(

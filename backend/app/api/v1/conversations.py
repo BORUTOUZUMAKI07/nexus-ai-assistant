@@ -154,11 +154,21 @@ async def create_conversation(
 @router.get("/{conversation_id}", response_model=ConversationDetailResponse)
 async def get_conversation(
     conversation_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    before: str | None = Query(
+        default=None,
+        description="Load messages older than this cursor ('<created_at_iso>|<id>').",
+    ),
     current_user: User = Depends(get_current_user),
     conv_svc: ConversationService = Depends(get_conversation_service),
 ):
     try:
-        return await conv_svc.get_conversation(conversation_id, user_id=current_user.id)
+        return await conv_svc.get_conversation(
+            conversation_id,
+            user_id=current_user.id,
+            limit=limit,
+            before=before,
+        )
     except ResourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=exc.message)
 
