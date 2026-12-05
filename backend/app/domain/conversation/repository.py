@@ -17,7 +17,7 @@ from backend.app.domain.plan.models import Plan
 from backend.app.domain.run.models import AgentRun, RunEvent
 from backend.app.domain.share.models import ConversationShare
 from backend.app.domain.tool.models import ToolCall
-from backend.app.domain.usage.models import UsageLog
+from backend.app.domain.usage.models import EvaluationLog, UsageLog
 from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -246,6 +246,15 @@ class ConversationRepository(BaseRepository[Conversation]):
             delete(UsageLog).where(UsageLog.conversation_id == conv_id)
         )
 
+        # Evaluation telemetry keyed to the conversation. It has no FK (by
+        # design: it is append-only scoring data), so nothing cascades it and it
+        # used to survive both conversation deletion and GDPR erasure. Deleting
+        # it here keeps the rule in one place: every conversation-scoped table
+        # is removed by the cascade, inside the caller's transaction.
+        await self.session.exec(
+            delete(EvaluationLog).where(EvaluationLog.conversation_id == conv_id)
+        )
+
         # Files attached to the conversation (and their chunks/metadata).
         await self.session.exec(
             delete(FileChunk).where(FileChunk.file_id.in_(select(File.id).where(File.conversation_id == conv_id)))
@@ -270,8 +279,25 @@ class ConversationRepository(BaseRepository[Conversation]):
             await self.session.commit()
 
     # Message Operations
+    @staticmethod
+    def encode_message_cursor(message: Message) -> str:
+        return f"{message.created_at.isoformat()}|{message.id}"
+
+    @staticmethod
+    def decode_message_cursor(cursor: str) -> tuple[datetime, UUID] | None:
+        try:
+            created_at_raw, message_id_raw = cursor.rsplit("|", 1)
+            return (datetime.fromisoformat(created_at_raw), UUID(message_id_raw))
+        except (ValueError, AttributeError):
+            return None
+
     async def get_messages(
-        self, conversation_id: UUID, limit: int = 100, *, newest: bool = True
+        self,
+        conversation_id: UUID,
+        limit: int = 100,
+        *,
+        newest: bool = True,
+        before: tuple[datetime, UUID] | None = None,
     ) -> list[Message]:
         """Return up to ``limit`` messages of a conversation, in chronological order.
 
@@ -300,12 +326,27 @@ class ConversationRepository(BaseRepository[Conversation]):
         both sides because ``created_at`` is a naive-UTC timestamp and two
         messages written in the same batch can share one -- without it the
         window and the final ordering can disagree about which rows are newest.
+
+        ``before`` pages *older* than a known cursor. The cursor is the
+        ``(created_at, id)`` of the oldest message currently held by the client,
+        so "load earlier messages" can walk the transcript without ever
+        dropping the newest turn.
         """
         ascending = (Message.created_at.asc(), Message.id.asc())  # type: ignore[attr-defined]
+        before_filter = None
+        if before is not None:
+            before_created_at, before_id = before
+            before_filter = (Message.created_at < before_created_at) | (
+                (Message.created_at == before_created_at) & (Message.id < before_id)
+            )
+
         if newest:
+            where = [Message.conversation_id == conversation_id]
+            if before_filter is not None:
+                where.append(before_filter)
             window = (
                 select(Message.id)
-                .where(Message.conversation_id == conversation_id)
+                .where(*where)
                 # The only `.desc()` in this method; it is what selects the *tail*
                 # of the conversation rather than its opening.
                 .order_by(Message.created_at.desc(), Message.id.desc())  # type: ignore[attr-defined]
@@ -315,9 +356,12 @@ class ConversationRepository(BaseRepository[Conversation]):
                 select(Message).where(Message.id.in_(window)).order_by(*ascending)
             )
         else:
+            where = [Message.conversation_id == conversation_id]
+            if before_filter is not None:
+                where.append(before_filter)
             statement = (
                 select(Message)
-                .where(Message.conversation_id == conversation_id)
+                .where(*where)
                 .order_by(*ascending)
                 .limit(limit)
             )
@@ -358,6 +402,8 @@ class ConversationRepository(BaseRepository[Conversation]):
         citations: list[dict] | None = None,
         tool_calls: list[dict] | None = None,
         metadata_json: dict | None = None,
+        *,
+        commit: bool = True,
     ) -> Message:
         message = Message(
             conversation_id=conversation_id,
@@ -387,8 +433,14 @@ class ConversationRepository(BaseRepository[Conversation]):
             )
         )
 
-        await self.session.commit()
-        await self.session.refresh(message)
+        if commit:
+            await self.session.commit()
+            await self.session.refresh(message)
+        else:
+            # Flush so the message row (and its FK target for the usage row) is
+            # visible to the rest of the caller's transaction, without handing
+            # away the commit boundary.
+            await self.session.flush()
         return message
 
     async def record_feedback(

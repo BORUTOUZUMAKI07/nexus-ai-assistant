@@ -250,6 +250,9 @@ export interface ChatAreaProps {
    * The title is what tells them apart.
    */
   conversationTitle?: string | null;
+  hasMoreBefore?: boolean;
+  isLoadingEarlier?: boolean;
+  onLoadEarlier?: () => void | Promise<void>;
   onResolveHITL?: (
     action: "approve" | "reject" | "modify",
     data?: Record<string, unknown>
@@ -943,6 +946,9 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   onResolveHITL,
   turnVerdict,
   conversationTitle,
+  hasMoreBefore = false,
+  isLoadingEarlier = false,
+  onLoadEarlier,
   onFeedback,
   feedbackState,
   pendingFeedbackIds,
@@ -1347,6 +1353,19 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
           onDismiss={onDismissPlan}
           busy={planBusy}
         />
+      )}
+
+      {hasMoreBefore && (
+        <div className="max-w-3xl mx-auto px-2 flex justify-center">
+          <button
+            type="button"
+            onClick={() => { void onLoadEarlier?.(); }}
+            disabled={isLoadingEarlier}
+            className="text-xs px-3 py-1.5 rounded-full border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors disabled:opacity-60"
+          >
+            {isLoadingEarlier ? "Loading earlier messages?" : "Load earlier messages"}
+          </button>
+        </div>
       )}
 
       {messages.map((msg, msgIndex) => {

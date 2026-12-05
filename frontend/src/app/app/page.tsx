@@ -1634,6 +1634,9 @@ function AppPageInner() {
                     conversations.find((c) => c.id === activeConversationId)
                       ?.title ?? null
                   }
+                  hasMoreBefore={chat.hasMoreBefore}
+                  isLoadingEarlier={chat.isLoadingEarlier}
+                  onLoadEarlier={chat.loadEarlierMessages}
                   onFeedback={handleFeedback}
                   feedbackState={feedbackStateById}
                   pendingFeedbackIds={pendingFeedbackIds}

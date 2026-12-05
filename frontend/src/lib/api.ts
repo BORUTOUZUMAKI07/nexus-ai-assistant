@@ -82,6 +82,8 @@ export interface ConversationMessage {
 export interface ConversationDetail extends Conversation {
   system_prompt: string | null;
   messages: ConversationMessage[];
+  has_more_before?: boolean;
+  before_cursor?: string | null;
 }
 
 export interface UsageStats {
@@ -747,10 +749,15 @@ export async function fetchArchivedConversations(): Promise<Conversation[]> {
 
 export async function fetchConversation(
   id: string,
-  retry: FetchRetryOptions = {}
+  options: (FetchRetryOptions & { before?: string; limit?: number }) = {}
 ): Promise<ConversationDetail> {
+  const { before, limit, ...retry } = options;
+  const params = new URLSearchParams();
+  if (before) params.set("before", before);
+  if (typeof limit === "number") params.set("limit", String(limit));
+  const qs = params.toString();
   const res = await fetchWithRetry(
-    `${API_BASE}/conversations/${id}`,
+    `${API_BASE}/conversations/${id}${qs ? `?${qs}` : ""}`,
     { headers: authHeaders() },
     retry
   );
