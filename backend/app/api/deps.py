@@ -12,7 +12,11 @@ from backend.app.domain.user.models import User
 from backend.app.domain.user.repository import UserRepository
 from backend.app.infrastructure.cache.base import ICacheService
 from backend.app.infrastructure.cache.redis_client import get_cache_service
-from backend.app.infrastructure.database.session import get_db_session, get_read_db_session
+from backend.app.infrastructure.database.session import (
+    async_session_factory,
+    get_db_session,
+    get_read_db_session,
+)
 from backend.app.infrastructure.resilience.guards import IdempotencyGuard
 from backend.app.infrastructure.storage.base import IStorageService
 
@@ -207,7 +211,7 @@ def get_oauth_service(request: Request) -> "OAuthService":
 def get_conversation_service(session: AsyncSession = Depends(get_db)) -> "ConversationService":
     """Inject ConversationService with database session."""
     from backend.app.services.conversations.service import ConversationService
-    return ConversationService(session)
+    return ConversationService(session, session_factory=async_session_factory)
 
 
 def get_user_settings_service(session: AsyncSession = Depends(get_db)) -> "UserSettingsService":
@@ -237,7 +241,7 @@ def get_usage_service(session: AsyncSession = Depends(get_db)) -> "UsageService"
 def get_account_service(session: AsyncSession = Depends(get_db)) -> "AccountService":
     """Inject AccountService (GDPR export/erasure) with database session."""
     from backend.app.services.auth.account import AccountService
-    return AccountService(session)
+    return AccountService(session, session_factory=async_session_factory)
 
 
 def get_org_service(session: AsyncSession = Depends(get_db)) -> "OrganizationService":

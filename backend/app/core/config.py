@@ -803,6 +803,36 @@ class Settings(BaseSettings):
         description="Frame count that forces a flush regardless of the interval",
     )
 
+    # Liveness for a run whose executor process died. The executor refreshes
+    # ``agent_runs.updated_at`` on a heartbeat and on every flush; the reaper
+    # fails rows whose heartbeat is older than the window. The window must be a
+    # multiple of the interval -- a run parked in a long model call writes no
+    # frames, so the interval is what keeps it from being mistaken for dead.
+    RUN_HEARTBEAT_INTERVAL_SECONDS: float = Field(
+        default=15.0,
+        ge=1.0,
+        description="Seconds between executor heartbeats while a run is in flight",
+    )
+    RUN_STALE_AFTER_SECONDS: float = Field(
+        default=120.0,
+        ge=10.0,
+        description="Mark a running run failed when its heartbeat is older than this",
+    )
+    RUN_REAPER_INTERVAL_SECONDS: float = Field(
+        default=60.0,
+        ge=5.0,
+        description="Seconds between sweeps for stale running runs",
+    )
+
+    # How often the erasure reconciliation sweep retries cross-store purges
+    # (Qdrant / object storage / Mem0) that the post-commit attempt did not
+    # finish. Pending rows back off to an hourly ceiling on repeated failure.
+    ERASURE_RECONCILE_INTERVAL_SECONDS: float = Field(
+        default=60.0,
+        ge=5.0,
+        description="Seconds between cross-store erasure reconciliation sweeps",
+    )
+
     # ── Artifact generation (D3) ─────────────────────────────────────────────
     # When a finished turn is a durable document, save it as a versioned
     # artifact so the canvas and SavedArtifacts list have something to show.
