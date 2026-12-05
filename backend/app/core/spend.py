@@ -59,6 +59,27 @@ from typing import Any
 DEFAULT_STEP_TOKEN_ESTIMATE = 2000
 
 
+class BudgetExhaustedError(RuntimeError):
+    """Raised when the run's spend ceiling refuses a new model call.
+
+    Distinct from a provider error on purpose: a provider failure is retried
+    across the fallback chain, while a budget refusal must stop *all* calls.
+    Catching it separately lets the executor tell the user the ceiling was hit
+    instead of surfacing a raw provider string, and lets tests prove the guard
+    sits at the one choke point every model call passes through.
+    """
+
+    def __init__(self, reason: str = "token_budget") -> None:
+        self.reason = reason
+        detail = (
+            "step limit reached" if reason == "step_limit" else "token budget reached"
+        )
+        super().__init__(
+            f"This run reached its spending limit ({detail}); no further model "
+            "calls are allowed."
+        )
+
+
 @dataclass
 class SpendMeter:
     """Cumulative accounting for one agent run.

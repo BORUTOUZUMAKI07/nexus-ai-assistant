@@ -21,7 +21,9 @@ class UsageRepository(BaseRepository[UsageLog]):
     def __init__(self, session: AsyncSession):
         super().__init__(session, UsageLog)
 
-    async def log_usage(self, log_in: UsageLogCreate) -> UsageLog:
+    async def log_usage(
+        self, log_in: UsageLogCreate, *, commit: bool = True
+    ) -> UsageLog:
         db_log = UsageLog(
             user_id=log_in.user_id,
             org_id=log_in.org_id,
@@ -31,7 +33,11 @@ class UsageRepository(BaseRepository[UsageLog]):
             provider=log_in.provider,
             prompt_tokens=log_in.prompt_tokens,
             completion_tokens=log_in.completion_tokens,
-            total_tokens=log_in.prompt_tokens + log_in.completion_tokens,
+            total_tokens=(
+                log_in.total_tokens
+                if log_in.total_tokens is not None
+                else log_in.prompt_tokens + log_in.completion_tokens
+            ),
             cached_tokens=log_in.cached_tokens,
             latency_ms=log_in.latency_ms,
             cost_usd=log_in.cost_usd,
@@ -40,8 +46,11 @@ class UsageRepository(BaseRepository[UsageLog]):
             metadata_json=log_in.metadata_json,
         )
         self.session.add(db_log)
-        await self.session.commit()
-        await self.session.refresh(db_log)
+        if commit:
+            await self.session.commit()
+            await self.session.refresh(db_log)
+        else:
+            await self.session.flush()
         return db_log
 
     @staticmethod
@@ -120,7 +129,9 @@ class UsageRepository(BaseRepository[UsageLog]):
             "total_cost": float(row[3] or 0.0),
         }
 
-    async def log_evaluation(self, eval_in: EvaluationLogCreate) -> EvaluationLog:
+    async def log_evaluation(
+        self, eval_in: EvaluationLogCreate, *, commit: bool = True
+    ) -> EvaluationLog:
         db_eval = EvaluationLog(
             trace_id=eval_in.trace_id,
             conversation_id=eval_in.conversation_id,
@@ -133,8 +144,11 @@ class UsageRepository(BaseRepository[UsageLog]):
             metadata_json=eval_in.metadata_json,
         )
         self.session.add(db_eval)
-        await self.session.commit()
-        await self.session.refresh(db_eval)
+        if commit:
+            await self.session.commit()
+            await self.session.refresh(db_eval)
+        else:
+            await self.session.flush()
         return db_eval
 
     async def get_evaluations(self, user_id: UUID, conversation_id: UUID | None = None, limit: int = 50) -> list[EvaluationLog]:

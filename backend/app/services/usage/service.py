@@ -53,7 +53,9 @@ class UsageService:
             cost_total_usd=float(cost["total_cost"]),
         )
 
-    async def log_usage(self, log_in: UsageLogCreate) -> UsageLog:
+    async def log_usage(
+        self, log_in: UsageLogCreate, *, commit: bool = True
+    ) -> UsageLog:
         """Persist one usage-log row.
 
         A thin pass-through to the repository so callers (the run executor) do not
@@ -64,7 +66,7 @@ class UsageService:
         in sync. Cost logging is owned by ``cost_tracking_service``; this method
         is usage telemetry only.
         """
-        return await self._repo.log_usage(log_in)
+        return await self._repo.log_usage(log_in, commit=commit)
 
     async def get_evaluations(
         self, user_id: UUID, conversation_id: UUID | None = None, limit: int = 50

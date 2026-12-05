@@ -7,7 +7,12 @@ from typing import Any
 import litellm
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
-from backend.app.core.spend import charge_tokens, record_provider_usage
+from backend.app.core.spend import (
+    BudgetExhaustedError,
+    budget_exhausted,
+    charge_tokens,
+    record_provider_usage,
+)
 from backend.app.infrastructure.resilience.guards import CircuitBreaker, InFlightLimiter
 from backend.app.services.llm.byok import get_byok_key
 from backend.app.services.llm.text_cleanup import strip_model_artifacts
@@ -44,12 +49,41 @@ def _record_provider_fallback(group: str, resolved_name: str, resolved_group: st
 # Uses settings.REDIS_URL (Upstash in production, localhost:6379 locally) so
 # the cache actually works on Render instead of silently being a no-op.
 try:
+    import threading
     from urllib.parse import urlparse
 
     from litellm.caching import Cache
 
     _parsed = urlparse(settings.REDIS_URL or "redis://localhost:6379/0")
-    litellm.cache = Cache(type="redis", host=_parsed.hostname or "localhost", port=_parsed.port or 6379)
+    _cache_kwargs = {
+        "type": "redis",
+        "host": _parsed.hostname or "localhost",
+        "port": _parsed.port or 6379,
+        "socket_connect_timeout": 2,
+        "socket_timeout": 2,
+    }
+    if _parsed.password:
+        _cache_kwargs["password"] = _parsed.password
+    if (_parsed.scheme or "").lower() == "rediss":
+        _cache_kwargs["ssl"] = True
+
+    _cache_result: dict[str, object] = {}
+    _cache_error: dict[str, BaseException] = {}
+
+    def _init_litellm_cache() -> None:
+        try:
+            _cache_result["cache"] = Cache(**_cache_kwargs)
+        except BaseException as exc:  # pragma: no cover - fail-open path
+            _cache_error["error"] = exc
+
+    _cache_thread = threading.Thread(target=_init_litellm_cache, daemon=True)
+    _cache_thread.start()
+    _cache_thread.join(timeout=3)
+    if _cache_thread.is_alive():
+        raise TimeoutError("redis cache init timed out")
+    if "error" in _cache_error:
+        raise _cache_error["error"]
+    litellm.cache = _cache_result["cache"]
     logger.info("litellm_redis_cache_enabled", host=_parsed.hostname, port=_parsed.port)
 except Exception as exc:  # cache is optional; fail-open to provider
     logger.warning("litellm_redis_cache_disabled", error=str(exc))
@@ -706,6 +740,17 @@ class LiteLLMService:
         return nothing here, which the caller must treat as "unavailable"
         rather than "confident".
         """
+        # Single budget choke point. Every model call in the process goes
+        # through complete()/astream(), so this is the one place that can stop
+        # a run *before* it pays for another call. Node-level checks remain as
+        # friendly early exits, but they are advisory: a new call site that
+        # forgets to check is still bounded here. No meter bound means no
+        # ceiling (fail-open), which is the pre-existing behaviour.
+        blocked, reason = budget_exhausted()
+        if blocked:
+            logger.warning("llm_call_refused_budget", model=model, reason=reason)
+            raise BudgetExhaustedError(reason)
+
         # NOTE: no `cache-control: ephemeral` header is sent. It used to be, and
         # it was a no-op on every provider this app routes to: Anthropic reads
         # `cache_control` inside the content blocks (not an HTTP header), while
@@ -941,9 +986,16 @@ class LiteLLMService:
         group = resolve_model_group(model)
         import time as _time
 
+        # Same choke point as complete(): refuse before opening a stream. This
+        # generator runs on first iteration, so the error surfaces where the
+        # caller's `async for` is, not at the call that built the generator.
+        blocked, reason = budget_exhausted()
+        if blocked:
+            logger.warning("llm_stream_refused_budget", model=model, reason=reason)
+            raise BudgetExhaustedError(reason)
+
         _start = _time.perf_counter()
-        effective_max_tokens = (
-            min(max(max_tokens, 1), 1000) if group in ("fast_chat", "complex_reasoning") else max_tokens
+        effective_max_tokens = (            min(max(max_tokens, 1), 1000) if group in ("fast_chat", "complex_reasoning") else max_tokens
         )
 
         # Fallback chain: if the primary group's stream yields no content, try
