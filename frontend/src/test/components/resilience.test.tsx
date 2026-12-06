@@ -1,16 +1,10 @@
-import { describe, it, expect, beforeEach, vi } from "vitest"
-import { render, screen, fireEvent, waitFor } from "@/test/test-utils"
+import { describe, it, expect } from "vitest"
+import { confirmAction, render, screen, fireEvent, waitFor } from "@/test/test-utils"
 import { KnowledgeView } from "@/features/workspace/KnowledgeView"
 import { UsageView } from "@/features/usage/UsageView"
 import { AdminView } from "@/features/admin/AdminView"
 
 describe("resilience - real error states (no fabricated fallbacks)", () => {
-  beforeEach(() => {
-    // The delete controls ask first. jsdom's confirm returns undefined, i.e.
-    // "cancel", so an unstubbed click never reaches the failing request these
-    // tests are about.
-    vi.spyOn(window, "confirm").mockReturnValue(true)
-  })
 
   it("KnowledgeView shows an error state with retry when /api/files returns 500", async () => {
     const { server } = await import("@/test/mocks/server")
@@ -82,6 +76,7 @@ describe("resilience - real error states (no fabricated fallbacks)", () => {
     render(<KnowledgeView />)
     await screen.findByText("nexus-spec.pdf")
     fireEvent.click(screen.getByTitle("Delete document"))
+    await confirmAction()
 
     await waitFor(() => expect(screen.getByText("Delete file failed: 500")).toBeInTheDocument())
     expect(screen.getByText("nexus-spec.pdf")).toBeInTheDocument()

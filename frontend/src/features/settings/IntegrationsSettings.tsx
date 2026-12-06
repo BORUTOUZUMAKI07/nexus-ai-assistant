@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   acceptOrganizationInvite,
   createOrganization,
@@ -68,6 +69,7 @@ const ghostButtonClass =
 
 export const IntegrationsSettings: React.FC = () => {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const orgsQuery = useOrganizations();
   const hooksQuery = useWebhooks();
 
@@ -176,11 +178,14 @@ export const IntegrationsSettings: React.FC = () => {
   };
 
   const handleDeleteOrg = async (org: { id: string; name: string }) => {
-    if (
-      !window.confirm(
-        `Delete "${org.name}"? This removes its memberships and pending invites. This cannot be undone.`,
-      )
-    ) {
+    const confirmed = await confirm({
+      title: `Delete "${org.name}"?`,
+      description:
+        "This removes its memberships and pending invites for everyone. This cannot be undone.",
+      confirmLabel: "Delete organization",
+      destructive: true,
+    });
+    if (!confirmed) {
       return;
     }
     try {
@@ -266,7 +271,13 @@ export const IntegrationsSettings: React.FC = () => {
   };
 
   const handleDeleteHook = async (id: string) => {
-    if (!window.confirm("Remove this webhook? Deliveries to it stop immediately.")) return;
+    const confirmed = await confirm({
+      title: "Remove this webhook?",
+      description: "Deliveries to it stop immediately. This cannot be undone.",
+      confirmLabel: "Remove webhook",
+      destructive: true,
+    });
+    if (!confirmed) return;
     try {
       await deleteWebhook(id);
       toast.success("Webhook removed");

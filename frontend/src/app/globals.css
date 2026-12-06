@@ -49,11 +49,13 @@
   /* Typography — Ink */
   --text-primary: #16171a; /* Ink — near-black, not pure black */
   --text-secondary: #4b4d54;
-  /* Both muted and faint pass AA on Paper/white. They were #82858c/#a8aab0,
-     which rendered links and secondary labels nearly invisible until a hover
-     changed their colour. Readability is not a hover state. */
+  /* Both muted and faint pass AA on Paper/white and on the tinted surface.
+     They were #82858c/#a8aab0, which rendered links and secondary labels nearly
+     invisible until a hover changed their colour. Readability is not a hover
+     state. Faint is darker than the old value because it also lands on
+     --bg-surface-tint (#f0f0ee), where the previous #6f7279 fell just under AA. */
   --text-muted: #5f6268;
-  --text-faint: #6f7279;
+  --text-faint: #64676d;
 
   /* Primary Action: Electric Acid Lime, tuned for white instead of void */
   --accent: #d7e600; /* fill — still unmistakably lime, less harsh on paper */
@@ -126,8 +128,9 @@
   --text-primary: #ffffff;
   --text-secondary: #d0d6e0;
   --text-muted: #8a8f98;
-  /* #62666d failed AA on the Void floor; faint text is still text. */
-  --text-faint: #7b8089;
+  /* #62666d failed AA on the Void floor, and #7b8089 still failed it on the
+     lighter tinted surface. Faint text is still text. */
+  --text-faint: #878d96;
 
   --accent: #e4f222;
   --accent-foreground: #08090a;
@@ -231,6 +234,17 @@ body {
   background: var(--grad-brand);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+/* Forced-colors / Windows High Contrast strips background images, which would
+   otherwise leave gradient-clipped text fully transparent. Fall back to the
+   system text colour so the words remain readable. */
+@media (forced-colors: active) {
+  .text-gradient {
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    color: CanvasText;
+  }
 }
 
 /* Pulse animation for thinking state */
@@ -579,8 +593,9 @@ body {
   --text-primary: #ffffff;
   --text-secondary: #d0d6e0;
   --text-muted: #8a8f98;
-  /* #62666d failed AA on the Void floor; faint text is still text. */
-  --text-faint: #7b8089;
+  /* #62666d failed AA on the Void floor, and #7b8089 still failed it on the
+     lighter tinted surface. Faint text is still text. */
+  --text-faint: #878d96;
   --accent-ink: var(--accent);
   color: var(--text-primary);
 }
@@ -616,27 +631,29 @@ body {
 
 /* ---- Scroll-reveal (IntersectionObserver driven) ---- */
 /* Progressive enhancement: a no-JS document must never contain invisible      */
-/* content. Only a JS-enabled root (`.js`/`.reveal-ready`, or the theme script's */
-/* `data-theme`) arms the hidden initial state; .in-view reveals it as before.   */
+/* content. The hidden initial state is armed ONLY by `reveal-ready`, which    */
+/* ScrollReveal adds after the observer is created. It is intentionally not    */
+/* gated on `html[data-theme]` or `html.js`: the theme script always sets      */
+/* data-theme, so gating on it made a failed reveal hide the page forever.     */
 
 .sr {
   opacity: 1;
   transform: none;
 }
 
-:where(html.js, html.reveal-ready, html[data-theme]) .sr {
+html.reveal-ready .sr {
   opacity: 0;
   transform: translateY(28px);
   will-change: opacity, transform;
 }
 
-:where(html.js, html.reveal-ready, html[data-theme]) .sr.sr-left  { transform: translateX(-32px); }
-:where(html.js, html.reveal-ready, html[data-theme]) .sr.sr-right { transform: translateX(32px); }
-:where(html.js, html.reveal-ready, html[data-theme]) .sr.sr-scale { transform: scale(0.92); }
+html.reveal-ready .sr.sr-left  { transform: translateX(-32px); }
+html.reveal-ready .sr.sr-right { transform: translateX(32px); }
+html.reveal-ready .sr.sr-scale { transform: scale(0.92); }
 
 /* Transition only on the revealed state. Leaving the viewport then snaps back
    to hidden, so a second pass always replays the slow entrance. */
-:where(html.js, html.reveal-ready, html[data-theme]) .sr.in-view {
+html.reveal-ready .sr.in-view {
   opacity: 1;
   transform: none;
   transition:
@@ -645,8 +662,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(html.js, html.reveal-ready, html[data-theme]) .sr,
-  :where(html.js, html.reveal-ready, html[data-theme]) .sr.in-view {
+  html.reveal-ready .sr,
+  html.reveal-ready .sr.in-view {
     opacity: 1;
     transform: none;
     transition: none;

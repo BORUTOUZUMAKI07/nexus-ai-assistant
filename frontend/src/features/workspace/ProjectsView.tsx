@@ -28,6 +28,7 @@ import {
   useConversations,
   useProjects,
 } from "@/lib/queries";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 export interface ProjectsViewProps {
   /**
@@ -55,6 +56,7 @@ export interface ProjectsViewProps {
 
 export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenConversation }) => {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const projectsQuery = useProjects();
   const conversationsQuery = useConversations(true);
 
@@ -121,10 +123,17 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenConversation }
     });
   };
 
-  const handleDelete = (project: Project) => {
+  const handleDelete = async (project: Project) => {
     // Asked outside `run` so a cancelled confirm leaves no request, no spinner
     // and no toast.
-    if (!window.confirm("Delete this project? This cannot be undone.")) return;
+    const confirmed = await confirm({
+      title: "Delete this project?",
+      description:
+        "Its conversations are not deleted, but they leave the project. This cannot be undone.",
+      confirmLabel: "Delete project",
+      destructive: true,
+    });
+    if (!confirmed) return;
     void run(async () => {
       await deleteProject(project.id);
       queryClient.setQueryData<Project[]>(projectKeys.all, (prev) =>

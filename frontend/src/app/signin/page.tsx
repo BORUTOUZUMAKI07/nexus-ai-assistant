@@ -4,7 +4,7 @@ import React, { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, Shield, User } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2, Lock, LogIn, Mail, Shield, User } from "lucide-react";
 import {
   registerUser,
   loginUser,
@@ -79,6 +79,15 @@ const getServerSnapshot = () => "";
 const getSnapshot = () => window.location.search;
 
 /**
+ * `?expired=1` means the page was reached by a session-expiry redirect rather
+ * than by the user choosing to sign in. It deserves a calm explanation, not a
+ * red error: nothing went wrong, the session simply ended.
+ */
+function isExpiredRedirect(search: string): boolean {
+  return new URLSearchParams(search).get("expired") === "1";
+}
+
+/**
  * The message the OAuth callback redirected back with, or null.
  *
  * Pure, so it can be evaluated during render: `?oauth=2fa` means a TOTP-enabled
@@ -88,13 +97,6 @@ const getSnapshot = () => window.location.search;
  */
 function resolveOAuthError(search: string): string | null {
   const params = new URLSearchParams(search);
-  // Set by a sign-out whose logout request never reached the BFF: the cookies
-  // may still be there, and this flag is what the edge gate honours to show the
-  // form instead of bouncing back into the workspace. Say why, so the form does
-  // not look like it appeared for no reason.
-  if (params.get("expired") === "1") {
-    return "Your session has ended. Please sign in again.";
-  }
   if (params.get("oauth") === "2fa") {
     return "Two-factor authentication is required. Sign in with your password to enter your code.";
   }
@@ -155,6 +157,7 @@ export default function SignInPage() {
 
   // Read the redirect's query string without an effect (see `resolveOAuthError`).
   const searchString = useSyncExternalStore(SUBSCRIBE, getSnapshot, getServerSnapshot);
+  const expired = isExpiredRedirect(searchString);
   const urlError = resolveOAuthError(searchString);
   // Same search string, one more question asked of it: where to land afterwards.
   const nextPath = resolveNextPath(searchString);
@@ -163,6 +166,11 @@ export default function SignInPage() {
   const errorMessage = error === undefined ? urlError : error;
 
   useEffect(() => {
+    // Read the URL directly rather than the render snapshot: during hydration
+    // the first commit can still carry the server's empty snapshot, and an
+    // `?expired=1` visitor must never be bounced back into the workspace by a
+    // stale access cookie before the form has even been shown.
+    if (isExpiredRedirect(window.location.search)) return;
     // The access cookie is httpOnly, so session presence is verified against
     // the backend rather than by reading document.cookie.
     void checkAuth().then((authed) => {
@@ -275,6 +283,23 @@ export default function SignInPage() {
           </p>
         </div>
 
+        {expired && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-4 flex items-start gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--accent-soft)] p-3 text-xs leading-relaxed text-[var(--text-secondary)]"
+          >
+            <LogIn
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-ink)]"
+              aria-hidden="true"
+            />
+            <p>
+              You&apos;ve been signed out. Sign in again to pick up where you
+              left off.
+            </p>
+          </div>
+        )}
+
         {errorMessage && (
           <div
             role="alert"
@@ -294,6 +319,56 @@ export default function SignInPage() {
             ) : (
               errorMessage
             )}
+          </div>
+        )}
+
+        {/* OAuth is offered before the password form: a returning user whose
+            session just ended is most likely to have signed in with a provider.
+            The skeleton reserves the space while the configured-provider lookup
+            is in flight, which on a free-tier cold start is the whole backend
+            boot — a card that pops buttons in seconds later looks broken. */}
+        {oauthProviders === null && (
+          <div className="mb-4" role="status">
+            <span className="sr-only">Loading sign-in options</span>
+            {/* Bars only, no words — the "or continue with email" divider would
+                promise a section that may turn out not to exist. */}
+            <div aria-hidden="true" className="mb-4 flex justify-center">
+              <div className="h-4 w-32 animate-pulse rounded bg-[var(--border-subtle)]" />
+            </div>
+            <div aria-hidden="true" className="grid gap-2">
+              <div aria-hidden="true" className="h-[42px] animate-pulse rounded-lg bg-[var(--bg-surface-tint)]" />
+              <div aria-hidden="true" className="h-[42px] animate-pulse rounded-lg bg-[var(--bg-surface-tint)]" />
+            </div>
+          </div>
+        )}
+
+        {oauthProviders !== null && oauthProviders.length > 0 && (
+          <div className="mb-4">
+            <div className="grid gap-2">
+              {oauthProviders.map((provider) => (
+                <button
+                  key={provider}
+                  type="button"
+                  onClick={() => handleOAuth(provider)}
+                  disabled={oauthProvider !== null}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-medium text-[var(--text-secondary)] shadow-sm transition-all hover:border-[var(--accent)] hover:text-[var(--accent-ink)] disabled:opacity-50"
+                >
+                  {oauthProvider === provider ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    PROVIDER_GLYPHS[provider] ?? <ProviderGlyphFallback />
+                  )}
+                  {oauthProvider === provider
+                    ? "Redirecting…"
+                    : `Continue with ${PROVIDER_LABELS[provider] ?? provider.charAt(0).toUpperCase() + provider.slice(1)}`}
+                </button>
+              ))}
+            </div>
+            <div className="mt-4 flex items-center gap-3 text-xs text-[var(--text-faint)]">
+              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+              or continue with email
+              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+            </div>
           </div>
         )}
 
@@ -434,60 +509,6 @@ export default function SignInPage() {
             )}
           </button>
         </form>
-
-        {/* Reserve the social section's space while the configured-provider
-            lookup is in flight — which, on a free-tier cold start, is the whole
-            time the backend is booting. Without it the card sits there with no
-            sign that anything is happening and the OAuth buttons pop in seconds
-            later; a skeleton is the "it is working on it" the url-shortner login
-            screen shows in the same window. The real section still waits for the
-            answer, so a hidden button is never a lie. */}
-        {oauthProviders === null && (
-          <div className="mt-4" role="status">
-            <span className="sr-only">Loading sign-in options</span>
-            {/* Bars only, no words — the same shape the url-shortner reserves
-                its social section with. Rendering the "or continue with" divider
-                here would promise a section that may turn out not to exist. */}
-            <div aria-hidden="true" className="mb-4 flex justify-center">
-              <div className="h-4 w-32 animate-pulse rounded bg-[var(--border-subtle)]" />
-            </div>
-            <div aria-hidden="true" className="grid gap-2">
-              <div aria-hidden="true" className="h-[42px] animate-pulse rounded-lg bg-[var(--bg-surface-tint)]" />
-              <div aria-hidden="true" className="h-[42px] animate-pulse rounded-lg bg-[var(--bg-surface-tint)]" />
-            </div>
-          </div>
-        )}
-
-        {oauthProviders !== null && oauthProviders.length > 0 && (
-          <>
-            <div className="mt-4 flex items-center gap-3 text-xs text-[var(--text-faint)]">
-              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
-              or continue with
-              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
-            </div>
-
-            <div className="mt-4 grid gap-2">
-              {oauthProviders?.map((provider) => (
-                <button
-                  key={provider}
-                  type="button"
-                  onClick={() => handleOAuth(provider)}
-                  disabled={oauthProvider !== null}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-medium text-[var(--text-secondary)] shadow-sm transition-all hover:border-[var(--accent)] hover:text-[var(--accent-ink)] disabled:opacity-50"
-                >
-                  {oauthProvider === provider ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    PROVIDER_GLYPHS[provider] ?? <ProviderGlyphFallback />
-                  )}
-                  {oauthProvider === provider
-                    ? "Redirecting…"
-                    : `Continue with ${PROVIDER_LABELS[provider] ?? provider.charAt(0).toUpperCase() + provider.slice(1)}`}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
 
         <div className="mt-5 text-center text-sm text-[var(--text-muted)]">
           {mode === "login" ? (

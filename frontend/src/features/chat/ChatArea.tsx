@@ -1645,9 +1645,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 </div>
               )}
 
-              {/* Message Footer Toolbar - fades in on hover */}
+              {/* Message footer actions stay visible: hiding them behind hover
+                  made them invisible to touch users and easy to miss. */}
               {!isUser && (
-                <div className="flex items-center gap-1.5 text-[var(--text-muted)] text-xs opacity-80 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150 px-0.5">
+                <div className="flex items-center gap-1.5 text-[var(--text-muted)] text-xs px-0.5">
                   <button
                     onClick={() => handleCopy(msg.id, msg.content)}
                     className="hover:text-[var(--text-primary)] p-1 rounded transition-colors focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
@@ -1740,13 +1741,13 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 </div>
               )}
               {/* User message toolbar — Edit / Branch / Delete. Mirrors the
-                  assistant footer: hover-only, so it never competes with the
-                  message text. Editing a user turn is a *time-travel* action
+                  assistant footer: always visible, so the actions are reachable
+                  without hovering. Editing a user turn is a *time-travel* action
                   (the turns it produced are discarded), which is why it is
                   labelled "edit & resend" rather than presented as a plain
                   typo fix. */}
               {isUser && (onEditMessage || onDeleteMessage || onBranch) && (
-                <div className="flex items-center gap-1.5 text-[var(--text-muted)] text-xs opacity-80 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150 px-0.5">
+                <div className="flex items-center gap-1.5 text-[var(--text-muted)] text-xs px-0.5">
                   {onEditMessage && editingId !== msg.id && (
                     <button
                       onClick={() => beginEdit(msg)}

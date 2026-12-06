@@ -1,14 +1,8 @@
-import { describe, it, expect, beforeEach, vi } from "vitest"
+import { describe, it, expect } from "vitest"
 import { render, screen, fireEvent, waitFor } from "@/test/test-utils"
 import { AdminView } from "@/features/admin/AdminView"
 
 describe("AdminView", () => {
-  beforeEach(() => {
-    // Deletion now goes through an accessible Radix dialog; the spy keeps any
-    // legacy code path from blocking the test if one is left behind.
-    vi.spyOn(window, "confirm").mockReturnValue(true)
-  })
-
   it("lists admin users from the admin API", async () => {
     render(<AdminView />)
     expect(await screen.findByText("Lead Administrator")).toBeInTheDocument()

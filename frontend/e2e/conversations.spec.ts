@@ -58,14 +58,14 @@ test.describe("Conversation management", () => {
     await app.goto()
     await expect(page.getByText("Security review")).toBeVisible()
 
-    // The UI asks before deleting. Playwright dismisses dialogs by default,
-    // which would silently turn this into "cancel" and keep the row visible.
-    page.once("dialog", (dialog) => void dialog.accept())
+    // The UI asks before deleting. Confirmation is an in-app dialog, so the
+    // destructive button opens it and a second click accepts it.
     await page
       .locator("div.group")
       .filter({ hasText: "Security review" })
       .getByRole("button", { name: "Delete Security review" })
       .click()
+    await page.getByTestId("confirm-action").click()
 
     await expect(page.getByText("Security review")).not.toBeVisible()
     await expect(page.getByRole("complementary").getByText("Project kickoff")).toBeVisible()

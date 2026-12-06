@@ -88,9 +88,13 @@ describe("Playwright harness contract", () => {
     expect(helper).not.toContain("addInitScript")
   })
 
-  it("accepts the confirmation dialog in destructive UI journeys", () => {
+  it("uses the in-app confirmation dialog in destructive UI journeys", () => {
     for (const spec of ["e2e/conversations.spec.ts", "e2e/files.spec.ts"]) {
-      expect(read(spec)).toContain('page.once("dialog"')
+      const source = read(spec)
+      expect(source).toContain('getByTestId("confirm-action")')
+      // Native browser dialogs are gone: they cannot be styled, are announced
+      // inconsistently, and some mobile browsers suppress them entirely.
+      expect(source).not.toContain('page.once("dialog"')
     }
   })
 

@@ -1,17 +1,8 @@
-import { describe, it, expect, beforeEach, vi } from "vitest"
-import { render, screen, fireEvent, waitFor } from "@/test/test-utils"
+import { describe, it, expect } from "vitest"
+import { confirmAction, render, screen, fireEvent, waitFor } from "@/test/test-utils"
 import { SettingsView } from "@/features/settings/SettingsView"
 
 describe("SettingsView", () => {
-  beforeEach(() => {
-    // Both delete controls ask first (`window.confirm`), the way the
-    // url-shortner's destructive actions do. jsdom's confirm is unimplemented and
-    // returns undefined, which would read as "cancel" and leave these clicks
-    // doing nothing. Stubbed rather than avoided: the assertion below is that the
-    // delete actually proceeds *after* an accepted confirmation.
-    vi.spyOn(window, "confirm").mockReturnValue(true)
-  })
-
   it("loads agent config, BYOK keys, and persistent memories from the API", async () => {
     render(<SettingsView />)
 
@@ -39,6 +30,7 @@ describe("SettingsView", () => {
       .parentElement!
       .querySelector("button")!
     fireEvent.click(deleteBtn)
+    await confirmAction()
     await waitFor(() =>
       expect(screen.queryByText(/Prefers Python and TypeScript/)).not.toBeInTheDocument()
     )
@@ -65,6 +57,7 @@ describe("SettingsView", () => {
 
     // The row's delete control is titled, so this does not depend on the icon.
     fireEvent.click(screen.getByTitle("Delete API key"))
+    await confirmAction()
 
     await waitFor(() =>
       expect(screen.queryByText(/gsk_/)).not.toBeInTheDocument()

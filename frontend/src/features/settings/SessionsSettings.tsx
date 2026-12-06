@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Laptop, Loader2, Shield } from "lucide-react";
 import { revokeSession, type SessionInfo } from "@/lib/api";
 import { settingsKeys, useSessionsQuery } from "@/lib/queries";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 /**
  * Summarise a user-agent into a device label. The full string stays in the
@@ -65,6 +66,7 @@ function formatInstant(value: string | number): string {
  */
 export const SessionsSettings: React.FC = () => {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const sessionsQuery = useSessionsQuery();
   const [revoking, setRevoking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +76,14 @@ export const SessionsSettings: React.FC = () => {
   const handleRevoke = async (session: SessionInfo) => {
     if (session.is_current || revoking) return;
     const label = deviceLabel(session.user_agent);
-    if (!window.confirm(`Sign out ${label}? Its access is ended immediately.`)) {
+    const confirmed = await confirm({
+      title: `Sign out ${label}?`,
+      description:
+        "That device's access ends immediately and it must sign in again.",
+      confirmLabel: "Sign out device",
+      destructive: true,
+    });
+    if (!confirmed) {
       return;
     }
     setRevoking(session.family_id);

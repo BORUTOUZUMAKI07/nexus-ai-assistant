@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { http, HttpResponse } from "msw"
-import { fireEvent, render, screen, waitFor } from "@/test/test-utils"
+import { confirmAction, fireEvent, render, screen, waitFor } from "@/test/test-utils"
 import { server } from "@/test/mocks/server"
 import { AdminView } from "@/features/admin/AdminView"
 import { SettingsView } from "@/features/settings/SettingsView"
@@ -19,7 +19,6 @@ vi.mock("sonner", () => ({
 describe("mutation failure feedback", () => {
   beforeEach(() => {
     toastError.mockClear()
-    vi.spyOn(window, "confirm").mockReturnValue(true)
   })
 
   it("asks for destructive hook deletion in an accessible dialog", async () => {
@@ -64,6 +63,7 @@ describe("mutation failure feedback", () => {
     const memory = await screen.findByText(/Prefers Python and TypeScript/)
     const deleteBtn = memory.closest("div")!.parentElement!.querySelector("button")!
     fireEvent.click(deleteBtn)
+    await confirmAction()
 
     await waitFor(() => expect(toastError).toHaveBeenCalled())
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not delete memory/i)

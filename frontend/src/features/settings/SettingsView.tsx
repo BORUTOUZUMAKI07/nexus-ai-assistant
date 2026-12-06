@@ -37,10 +37,12 @@ import { AgentCapabilities } from "@/features/settings/AgentCapabilities";
 import { TwoFactorSettings } from "@/features/settings/TwoFactorSettings";
 import { SessionsSettings } from "@/features/settings/SessionsSettings";
 import { MemoryTiersPanel } from "@/features/settings/MemoryTiersPanel";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { AUTOMATIC_MODEL_TIERS, MODELS, canonicalModelId, modelDisplayName } from "@/lib/models";
 
 export const SettingsView: React.FC = () => {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const settingsQuery = useSettingsQuery();
   const memoriesQuery = useMemoriesQuery();
   const keysQuery = useAPIKeysQuery();
@@ -207,7 +209,14 @@ export const SettingsView: React.FC = () => {
   };
 
   const handleDeleteMemory = async (id: string) => {
-    if (!window.confirm("Delete this memory? The assistant will no longer recall it.")) return;
+    const confirmed = await confirm({
+      title: "Delete this memory?",
+      description:
+        "The assistant will no longer recall it in future conversations. This cannot be undone.",
+      confirmLabel: "Delete memory",
+      destructive: true,
+    });
+    if (!confirmed) return;
     try {
       await deleteMemory(id);
       queryClient.setQueryData<UserMemory[]>(settingsKeys.memories, (prev) =>
@@ -243,7 +252,14 @@ export const SettingsView: React.FC = () => {
   };
 
   const handleDeleteKey = async (id: string) => {
-    if (!window.confirm("Delete this API key? Requests using it fail immediately.")) return;
+    const confirmed = await confirm({
+      title: "Delete this API key?",
+      description:
+        "Requests using it fail immediately. This cannot be undone.",
+      confirmLabel: "Delete key",
+      destructive: true,
+    });
+    if (!confirmed) return;
     try {
       await deleteAPIKey(id);
       queryClient.setQueryData<APIKey[]>(settingsKeys.keys, (prev) =>

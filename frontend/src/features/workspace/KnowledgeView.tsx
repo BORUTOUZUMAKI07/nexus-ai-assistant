@@ -25,6 +25,7 @@ import {
   MessageCitation,
 } from "@/lib/api";
 import { useKnowledgeFiles, knowledgeKeys } from "@/lib/queries";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
 
 // A search hit is a citation. The backend returns the same shape the chat
@@ -33,6 +34,7 @@ import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
 
 export const KnowledgeView: React.FC = () => {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   // Server state on the query client. The poll that kept pending uploads fresh
   // is now a `refetchInterval` predicate on the query (see `useKnowledgeFiles`),
   // so it stops when every file reaches a terminal state instead of relying on a
@@ -129,9 +131,16 @@ export const KnowledgeView: React.FC = () => {
 
   const handleDeleteFile = async (id: string) => {
     // A document's chunks are what makes it citable, and re-uploading is the only
-    // way back — so this asks first, the way every destructive control in the
-    // url-shortner does.
-    if (!window.confirm("Delete this document? Its indexed chunks are removed and it can no longer be cited.")) {
+    // way back - so this asks first, the way every destructive control in the
+    // workspace does.
+    const confirmed = await confirm({
+      title: "Delete this document?",
+      description:
+        "Its indexed chunks are removed and it can no longer be cited. Re-uploading the file is the only way back.",
+      confirmLabel: "Delete document",
+      destructive: true,
+    });
+    if (!confirmed) {
       return;
     }
     setActionError(null);

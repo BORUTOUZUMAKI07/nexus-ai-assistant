@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { act, fireEvent, render, screen, waitFor } from "@/test/test-utils"
+import { act, cancelAction, confirmAction, fireEvent, render, screen, waitFor } from "@/test/test-utils"
 import { SessionsSettings } from "@/features/settings/SessionsSettings"
 import { getSessions, revokeSession, type SessionInfo } from "@/lib/api"
 
@@ -30,7 +30,6 @@ describe("SessionsSettings", () => {
   beforeEach(() => {
     mockedGet.mockReset()
     mockedRevoke.mockReset()
-    vi.spyOn(window, "confirm").mockReturnValue(true)
   })
 
   it("lists sessions, marks this device, and offers revoke only for other devices", async () => {
@@ -53,6 +52,7 @@ describe("SessionsSettings", () => {
     await screen.findByText(/iphone/i)
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /revoke/i }))
+      await confirmAction()
     })
 
     await waitFor(() => expect(mockedRevoke).toHaveBeenCalledWith("fam-phone"))
@@ -69,6 +69,7 @@ describe("SessionsSettings", () => {
     await screen.findByText(/iphone/i)
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /revoke/i }))
+      await confirmAction()
     })
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Session not found.")
@@ -77,11 +78,11 @@ describe("SessionsSettings", () => {
 
   it("does not call the API when the confirmation is declined", async () => {
     mockedGet.mockResolvedValue([current, other])
-    vi.spyOn(window, "confirm").mockReturnValue(false)
 
     render(<SessionsSettings />)
     await screen.findByText(/iphone/i)
     fireEvent.click(screen.getByRole("button", { name: /revoke/i }))
+    await cancelAction()
 
     expect(mockedRevoke).not.toHaveBeenCalled()
   })

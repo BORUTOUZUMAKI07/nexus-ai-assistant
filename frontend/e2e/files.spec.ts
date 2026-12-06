@@ -89,8 +89,8 @@ test.describe("Knowledge & RAG", () => {
 
     await expect(page.getByText("nexus-spec.pdf")).toBeVisible()
     // Confirmation is part of the destructive flow, not an implementation detail.
-    page.once("dialog", (dialog) => void dialog.accept())
     await page.getByTitle("Delete document").click()
+    await page.getByTestId("confirm-action").click()
 
     await expect(page.getByText("nexus-spec.pdf")).not.toBeVisible()
     await expect(page.getByText("No documents indexed yet. Upload one above.")).toBeVisible()

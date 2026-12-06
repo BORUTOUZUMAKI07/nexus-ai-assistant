@@ -18,6 +18,7 @@ import PlanHistory from "@/features/workspace/PlanHistory";
 import SavedArtifacts from "@/features/workspace/SavedArtifacts";
 import { CitationInspector } from "@/features/chat/CitationInspector";
 import { AuthModal } from "@/features/auth/AuthModal";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Menu, Moon, Sun, Sliders, PanelLeftClose, PanelLeftOpen, PanelRight } from "lucide-react";
 import { toast } from "sonner";
 import { CommandPalette } from "@/components/layout/CommandPalette";
@@ -227,6 +228,7 @@ export default function AppPage() {
 
 function AppPageInner() {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const { mode, setMode } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -783,10 +785,17 @@ function AppPageInner() {
           : "Read-only — anyone with the link can view this conversation",
         action: {
           label: "Revoke",
-          onClick: () => {
+          onClick: async () => {
             // Access is cut for everyone holding the link, with no undo beyond
             // sharing again — so it asks, like every other destructive control.
-            if (!window.confirm("Revoke this share link? Anyone using it loses access immediately.")) return;
+            const confirmed = await confirm({
+              title: "Revoke this share link?",
+              description:
+                "Anyone using it loses access immediately. You can always share again.",
+              confirmLabel: "Revoke link",
+              destructive: true,
+            });
+            if (!confirmed) return;
             void revokeShareLinks(id)
               .then(() => toast.success("Share link revoked"))
               .catch((err) =>
@@ -805,9 +814,16 @@ function AppPageInner() {
   const handleDeleteConversation = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     // Asked before anything is touched, and after stopPropagation so a cancelled
-    // confirm does not also select the row. Same rule, and the same native prompt,
-    // as the url-shortner's destructive actions.
-    if (!window.confirm("Delete this conversation? Its messages and artifacts are removed permanently.")) {
+    // confirm does not also select the row. The prompt is an in-app dialog, not a
+    // native one, so its copy can name the consequence and be announced.
+    const confirmed = await confirm({
+      title: "Delete this conversation?",
+      description:
+        "Its messages and artifacts are removed permanently. This cannot be undone.",
+      confirmLabel: "Delete conversation",
+      destructive: true,
+    });
+    if (!confirmed) {
       return;
     }
     try {
@@ -959,7 +975,14 @@ function AppPageInner() {
   };
 
   const handleDeleteMessage = async (messageId: string) => {
-    if (!window.confirm("Delete this message? The turn is removed from the conversation permanently.")) {
+    const confirmed = await confirm({
+      title: "Delete this message?",
+      description:
+        "The turn is removed from the conversation permanently. This cannot be undone.",
+      confirmLabel: "Delete message",
+      destructive: true,
+    });
+    if (!confirmed) {
       return;
     }
     try {
@@ -1145,7 +1168,14 @@ function AppPageInner() {
 
   const handleDeleteArtifact = async (artifact: ArtifactItem) => {
     if (artifact.version === undefined) return; // transient canvas item
-    if (!window.confirm("Delete this artifact? This cannot be undone.")) return;
+    const confirmed = await confirm({
+      title: "Delete this artifact?",
+      description:
+        "It is removed from this conversation and cannot be restored. This cannot be undone.",
+      confirmLabel: "Delete artifact",
+      destructive: true,
+    });
+    if (!confirmed) return;
     try {
       await deleteArtifact(artifact.id);
       queryClient.setQueryData<CachedArtifact[]>(

@@ -71,7 +71,7 @@ describe("Sidebar keyboard and dock hardening", () => {
     expect(props.onSelectConversation).not.toHaveBeenCalled()
   })
 
-  it("keeps hover-only row actions visible when they take focus", () => {
+  it("keeps row actions visible without hovering the row", () => {
     renderSidebar({
       onRenameConversation: vi.fn(),
       onPinConversation: vi.fn(),
@@ -88,9 +88,11 @@ describe("Sidebar keyboard and dock hardening", () => {
       "Archive Recent chat",
       "Delete Recent chat",
     ]) {
-      expect(screen.getByRole("button", { name }).className).toContain(
-        "focus-visible:opacity-100"
-      )
+      const className = screen.getByRole("button", { name }).className
+      // A row action that only appears on hover is invisible to touch users and
+      // easy to miss with a pointer; they are permanently visible now.
+      expect(className).not.toContain("opacity-0")
+      expect(className).not.toContain("group-hover:opacity")
     }
   })
 

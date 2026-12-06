@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from "vitest"
-import { render, screen, fireEvent, waitFor } from "@/test/test-utils"
+import { describe, it, expect } from "vitest"
+import { confirmAction, render, screen, fireEvent, waitFor } from "@/test/test-utils"
 import { ProjectsView } from "@/features/workspace/ProjectsView"
 
 /**
@@ -102,18 +102,13 @@ describe("ProjectsView", () => {
     expect(screen.queryByText("Alpha")).not.toBeInTheDocument()
   })
 
-  beforeEach(() => {
-    // Deleting a project asks first; jsdom's confirm returns undefined, which
-    // reads as "cancel", so without this the delete never happens.
-    vi.spyOn(window, "confirm").mockReturnValue(true)
-  })
-
   it("deletes a project and removes it from the list", async () => {
     await mockProjects([projectAlpha], [])
     render(<ProjectsView />)
 
     await screen.findByText("Alpha")
     fireEvent.click(screen.getByLabelText("Delete Alpha"))
+    await confirmAction()
 
     await waitFor(() =>
       expect(screen.queryByText("Alpha")).not.toBeInTheDocument()

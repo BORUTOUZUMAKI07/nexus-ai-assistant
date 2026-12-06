@@ -10,18 +10,21 @@ const assistant = {
 }
 
 describe("ChatArea accessibility", () => {
-  it("labels assistant actions and reveals the toolbar when it receives focus", () => {
+  it("labels assistant actions and keeps the toolbar visible without hover", () => {
     render(<ChatArea messages={[assistant]} isLoading={false} onFeedback={vi.fn()} />)
 
     const copy = screen.getByRole("button", { name: "Copy response" })
     expect(copy).toHaveAttribute("aria-label", "Copy response")
-    expect(copy.parentElement!.className).toContain("focus-within:opacity-100")
+    // Readability is not a hover state: the toolbar must not be hidden until
+    // the pointer happens to pass over it.
+    expect(copy.parentElement!.className).not.toContain("opacity-0")
+    expect(copy.parentElement!.className).not.toContain("group-hover:opacity")
     expect(screen.getByRole("button", { name: "Read aloud" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Good response" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Bad response" })).toBeInTheDocument()
   })
 
-  it("labels user actions and reveals the user toolbar when it receives focus", () => {
+  it("labels user actions and keeps the user toolbar visible without hover", () => {
     render(
       <ChatArea
         messages={[{ id: "u1", role: "user", content: "Hello" }]}
@@ -33,7 +36,8 @@ describe("ChatArea accessibility", () => {
 
     const edit = screen.getByRole("button", { name: "Edit and resend message" })
     expect(edit).toHaveAttribute("aria-label", "Edit and resend message")
-    expect(edit.parentElement!.className).toContain("focus-within:opacity-100")
+    expect(edit.parentElement!.className).not.toContain("opacity-0")
+    expect(edit.parentElement!.className).not.toContain("group-hover:opacity")
     expect(screen.getByRole("button", { name: "Delete message" })).toBeInTheDocument()
   })
 

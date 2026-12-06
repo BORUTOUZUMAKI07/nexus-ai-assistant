@@ -27,27 +27,41 @@ describe("accessibility polish — styles and toaster configuration", () => {
     expect(reduced).toMatch(/\.reveal-up\s*\{[^}]*opacity:\s*1/)
   })
 
-  it("keeps scroll-reveal content visible unless a JS root class is present", () => {
+  it("arms the hidden reveal state only through the observer's class", () => {
     const base = css.match(/\.sr\s*\{([^}]*)\}/)
     expect(base).not.toBeNull()
     expect(base?.[1]).toContain("opacity: 1")
-    expect(css).toMatch(
-      /:where\(html\.js,\s*html\.reveal-ready,\s*html\[data-theme\]\)\s*\.sr/
+    // Hidden content is scoped to the class ScrollReveal adds after setup.
+    expect(css).toMatch(/html\.reveal-ready\s*\.sr\s*\{/)
+    // The theme script always sets data-theme, so it must never hide content:
+    // that coupling blanked the landing page when the reveal never ran.
+    expect(css).not.toMatch(/html\[data-theme\]\s+\.sr\s*\{/)
+    expect(css).not.toMatch(/html\.js\s+\.sr\s*\{/)
+  })
+
+  it("only adds reveal-ready after the observer is constructed (fail open)", () => {
+    const source = read("components/shared/ScrollReveal.tsx")
+    expect(source).toContain('typeof IntersectionObserver !== "function"')
+    expect(source).toContain('classList.add("reveal-ready")')
+    expect(source.indexOf('classList.add("reveal-ready")')).toBeGreaterThan(
+      source.indexOf("new IntersectionObserver")
     )
   })
 
   it("snaps scroll-reveal hidden so every pass can animate in again", () => {
-    const hidden = css.match(
-      /:where\([^)]*\)\s*\.sr\s*\{([^}]*)\}/
-    )
+    const hidden = css.match(/html\.reveal-ready\s*\.sr\s*\{([^}]*)\}/)
     expect(hidden).not.toBeNull()
     expect(hidden?.[1]).not.toMatch(/transition\s*:/)
 
-    const shown = css.match(
-      /:where\([^)]*\)\s*\.sr\.in-view\s*\{([^}]*)\}/
-    )
+    const shown = css.match(/html\.reveal-ready\s*\.sr\.in-view\s*\{([^}]*)\}/)
     expect(shown).not.toBeNull()
     expect(shown?.[1]).toMatch(/transition\s*:/)
+  })
+
+  it("keeps gradient text readable in forced-colors mode", () => {
+    expect(css).toMatch(
+      /@media \(forced-colors: active\)\s*\{[\s\S]*?\.text-gradient[\s\S]*?-webkit-text-fill-color:\s*currentColor/
+    )
   })
 
   it("lifts the toaster above the fixed mobile composer without changing desktop", () => {
@@ -55,5 +69,7 @@ describe("accessibility polish — styles and toaster configuration", () => {
     expect(source).toContain("mobileOffset")
     expect(source).toMatch(/mobileOffset=\{\{\s*bottom:\s*96\s*\}\}/)
     expect(source).toContain('position="bottom-right"')
+    // A timed exit alone is not dismissible for slow readers or sticky errors.
+    expect(source).toMatch(/position="bottom-right"\s+closeButton/)
   })
 })
