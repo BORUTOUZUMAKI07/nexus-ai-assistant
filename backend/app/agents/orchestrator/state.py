@@ -106,3 +106,5 @@ class AgentState(TypedDict):
     # reason. Capped (`truncated` says so) so one pathological prompt cannot
     # bloat every checkpoint for the rest of the thread.
     prompt_snapshot: dict[str, Any] | None
+    # Bounded context-assembly trace (selected/dropped/conflicts/token budget).
+    assembly_trace: dict[str, Any] | None

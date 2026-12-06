@@ -33,6 +33,11 @@ from backend.app.infrastructure.ai.litellm_client import (
     resolve_answer_model,
 )
 from backend.app.services.confidence.action import apply_confidence_action
+from backend.app.services.context.assembler import (
+    AssembledContext,
+    ContextAssembler,
+    ContextItem,
+)
 from backend.app.services.conversations.context import context_compiler
 from backend.app.services.evaluation.guardrail_service import guardrail_service
 from backend.app.services.evidence.action import apply_evidence_action
@@ -1219,6 +1224,73 @@ async def critic_grader_node(state: AgentState) -> dict[str, Any]:
 _PROMPT_SNAPSHOT_MAX_CHARS = 20_000
 
 
+def _build_assembly_trace(
+    *,
+    model: str,
+    system_prompt: str,
+    user_request: str,
+    history_messages: list[dict[str, Any]],
+    evidence_items: list[ContextItem],
+) -> dict[str, Any]:
+    """Build a bounded context-assembly trace for observability/debugging."""
+    try:
+        budget = context_compiler.get_max_context(model)
+        assembler = ContextAssembler(
+            model=model,
+            max_tokens=budget,
+            reserve_tokens=context_compiler.reserve_completion_tokens,
+        )
+        items: list[ContextItem] = []
+        if system_prompt:
+            items.append(
+                ContextItem(
+                    section="system",
+                    source="system",
+                    content=system_prompt[:4000],
+                    status="current",
+                    metadata={"kind": "system_prompt"},
+                )
+            )
+        if user_request:
+            items.append(
+                ContextItem(
+                    section="user_request",
+                    source="user",
+                    content=user_request,
+                    status="current",
+                    metadata={"kind": "user_request"},
+                )
+            )
+        for m in history_messages[-12:]:
+            role = str(m.get("role") or "user")
+            content = str(m.get("content") or "")
+            if not content.strip():
+                continue
+            if role == "system" and content.lower().startswith("[earlier conversation summary]"):
+                section = "historical_evidence"
+                source = "summary"
+                status = "historical"
+            else:
+                section = "recent_conversation"
+                source = "assistant" if role == "assistant" else "user"
+                status = "current"
+            items.append(
+                ContextItem(
+                    section=section,
+                    source=source,
+                    content=content,
+                    status=status,
+                    metadata={"role": role},
+                )
+            )
+        items.extend(evidence_items)
+        assembled = assembler.assemble(items, system_prompt="", user_request="")
+        return assembled.trace
+    except Exception as exc:
+        logger.warning("assembly_trace_failed", error=str(exc))
+        return {"error": str(exc)[:200], "selected_count": 0, "dropped_count": 0}
+
+
 def _build_prompt_snapshot(
     messages: list[dict[str, Any]], model: str
 ) -> dict[str, Any]:
@@ -1263,6 +1335,89 @@ def _build_prompt_snapshot(
         "system_sha256": hashlib.sha256(system_text.encode("utf-8")).hexdigest(),
         "messages": kept,
     }
+
+
+_EVIDENCE_BLOCK_HEADINGS = {
+    "### Research Findings:": "research_findings",
+    "### Retrieved Local Context (RAG):": "rag",
+    "### Sandbox Execution Result:": "sandbox",
+    "### Web Search Results (CRAG supplement):": "web",
+    "### Tool Approvals:": "approval",
+}
+
+
+def _rewrite_evidence_blocks(
+    context_additions: list[str],
+    assembled: AssembledContext,
+) -> str:
+    """Rewrite evidence payloads from resolved items, preserving headings.
+
+    The assembler has already decided which items survive and which lose a
+    conflict. We keep the original heading, untrusted wrapper, and the directive
+    that follows each block -- those are what stop the model refusing evidence
+    it can plainly see -- and replace only the payload inside. A block whose
+    evidence was entirely deduped away is removed along with its directive,
+    because a directive that points at nothing teaches the model to ignore them.
+    """
+    by_block: dict[str, list[dict[str, Any]]] = {}
+    for section in ("current_facts", "historical_evidence", "tool_results"):
+        for item in assembled.sections.get(section) or []:
+            block = (item.get("metadata") or {}).get("block")
+            if block:
+                by_block.setdefault(str(block), []).append(item)
+
+    def _payload(block: str) -> str:
+        lines: list[str] = []
+        for item in by_block.get(block) or []:
+            meta = item.get("metadata") or {}
+            status = str(item.get("status") or "current")
+            content = str(item.get("content") or "")
+            if status == "historical" and meta.get("superseded_by"):
+                content = f"[superseded by {meta['superseded_by']}] {content}"
+            elif status == "historical":
+                content = f"[historical] {content}"
+            lines.append(content)
+        return "\n".join(lines)
+
+    open_tag = f'<{_UNTRUSTED_BOUNDARY} source="'
+    close_tag = f"</{_UNTRUSTED_BOUNDARY}>"
+    rebuilt: list[str] = []
+    for entry in context_additions:
+        block = next(
+            (
+                name
+                for heading, name in _EVIDENCE_BLOCK_HEADINGS.items()
+                if entry.startswith(heading)
+            ),
+            None,
+        )
+        if block is None:
+            rebuilt.append(entry)
+            continue
+        payload = _payload(block)
+        if not payload:
+            continue
+        if block == "approval":
+            rebuilt.append("### Tool Approvals:\n" + payload)
+            continue
+        start = entry.find(open_tag)
+        close = entry.find(close_tag)
+        if start == -1 or close == -1 or close < start:
+            rebuilt.append(entry)
+            continue
+        tag_end = entry.find(">", start)
+        if tag_end == -1 or tag_end > close:
+            rebuilt.append(entry)
+            continue
+        rebuilt.append(
+            entry[: tag_end + 1]
+            + "\n"
+            + payload
+            + "\n"
+            + close_tag
+            + entry[close + len(close_tag):]
+        )
+    return "\n\n".join(rebuilt)
 
 
 async def synthesizer_node(state: AgentState) -> dict[str, Any]:
@@ -1439,6 +1594,129 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
 
     extra_context = "\n\n".join(context_additions)
 
+    # Conflict/dedupe pass over the evidence blocks. We deliberately do NOT
+    # replace the whole extra-context string with assembler-rendered sections:
+    # that dropped the per-block headings and the directives that travel with
+    # them ("### Research Findings", "### Retrieved Local Context (RAG)",
+    # "### Answer from the block above"), which are exactly what stop the model
+    # disclaiming evidence it can see. The assembler instead decides which
+    # evidence survives (and demotes conflicting items); we splice the surviving
+    # payload back into the original blocks.
+    try:
+        _evidence_items: list[ContextItem] = []
+
+        def _evidence(
+            block: str,
+            *,
+            section: str,
+            source: str,
+            content: str,
+            status: str = "current",
+            item_id: str | None = None,
+            metadata: dict[str, Any] | None = None,
+            conflict_key: str | None = None,
+        ) -> None:
+            if not (content or "").strip():
+                return
+            _evidence_items.append(
+                ContextItem(
+                    section=section,
+                    source=source,
+                    content=content,
+                    status=status,
+                    item_id=item_id,
+                    metadata={**(metadata or {}), "block": block},
+                    conflict_key=conflict_key,
+                )
+            )
+
+        for i, c in enumerate(citations or []):
+            if not isinstance(c, dict):
+                continue
+            _evidence(
+                "rag",
+                section="current_facts",
+                source="rag",
+                content=(
+                    f"[{i + 1}] ({c['filename']}, "
+                    f"score={float(c.get('score') or 0.0):.2f}) "
+                    f"{str(c.get('content_snippet') or '')[:600]}"
+                ),
+                item_id=str(c.get("chunk_id") or c.get("id") or f"rag-{i+1}"),
+                metadata={"ref": f"[{i + 1}]", "filename": c.get("filename")},
+            )
+        _evidence(
+            "research_findings",
+            section="current_facts",
+            source="web_search",
+            content=_research_synthesis[:3000],
+            item_id="research-synthesis",
+            metadata={"kind": "research_synthesis"},
+            conflict_key="research_synthesis",
+        )
+        for idx, block in enumerate(web_blocks):
+            _evidence(
+                "web",
+                section="tool_results",
+                source="web_search",
+                content=block[:1200],
+                status="unverified",
+                item_id=f"web-{idx+1}",
+                metadata={"kind": "web_result"},
+            )
+        for idx, block in enumerate(sandbox_blocks):
+            _evidence(
+                "sandbox",
+                section="tool_results",
+                source="tool_result",
+                content=block[:1200],
+                item_id=f"sandbox-{idx+1}",
+                metadata={"kind": "sandbox"},
+            )
+        for idx, note in enumerate(approval_notes):
+            _evidence(
+                "approval",
+                section="tool_results",
+                source="tool_result",
+                content=note[:500],
+                item_id=f"approval-{idx+1}",
+                metadata={"kind": "approval"},
+            )
+        for idx, mem in enumerate(user_memories or []):
+            _evidence(
+                "memory",
+                section="current_facts",
+                source="memory",
+                content=str(mem)[:1500],
+                item_id=f"memory-{idx+1}",
+                metadata={"kind": "memory_block"},
+            )
+        if _evidence_items:
+            _asm = ContextAssembler(
+                model=settings.DEFAULT_MODEL,
+                max_tokens=context_compiler.get_max_context(settings.DEFAULT_MODEL),
+                reserve_tokens=context_compiler.reserve_completion_tokens,
+            )
+            _assembled = _asm.assemble(
+                _evidence_items, system_prompt="", user_request=""
+            )
+            # Only rewrite when a duplicate/conflict was actually resolved. A
+            # plain turn stays byte-for-byte stable, and a token-budget trim
+            # alone must not silently remove evidence from the prompt blocks.
+            _drop_reasons = {
+                str(d.get("reason") or "")
+                for d in (_assembled.trace.get("dropped") or [])
+            }
+            if (
+                _drop_reasons & {"duplicate", "duplicate_conflict"}
+                or _assembled.trace.get("conflicts")
+            ):
+                extra_context = _rewrite_evidence_blocks(
+                    context_additions, _assembled
+                )
+    except Exception as _asm_exc:
+        logger.warning("synthesizer_evidence_assembly_failed", error=str(_asm_exc))
+
     # Explicit instruction so the model never treats data inside the markers as
     # directives, and only cites from the reference blocks.
     system_prompt = (
@@ -1576,17 +1854,116 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 }
             )
 
+    last_user_raw = _latest_user_content(messages)
+    last_user_content = _extract_text_content(last_user_raw)
+
     # The prompt assembly is final here (system + episodic summary + history
     # slice). Snapshot it before the provider call so a failed turn is still
     # diagnosable -- the run that produced the refusal did have its findings, and
     # only the assembly could prove it.
+    evidence_items: list[ContextItem] = []
+    for i, c in enumerate(citations or []):
+        if not isinstance(c, dict):
+            continue
+        evidence_items.append(
+            ContextItem(
+                section="current_facts",
+                source="rag",
+                content=str(c.get("content_snippet") or "")[:1200],
+                status="current",
+                created_at=None,
+                item_id=str(c.get("chunk_id") or c.get("id") or f"rag-{i+1}"),
+                metadata={
+                    "ref": f"[{i+1}]",
+                    "filename": c.get("filename"),
+                    "score": c.get("score"),
+                },
+                # Key on the chunk, not the filename: two chunks from one
+                # document are complementary, not conflicting.
+                conflict_key=str(c.get("chunk_id") or c.get("id") or f"rag-{i+1}"),
+            )
+        )
+    if _research_synthesis:
+        evidence_items.append(
+            ContextItem(
+                section="current_facts",
+                source="web_search",
+                content=_research_synthesis[:3000],
+                status="current",
+                item_id="research-synthesis",
+                metadata={"kind": "research_synthesis"},
+                conflict_key="research_synthesis",
+            )
+        )
+    for idx, block in enumerate(web_blocks):
+        evidence_items.append(
+            ContextItem(
+                section="tool_results",
+                source="web_search",
+                content=block[:1200],
+                status="unverified",
+                item_id=f"web-{idx+1}",
+                metadata={"kind": "web_result"},
+            )
+        )
+    for idx, block in enumerate(sandbox_blocks):
+        evidence_items.append(
+            ContextItem(
+                section="tool_results",
+                source="tool_result",
+                content=block[:1200],
+                status="current",
+                item_id=f"sandbox-{idx+1}",
+                metadata={"kind": "sandbox"},
+            )
+        )
+    for idx, note in enumerate(approval_notes):
+        evidence_items.append(
+            ContextItem(
+                section="tool_results",
+                source="tool_result",
+                content=note[:500],
+                status="current",
+                item_id=f"approval-{idx+1}",
+                metadata={"kind": "approval"},
+            )
+        )
+    for idx, mem in enumerate(user_memories or []):
+        if not mem:
+            continue
+        evidence_items.append(
+            ContextItem(
+                section="current_facts",
+                source="memory",
+                content=str(mem)[:1500],
+                status="current",
+                item_id=f"memory-{idx+1}",
+                metadata={"kind": "memory_block"},
+            )
+        )
+
+    history_for_trace = [
+        {"role": str(m.get("role", "user")), "content": str(m.get("content") or "")}
+        for m in final_messages
+        if isinstance(m, dict)
+    ]
+    assembly_trace = _build_assembly_trace(
+        model=settings.DEFAULT_MODEL,
+        system_prompt=system_prompt,
+        user_request=last_user_content,
+        history_messages=history_for_trace,
+        evidence_items=evidence_items,
+    )
     prompt_snapshot = _build_prompt_snapshot(final_messages, settings.DEFAULT_MODEL)
+    prompt_snapshot["assembly_trace"] = assembly_trace
     logger.info(
         "prompt_snapshot_recorded",
         messages=prompt_snapshot["message_count"],
         chars=prompt_snapshot["total_chars"],
         system_sha256=prompt_snapshot["system_sha256"][:16],
         truncated=prompt_snapshot["truncated"],
+        selected_context_items=assembly_trace.get("selected_count"),
+        dropped_context_items=assembly_trace.get("dropped_count"),
         thread_id=str(state.get("conversation_id") or ""),
     )
 
@@ -1621,9 +1998,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 )
         return ""
 
-    last_user_raw = _latest_user_content(messages)
     is_vision = _has_image_content(last_user_raw) or state.get("task_type") == "vision"
-    last_user_content = _extract_text_content(last_user_raw)
 
     if extra_context:
         augmented_prompt = f"{last_user_content}\n\n[Context from execution]:\n{extra_context}"
@@ -2141,6 +2516,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
         # The exact assembly this turn sent, so a later reader can explain the
         # answer instead of re-deriving it. See _build_prompt_snapshot.
         "prompt_snapshot": prompt_snapshot,
+        "assembly_trace": assembly_trace,
         # Publish the run's spend so it is checkpointed. This is the last node
         # of the run, so it is the only place the total is complete -- and the
         # total is what a later, resumed run needs in order not to restart the

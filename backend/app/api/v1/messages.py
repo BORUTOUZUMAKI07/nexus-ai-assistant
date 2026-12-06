@@ -36,6 +36,7 @@ from backend.app.infrastructure.ai.litellm_client import (
     resolve_provider,
 )
 from backend.app.infrastructure.cache.response_cache import response_cache
+from backend.app.services.context.assembler import ContextAssembler, ContextItem
 from backend.app.services.conversations.context import context_compiler
 from backend.app.services.conversations.service import ConversationService
 from backend.app.services.evaluation.guardrail_service import (
@@ -287,11 +288,42 @@ async def send_message_sync(
     system_prompt = prompt_compiler.append_memory_block(system_prompt, memory_block)
     cache_variant = _memory_scoped_variant(experiment_variant, memory_block)
 
+    # Compile via legacy compactor for summary selection, then assemble deterministically.
     formatted_context = await context_compiler.compile_context(
         messages=history,
         system_prompt=system_prompt,
         model=target_model,
     )
+    assembly_trace: dict[str, Any] = {}
+    try:
+        _items: list[ContextItem] = []
+        for msg in formatted_context:
+            role = str(msg.get("role") or "user")
+            content = str(msg.get("content") or "")
+            if not content.strip():
+                continue
+            if role == "system":
+                # The compiled system prompt is handed to the assembler via
+                # `system_prompt=`; only the episodic summary is evidence.
+                if content.lower().startswith("[previous conversation summary]"):
+                    _items.append(ContextItem(section="historical_evidence", source="summary", content=content, status="historical", metadata={"role": role}))
+                continue
+            if role == "assistant":
+                _items.append(ContextItem(section="recent_conversation", source="assistant", content=content, status="current", metadata={"role": role}))
+            else:
+                _items.append(ContextItem(section="recent_conversation", source="user", content=content, status="current", metadata={"role": role}))
+        # `memory_block` is already appended to `system_prompt` above; a marker
+        # item here would render a fake line into the actual prompt.
+        _asm = ContextAssembler(
+            model=target_model,
+            max_tokens=context_compiler.get_max_context(target_model),
+            reserve_tokens=context_compiler.reserve_completion_tokens,
+        )
+        _assembled = _asm.assemble(_items, system_prompt=system_prompt, user_request="")
+        formatted_context = _assembled.messages or formatted_context
+        assembly_trace = _assembled.trace
+    except Exception as exc:
+        logger.warning("message_assembly_trace_failed", error=str(exc))
 
     # 4b. Response cache: repeated identical questions skip the LLM
     # round-trip. Fail-open and only active when RESPONSE_CACHE_ENABLED. Keyed
@@ -382,6 +414,13 @@ async def send_message_sync(
     recorded_model = get_last_resolved_model() or group_primary_model(target_model)
 
     # 6. Save Assistant Message
+    _trace_summary = {
+        "selected_count": assembly_trace.get("selected_count"),
+        "dropped_count": assembly_trace.get("dropped_count"),
+        "used_tokens": assembly_trace.get("used_tokens"),
+        "budget_tokens": assembly_trace.get("budget_tokens"),
+        "conflicts": (assembly_trace.get("conflicts") or [])[:10],
+    } if assembly_trace else None
     assistant_msg = await conv_svc.add_message(
         conversation_id=conversation_id,
         role="assistant",
@@ -390,7 +429,7 @@ async def send_message_sync(
         model=recorded_model,
         prompt_tokens=prompt_tok,
         completion_tokens=comp_tok,
-        metadata_json={"prompt_variant": experiment_variant},
+        metadata_json={"prompt_variant": experiment_variant, "assembly_trace": _trace_summary},
     )
 
     # 7. Log Usage Telemetry (tokens, cost, quality)
@@ -418,6 +457,7 @@ async def send_message_sync(
                 "quality": quality,
                 "cache_hit": cache_hit_payload is not None,
                 "prompt_variant": experiment_variant,
+                "assembly_trace": _trace_summary,
             },
         )
     )
@@ -535,6 +575,32 @@ async def send_message_stream(
         system_prompt=system_prompt,
         model=target_model,
     )
+    assembly_trace: dict[str, Any] = {}
+    try:
+        _items: list[ContextItem] = []
+        for msg in formatted_context:
+            role = str(msg.get("role") or "user")
+            content = str(msg.get("content") or "")
+            if not content.strip():
+                continue
+            if role == "system":
+                # The compiled system prompt is handed to the assembler via
+                # `system_prompt=`; only the episodic summary is evidence.
+                if content.lower().startswith("[previous conversation summary]"):
+                    _items.append(ContextItem(section="historical_evidence", source="summary", content=content, status="historical", metadata={"role": role}))
+                continue
+            if role == "assistant":
+                _items.append(ContextItem(section="recent_conversation", source="assistant", content=content, status="current", metadata={"role": role}))
+            else:
+                _items.append(ContextItem(section="recent_conversation", source="user", content=content, status="current", metadata={"role": role}))
+        # `memory_block` is already appended to `system_prompt` above; a marker
+        # item here would render a fake line into the actual prompt.
+        _asm = ContextAssembler(model=target_model, max_tokens=context_compiler.get_max_context(target_model), reserve_tokens=context_compiler.reserve_completion_tokens)
+        _assembled = _asm.assemble(_items, system_prompt=system_prompt, user_request="")
+        formatted_context = _assembled.messages or formatted_context
+        assembly_trace = _assembled.trace
+    except Exception as exc:
+        logger.warning("message_assembly_trace_failed", error=str(exc))
 
     async def event_generator() -> AsyncGenerator[str, None]:
         start_time = time.time()
@@ -570,6 +636,13 @@ async def send_message_stream(
             prompt_tok = ai_client.count_tokens(str(formatted_context), recorded_model)
             comp_tok = ai_client.count_tokens(full_response, recorded_model)
 
+            _trace_summary = {
+                "selected_count": assembly_trace.get("selected_count"),
+                "dropped_count": assembly_trace.get("dropped_count"),
+                "used_tokens": assembly_trace.get("used_tokens"),
+                "budget_tokens": assembly_trace.get("budget_tokens"),
+                "conflicts": (assembly_trace.get("conflicts") or [])[:10],
+            } if assembly_trace else None
             assistant_msg = await conv_svc.add_message(
                 conversation_id=conversation_id,
                 role="assistant",
@@ -578,6 +651,7 @@ async def send_message_stream(
                 model=recorded_model,
                 prompt_tokens=prompt_tok,
                 completion_tokens=comp_tok,
+                metadata_json={"assembly_trace": _trace_summary},
             )
 
             cost_usd = cost_tracking_service.calculate_cost(recorded_model, prompt_tok, comp_tok)
@@ -596,7 +670,7 @@ async def send_message_stream(
                     cached_tokens=min(cached_tokens_seen(), prompt_tok),
                     latency_ms=duration_ms,
                     cost_usd=cost_usd,
-                    metadata_json={"quality": quality},
+                    metadata_json={"quality": quality, "assembly_trace": _trace_summary},
                 )
             )
             await cost_tracking_service.record_cost_log(

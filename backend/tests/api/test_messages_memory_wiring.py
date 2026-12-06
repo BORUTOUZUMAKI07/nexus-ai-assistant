@@ -533,3 +533,82 @@ async def test_stream_endpoint_honours_a_memory_opt_out(monkeypatch, harness):
     assert frames[-1]["event"] == "done"
     assert recall_calls == []
     assert harness.captured["system_prompt"] == "SYSTEM"
+
+
+@pytest.mark.asyncio
+async def test_sync_endpoint_keeps_the_compiled_system_prompt(monkeypatch, harness):
+    """Regression: context assembly must not drop the system prompt.
+
+    ``compile_context`` returns the system prompt as the first message. The
+    assembler used to count ``section="system"`` items during budgeting but
+    never render them, so /messages sent the model only the chat history.
+    """
+    captured: dict = {}
+
+    async def _context(**_kwargs):
+        return [
+            {"role": "system", "content": "SYSTEM PROMPT"},
+            {"role": "user", "content": "What should I use?"},
+        ]
+
+    async def _completion(**kwargs):
+        captured.update(kwargs)
+        return "Here is your answer."
+
+    monkeypatch.setattr(
+        messages.prompt_compiler,
+        "compile_system_prompt_cached",
+        lambda **_: _value("SYSTEM PROMPT"),
+    )
+    monkeypatch.setattr(messages.context_compiler, "compile_context", _context)
+    monkeypatch.setattr(messages.ai_client, "completion", _completion)
+
+    result = await _call_sync(harness)
+
+    assert result.content == "Here is your answer."
+    payload = captured["messages"]
+    assert payload[0]["role"] == "system"
+    assert "SYSTEM PROMPT" in payload[0]["content"]
+    assert any(
+        m["role"] == "user" and "What should I use?" in m["content"] for m in payload
+    )
+
+
+@pytest.mark.asyncio
+async def test_stream_endpoint_keeps_the_compiled_system_prompt(monkeypatch, harness):
+    """Regression: the SSE path must preserve it too."""
+    captured: dict = {}
+
+    async def _context(**_kwargs):
+        return [
+            {"role": "system", "content": "SYSTEM PROMPT"},
+            {"role": "user", "content": "What should I use?"},
+        ]
+
+    async def _stream(**kwargs):
+        captured.update(kwargs)
+        for chunk in ("Here ", "is your answer."):
+            yield chunk
+
+    monkeypatch.setattr(
+        messages.prompt_compiler,
+        "compile_system_prompt_cached",
+        lambda **_: _value("SYSTEM PROMPT"),
+    )
+    monkeypatch.setattr(messages.context_compiler, "compile_context", _context)
+    monkeypatch.setattr(messages.ai_client, "stream_completion", _stream)
+
+    response = await messages.send_message_stream(
+        conversation_id=harness.conversation_id,
+        message_in=MessageCreate(content="What should I use?"),
+        current_user=harness.user,
+        org_id=None,
+        conv_svc=harness.conv_svc,
+        usage_svc=harness.usage_svc,
+    )
+    frames = [frame async for frame in _stream_events(response)]
+
+    assert frames[-1]["event"] == "done"
+    payload = captured["messages"]
+    assert payload[0]["role"] == "system"
+    assert "SYSTEM PROMPT" in payload[0]["content"]

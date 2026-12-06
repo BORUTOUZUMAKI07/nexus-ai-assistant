@@ -54,6 +54,7 @@ from backend.app.services.evaluation.quality_service import quality_service
 from backend.app.services.llm.byok import bind_byok_keys, load_user_byok_keys, reset_byok_keys
 from backend.app.services.memory.semantic_cache import semantic_response_cache
 from backend.app.services.observability.cost_tracking import cost_tracking_service
+from backend.app.services.observability.metrics import metrics_collector
 from backend.app.services.observability.tracing import trace_span
 from backend.app.services.outbox.service import (
     TASK_CACHE_INVALIDATION,
@@ -282,6 +283,9 @@ async def execute_run(
     latency_ms: float = 0
     message_id: UUID | None = None
     start_time = time.time()
+    first_token_at: float | None = None
+    last_text_at = start_time
+    max_stream_pause_ms = 0.0
     # Distinguishable from `not_run`: a run that started and then ended
     # without writing is a different failure from one that never ran.
     PERSIST_STATE.update(status="running", error=None, run_id=str(run_id))
@@ -325,6 +329,16 @@ async def execute_run(
                 ):
                     await writer.emit(frame)
                     if is_text:
+                        now = time.time()
+                        if first_token_at is None and str(frame.get("content", "")):
+                            first_token_at = now
+                            metrics_collector.record_latency("run_ttft_ms", (now - start_time) * 1000.0)
+                            logger.info("answer_first_token", run_id=str(run_id), ttft_ms=round((now - start_time) * 1000.0, 2))
+                        if str(frame.get("content", "")):
+                            pause_ms = (now - last_text_at) * 1000.0
+                            if pause_ms > max_stream_pause_ms:
+                                max_stream_pause_ms = pause_ms
+                            last_text_at = now
                         emitted_text += str(frame.get("content", ""))
                         if not answer_emitted and emitted_text:
                             answer_emitted = True
@@ -410,6 +424,7 @@ async def execute_run(
                         tool_calls=collected_tool_calls,
                         citations=await _run_citations(graph, config),
                         model=await _run_answer_model(graph, config),
+                        assembly_trace=await _run_assembly_trace(graph, config),
                     )
                 except Exception as persist_exc:
                     bookkeeping_ms = (time.perf_counter() - bookkeeping_started) * 1000.0
@@ -494,6 +509,7 @@ async def execute_run(
                 )
                 return
 
+            assembly_trace = await _run_assembly_trace(graph, config)
             bookkeeping_started = time.perf_counter()
             message_id = await _persist_reply(
                 conversation_id=conversation_id,
@@ -508,6 +524,7 @@ async def execute_run(
                 tool_calls=collected_tool_calls,
                 citations=citations,
                 model=answer_model,
+                assembly_trace=assembly_trace,
             )
             # `latency_ms` above stops before this write. Keep it for contract
             # compatibility, and report the tail honestly in its own field.
@@ -926,6 +943,28 @@ async def _run_answer_model(graph: Any, config: dict[str, Any]) -> str | None:
     return str(model) if model else None
 
 
+async def _run_assembly_trace(graph: Any, config: dict[str, Any]) -> dict[str, Any] | None:
+    """Bounded context assembly trace for this run, if recorded."""
+    try:
+        snapshot = await graph.aget_state(config)
+    except Exception as exc:
+        logger.warning("run_assembly_trace_read_failed", error_type=type(exc).__name__)
+        return None
+    values = getattr(snapshot, "values", None) or {}
+    trace = values.get("assembly_trace")
+    if isinstance(trace, dict):
+        # Keep persisted metadata bounded.
+        return {
+            "selected_count": trace.get("selected_count"),
+            "dropped_count": trace.get("dropped_count"),
+            "used_tokens": trace.get("used_tokens"),
+            "budget_tokens": trace.get("budget_tokens"),
+            "sections": trace.get("sections"),
+            "conflicts": (trace.get("conflicts") or [])[:10],
+        }
+    return None
+
+
 def _message_text(message: Any) -> str:
     """Flatten a message's ``content`` to text.
 
@@ -1049,6 +1088,7 @@ async def _persist_reply(
     model: str | None = None,
     run_total_tokens: int | None = None,
     run_cost_usd: float | None = None,
+    assembly_trace: dict[str, Any] | None = None,
 ) -> UUID | None:
     """Write the assistant message, usage row and cost row for this run.
 
@@ -1187,6 +1227,7 @@ async def _persist_reply(
                             "answer_cost_usd": round(cost_usd, 6),
                             "run_total_tokens": effective_total_tokens,
                             "run_cost_usd": round(effective_cost_usd, 6),
+                            "assembly_trace": assembly_trace,
                         },
                         commit=False,
                     )
