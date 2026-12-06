@@ -360,6 +360,67 @@ def _downgrade_violations(path: Path) -> set[str]:
     return _inspect(fn, {fn.name})
 
 
+def test_bitemporal_migration_adds_columns_only_when_absent() -> None:
+    """A fresh database already has these columns before the revision runs.
+
+    ``0001_initial_schema`` builds its schema from ``SQLModel.metadata``, and
+    that metadata is today's models -- so every column a later model change
+    introduces is already present when a later revision tries to add it. The
+    first version of this revision issued unconditional ``ADD COLUMN`` and
+    aborted the whole ``upgrade head`` with ``DuplicateColumnError`` on a
+    database created from scratch, which only a real migration run shows.
+    """
+    path = VERSIONS / "i2j3k4l5m6n7_bitemporal_memory_fields.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    upgrade = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "upgrade"
+    )
+
+    parents: dict[ast.AST, ast.AST] = {}
+    for parent in ast.walk(upgrade):
+        for child in ast.iter_child_nodes(parent):
+            parents[child] = parent
+
+    def enclosing_if_names(call: ast.AST) -> set[str]:
+        cursor: ast.AST = call
+        while cursor in parents:
+            cursor = parents[cursor]
+            if isinstance(cursor, ast.If):
+                return {
+                    name.id
+                    for name in ast.walk(cursor.test)
+                    if isinstance(name, ast.Name)
+                }
+        return set()
+
+    expected_guard = {
+        "add_column": "present_columns",
+        "create_index": "present_indexes",
+    }
+    calls = [
+        node
+        for node in ast.walk(upgrade)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "op"
+        and node.func.attr in expected_guard
+    ]
+    assert calls, "the revision no longer creates the bitemporal schema"
+    unguarded = [
+        call.func.attr
+        for call in calls
+        if expected_guard[call.func.attr] not in enclosing_if_names(call)
+    ]
+    assert not unguarded, (
+        f"{unguarded} in {path.name} run without first checking the live "
+        "schema; on a fresh database `0001` has already created the columns "
+        "and `upgrade head` fails with DuplicateColumnError."
+    )
+
+
 def test_no_migration_downgrade_destroys_schema_or_data() -> None:
     """Downgrades only move the Alembic stamp; data recovery is a forward fix.
 
