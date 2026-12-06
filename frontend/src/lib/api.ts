@@ -351,18 +351,26 @@ const NO_AUTO_REFRESH_PATHS = [
   // token is bad, not that the session expired; refreshing would clear the
   // session and hide the real error.
   "/api/auth/verify-email",
+  "/api/auth/2fa/verify",
+  "/api/auth/logout",
+];
+
+const NO_AUTO_REFRESH_PREFIXES = [
+  // OAuth start/list endpoints are pre-session; a 401 must not trigger a
+  // refresh loop or a fake "session expired" UX on the sign-in screen.
+  "/api/auth/oauth",
 ];
 
 function isAuthRoute(url: string): boolean {
   // Exact match on the path, or the path with a query string appended. This
   // used to be `url.includes(path)`, which meant any URL merely *containing*
-  // one of these substrings silently opted out of session recovery — a
+  // one of these substrings silently opted out of session recovery - a
   // hypothetical `/api/auth/refresh-status`, or any path with "refresh" in it,
   // would have been excluded from the 401 retry. Nothing collides today, which
   // is exactly why it would have been introduced unnoticed.
-  return NO_AUTO_REFRESH_PATHS.some(
-    (path) => url === path || url.startsWith(`${path}?`)
-  );
+  const path = url.split("?")[0];
+  if (NO_AUTO_REFRESH_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`))) return true;
+  return NO_AUTO_REFRESH_PATHS.some((p) => path === p);
 }
 
 let refreshInFlight: Promise<boolean> | null = null;

@@ -49,8 +49,11 @@
   /* Typography — Ink */
   --text-primary: #16171a; /* Ink — near-black, not pure black */
   --text-secondary: #4b4d54;
-  --text-muted: #82858c;
-  --text-faint: #a8aab0;
+  /* Both muted and faint pass AA on Paper/white. They were #82858c/#a8aab0,
+     which rendered links and secondary labels nearly invisible until a hover
+     changed their colour. Readability is not a hover state. */
+  --text-muted: #5f6268;
+  --text-faint: #6f7279;
 
   /* Primary Action: Electric Acid Lime, tuned for white instead of void */
   --accent: #d7e600; /* fill — still unmistakably lime, less harsh on paper */
@@ -123,7 +126,8 @@
   --text-primary: #ffffff;
   --text-secondary: #d0d6e0;
   --text-muted: #8a8f98;
-  --text-faint: #62666d;
+  /* #62666d failed AA on the Void floor; faint text is still text. */
+  --text-faint: #7b8089;
 
   --accent: #e4f222;
   --accent-foreground: #08090a;
@@ -575,7 +579,8 @@ body {
   --text-primary: #ffffff;
   --text-secondary: #d0d6e0;
   --text-muted: #8a8f98;
-  --text-faint: #62666d;
+  /* #62666d failed AA on the Void floor; faint text is still text. */
+  --text-faint: #7b8089;
   --accent-ink: var(--accent);
   color: var(--text-primary);
 }

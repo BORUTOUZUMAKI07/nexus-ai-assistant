@@ -278,7 +278,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }}
             title="Rename conversation"
             aria-label={`Rename ${c.title}`}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--accent)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            className="opacity-80 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--accent)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -294,7 +294,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className={
               c.is_pinned
                 ? "text-[var(--accent-ink)] p-0.5"
-                : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--accent-ink)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                : "opacity-80 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--accent-ink)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
             }
           >
             <Pin className="w-3.5 h-3.5" />
@@ -305,7 +305,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={(e) => onForkConversation(c.id, e)}
             title="Fork/Branch conversation"
             aria-label={`Fork ${c.title}`}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--accent-ink)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            className="opacity-80 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--accent-ink)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
             <GitFork className="w-3.5 h-3.5" />
           </button>
@@ -315,7 +315,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={(e) => onShareConversation(c.id, e)}
             title="Share conversation (read-only link)"
             aria-label={`Share ${c.title}`}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--accent-ink)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            className="opacity-80 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--accent-ink)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
             <Share2 className="w-3.5 h-3.5" />
           </button>
@@ -325,7 +325,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={(e) => onArchiveConversation(c.id, e)}
             title="Archive conversation (hidden, not deleted)"
             aria-label={`Archive ${c.title}`}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--accent-ink)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            className="opacity-80 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--accent-ink)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
             <Archive className="w-3.5 h-3.5" />
           </button>
@@ -334,7 +334,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={(e) => onDeleteConversation(c.id, e)}
           title="Delete conversation"
           aria-label={`Delete ${c.title}`}
-          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--status-danger)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          className="opacity-80 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-faint)] hover:text-[var(--status-danger)] p-0.5 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>

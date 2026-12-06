@@ -9,7 +9,7 @@
  * `unavailable` verdict retried rather than read as "signed out".
  */
 import { describe, it, expect, beforeEach, vi } from "vitest"
-import { render, screen, waitFor, fireEvent, act } from "@/test/test-utils"
+import { render, screen, waitFor, act } from "@/test/test-utils"
 import { http, HttpResponse } from "msw"
 import { server } from "@/test/mocks/server"
 import Home from "@/app/app/page"
@@ -114,48 +114,35 @@ describe("app shell bootstrap hydration", () => {
     expect(screen.queryByText("Welcome back")).not.toBeInTheDocument()
   })
 
-  it("drops the cached true verdict on session expiry and re-proves auth on login", async () => {
-    const state = { signedIn: true }
-    let calls = 0
+  it("leaves for the real sign-in page on session expiry", async () => {
     server.use(
-      http.get("/api/bootstrap", () => {
-        calls += 1
-        return HttpResponse.json(
-          state.signedIn
-            ? authenticatedBootstrap()
-            : { authenticated: false },
-        )
-      }),
-      http.post("/api/auth/login", () => {
-        state.signedIn = true
-        return HttpResponse.json({ ok: true })
-      }),
+      http.get("/api/bootstrap", () => HttpResponse.json(authenticatedBootstrap())),
     )
+
+    // jsdom does not implement navigation; capture the destination instead.
+    const assign = vi.fn()
+    Object.defineProperty(window, "location", {
+      value: { ...window.location, assign },
+      configurable: true,
+      writable: true,
+    })
 
     render(<Home />)
     expect(
       (await screen.findAllByText("Bootstrapped conversation")).length
     ).toBeGreaterThan(0)
-    expect(calls).toBe(1)
 
-    state.signedIn = false
     act(() => {
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
     })
-    expect(await screen.findByText("Welcome back")).toBeInTheDocument()
 
-    // No cached `true` may survive the reset: signing back in must fetch a
-    // fresh verdict rather than re-use the one from before the expiry.
-    fireEvent.change(screen.getByPlaceholderText("name@example.com"), {
-      target: { value: "test@nexus.ai" },
-    })
-    fireEvent.change(screen.getByPlaceholderText("••••••••"), {
-      target: { value: "password123" },
-    })
-    fireEvent.click(screen.getByRole("button", { name: /Sign In/ }))
-    await waitFor(() => expect(calls).toBe(2))
-    expect(
-      (await screen.findAllByText("Bootstrapped conversation")).length
-    ).toBeGreaterThan(0)
+    // Expiry must land on /signin (password + OAuth), not pop the in-app
+    // dialog, and must carry `next` so sign-in can return the user here.
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith(
+        expect.stringContaining("/signin?expired=1&next=")
+      )
+    )
+    expect(screen.queryByText("Welcome back")).not.toBeInTheDocument()
   })
 })

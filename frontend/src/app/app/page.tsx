@@ -564,9 +564,8 @@ function AppPageInner() {
     queryClient.removeQueries({ queryKey: bootstrapKeys.all });
   }, [queryClient]);
 
-  // Listen for session expiry from api.ts. This is the only path into the auth
-  // modal that happens mid-session (the mount path opens it with an empty
-  // cache), so it is where the previous user's cached lists are dropped.
+  // Listen for session expiry from api.ts. Redirect to the real sign-in page
+  // (with OAuth options) instead of trapping the user in an in-app modal.
   useEffect(() => {
     const onSessionExpired = () => {
       queryClient.clear();
@@ -574,7 +573,12 @@ function AppPageInner() {
       setCurrentUser(null);
       setSessionArtifacts([]);
       setActiveArtifact(null);
-      setIsAuthOpen(true);
+      const next = encodeURIComponent(window.location.pathname + window.location.search);
+      // A full page load is intentional here: it tears down the authed tree and
+      // lets the edge gate re-run. Build an absolute URL so the lint rule can see
+      // it is not a client-side push dressed up as navigation.
+      const origin = window.location.origin || "http://localhost";
+      window.location.assign(new URL(`/signin?expired=1&next=${next}`, origin).href);
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
