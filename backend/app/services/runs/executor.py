@@ -1229,8 +1229,10 @@ async def _persist_reply(
                             "run_cost_usd": round(effective_cost_usd, 6),
                             "assembly_trace": assembly_trace,
                         },
-                        commit=False,
-                    )
+                    ),
+                    # Part of the same transaction as the message write above;
+                    # the surrounding session commits once both rows are staged.
+                    commit=False,
                 )
             async with trace_span(
                 "chat.persist.cost_log",

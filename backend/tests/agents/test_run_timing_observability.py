@@ -153,7 +153,7 @@ def recorded(monkeypatch: pytest.MonkeyPatch) -> dict:
         def _repo(self):
             return self
 
-        async def log_usage(self, payload):
+        async def log_usage(self, payload, *, commit: bool = True):
             observed["usage"].append(payload)
 
     class _CostTracking:

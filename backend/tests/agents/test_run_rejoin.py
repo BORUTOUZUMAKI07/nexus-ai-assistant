@@ -1040,7 +1040,7 @@ def executor_env(monkeypatch, session_factory):
         def _repo(self):
             return self
 
-        async def log_usage(self, payload):
+        async def log_usage(self, payload, *, commit: bool = True):
             recorded["usage"].append(payload)
 
     class _CostTracking:

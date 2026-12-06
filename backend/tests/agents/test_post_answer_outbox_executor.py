@@ -94,7 +94,9 @@ class _OrderingSession(FakeRunSession):
             self.order.append("persist_commit")
 
 
-def _install_collaborators(monkeypatch, order: list[str], spans, logs):
+def _install_collaborators(
+    monkeypatch, order: list[str], spans, logs, usage_commits: list[bool] | None = None
+):
     class _ConversationService:
         def __init__(self, session) -> None:
             pass
@@ -107,8 +109,10 @@ def _install_collaborators(monkeypatch, order: list[str], spans, logs):
         def __init__(self, session) -> None:
             pass
 
-        async def log_usage(self, payload):
+        async def log_usage(self, payload, *, commit: bool = True):
             order.append("usage")
+            if usage_commits is not None:
+                usage_commits.append(commit)
 
     class _CostTracking:
         def calculate_cost(self, *args) -> float:
@@ -188,14 +192,19 @@ async def test_outbox_enqueue_happens_after_the_persistence_commit_and_before_do
 ):
     order: list[str] = []
     enqueues: list[dict] = []
+    usage_commits: list[bool] = []
     spans = _SpanRecorder()
     logs = _LogRecorder()
-    _install_collaborators(monkeypatch, order, spans, logs)
+    _install_collaborators(monkeypatch, order, spans, logs, usage_commits)
     _install_outbox_recorder(monkeypatch, order, enqueues)
     _install_writer_recorder(monkeypatch, order)
 
     run = await _execute(FakeRunStore(), order)
 
+    # Usage is staged in the same transaction as the assistant row: the only
+    # commit is the persistence commit below, so a crash before it cannot leave
+    # a billed usage row pointing at an answer that was never written.
+    assert usage_commits == [False]
     assert len(enqueues) == 2
     assert {call["task_types"][0] for call in enqueues} == {
         TASK_CACHE_INVALIDATION,
