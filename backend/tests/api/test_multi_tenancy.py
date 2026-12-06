@@ -85,7 +85,9 @@ class _RecordingLimiter:
     def __init__(self):
         self.calls = []
 
-    async def check_rate_limit(self, identifier, limit=100, window_seconds=60, cost=1):
+    async def check_rate_limit(
+        self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs
+    ):
         self.calls.append((identifier, limit, window_seconds))
         return True, 30
 

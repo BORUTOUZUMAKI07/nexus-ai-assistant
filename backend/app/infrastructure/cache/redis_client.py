@@ -1,9 +1,15 @@
-import time
-from typing import Any
+import hashlib
+import uuid
+from typing import Any, Literal, cast
 
 import redis.asyncio as redis
 from backend.app.core.config import settings
 from backend.app.infrastructure.cache.base import ICacheService
+from redis.exceptions import NoScriptError
+
+# Kept local rather than imported from resilience.inprocess: that package's
+# __init__ imports the guards, which import this module (circular at import).
+RateLimitAlgorithm = Literal["token_bucket", "sliding_log"]
 
 # Async Redis client instance. ``protocol=2`` keeps redis-py on RESP2: the
 # library's default RESP3 handshake tries ``CLIENT MAINT_NOTIFICATIONS``, which
@@ -25,9 +31,109 @@ redis_client: redis.Redis = redis.from_url(
 )
 
 
+#: O(1) token bucket. Capacity is ``limit``; tokens refill at
+#: ``limit / window_seconds``. Redis' own clock supplies ``now`` so instances
+#: with skewed app clocks cannot disagree about the decision.
+_TOKEN_BUCKET_SCRIPT = """
+local key = KEYS[1]
+local capacity = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local cost = tonumber(ARGV[3])
+
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) + tonumber(clock[2]) / 1000000
+
+local data = redis.call('HMGET', key, 'tokens', 'ts')
+local tokens = tonumber(data[1])
+local last = tonumber(data[2])
+if tokens == nil then
+  tokens = capacity
+  last = now
+end
+
+local refill = capacity / window
+tokens = math.min(capacity, tokens + math.max(0, now - last) * refill)
+
+local allowed = 0
+local retry = 0
+if tokens >= cost then
+  tokens = tokens - cost
+  allowed = 1
+else
+  retry = math.ceil((cost - tokens) / refill)
+end
+
+redis.call('HSET', key, 'tokens', tostring(tokens), 'ts', tostring(now))
+redis.call('PEXPIRE', key, math.ceil(window * 1000) + 1000)
+return {allowed, math.floor(tokens), retry}
+"""
+
+#: Exact sliding-window log, reserved for the tiny auth/OTP/reset windows where
+#: "no more than N in any window" matters. One member per unit of cost; the
+#: request token makes members unique even when two requests read the same
+#: Redis clock value.
+_SLIDING_LOG_SCRIPT = """
+local key = KEYS[1]
+local window = tonumber(ARGV[1])
+local limit = tonumber(ARGV[2])
+local cost = tonumber(ARGV[3])
+local request_token = ARGV[4]
+
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) + tonumber(clock[2]) / 1000000
+
+redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+local current = redis.call('ZCARD', key)
+if (current + cost) > limit then
+  local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+  local retry = 0
+  if oldest[2] ~= nil then
+    retry = math.ceil(tonumber(oldest[2]) + window - now)
+  end
+  return {0, math.max(0, limit - current), retry}
+end
+
+for i = 1, cost do
+  redis.call('ZADD', key, now + (i - 1) / 1000000, request_token .. ':' .. i)
+end
+redis.call('PEXPIRE', key, math.ceil(window * 1000))
+return {1, limit - (current + cost), 0}
+"""
+
+
+def resolve_rate_limit_algorithm(algorithm: str, limit: int, window_seconds: int) -> RateLimitAlgorithm:
+    """Pick the storage tier, or validate an explicit one.
+
+    ``auto`` keeps the old small-window behaviour (exact log) and sends every
+    larger budget to the O(1) bucket. Production call sites name their tier
+    explicitly so a future edit to a limit cannot silently change the algorithm.
+    """
+    if algorithm == "auto":
+        return "sliding_log" if limit <= 20 and window_seconds <= 3600 else "token_bucket"
+    if algorithm not in ("token_bucket", "sliding_log"):
+        raise ValueError("algorithm must be 'auto', 'token_bucket' or 'sliding_log'")
+    return cast(RateLimitAlgorithm, algorithm)
+
+
 class RedisService(ICacheService):
     def __init__(self, client: redis.Redis = redis_client):
         self.client = client
+        # Scripts are content-addressed; EVALSHA is one round trip once loaded.
+        # A process-local set avoids repeating SCRIPT LOAD for every request.
+        self._loaded_scripts: set[str] = set()
+
+    async def _run_script(self, script: str, keys: list[str], args: list[Any]) -> Any:
+        """Run ``script`` with EVALSHA, loading it once and after a Redis restart."""
+        sha = hashlib.sha1(script.encode("utf-8")).hexdigest()
+        if sha not in self._loaded_scripts:
+            await self.client.script_load(script)
+            self._loaded_scripts.add(sha)
+        try:
+            return await self.client.evalsha(sha, len(keys), *keys, *args)
+        except NoScriptError:
+            # Redis restarted (or flushed its script cache) after our load.
+            await self.client.script_load(script)
+            return await self.client.evalsha(sha, len(keys), *keys, *args)
 
     async def get(self, key: str) -> str | None:
         return await self.client.get(key)
@@ -69,13 +175,28 @@ class RedisService(ICacheService):
         await self.client.setex(f"blacklist:{jti}", ttl_seconds, "true")
 
     async def check_rate_limit(
-        self, identifier: str, limit: int = 100, window_seconds: int = 60, cost: int = 1
+        self,
+        identifier: str,
+        limit: int = 100,
+        window_seconds: int = 60,
+        cost: int = 1,
+        *,
+        algorithm: str = "auto",
     ) -> tuple[bool, int]:
-        """
-        Sliding-window token bucket rate limiter using an atomic Lua script.
-        Trimming, counting, and recording happen in ONE server-side op, so two
-        racing requests can never both pass the limit. Returns (is_allowed,
-        remaining_tokens).
+        """Atomically consume rate-limit budget. Returns (is_allowed, remaining).
+
+        Two storage tiers share one atomic decision:
+
+        * ``token_bucket`` (default for API/tool/image paths) stores two numbers
+          in a hash and refills at ``limit / window_seconds``. Storage is O(1),
+          so a 100,000-request budget cannot become 100,000 ZSET members.
+        * ``sliding_log`` keeps an exact per-request window and is used only for
+          the tiny auth/OTP/reset limits (5-20) where precision matters.
+
+        Both scripts read Redis' own ``TIME`` and return in one round trip, so
+        two racing requests cannot both pass and instances cannot disagree
+        because of app-clock skew. ``algorithm="auto"`` preserves the historical
+        behaviour for callers that do not name a tier.
         """
         if not isinstance(identifier, str) or not identifier.strip() or len(identifier) > 256:
             raise ValueError("identifier must be a non-empty string of at most 256 characters")
@@ -86,33 +207,33 @@ class RedisService(ICacheService):
         if isinstance(cost, bool) or not isinstance(cost, int) or not 1 <= cost <= limit:
             raise ValueError("cost must be an integer between 1 and limit")
 
+        tier = resolve_rate_limit_algorithm(algorithm, limit, window_seconds)
+        if tier == "sliding_log" and limit > settings.RATE_LIMIT_LOG_MAX_ENTRIES:
+            # A log stores one member per request, up to ``limit`` of them. Past
+            # this bound it is an OOM/noisy-neighbour hazard; the caller must
+            # use the O(1) bucket instead.
+            raise ValueError(
+                "sliding_log is unsafe above "
+                f"{settings.RATE_LIMIT_LOG_MAX_ENTRIES} entries; use algorithm='token_bucket' "
+                "for large limits"
+            )
+
         key = f"rate_limit:{identifier}"
-        script = """
-        local key = KEYS[1]
-        local now = tonumber(ARGV[1])
-        local window = tonumber(ARGV[2])
-        local limit = tonumber(ARGV[3])
-        local cost = tonumber(ARGV[4])
-        redis.call('ZREMRANGEBYSCORE', key, 0, now - window)
-        local current = redis.call('ZCARD', key)
-        if (current + cost) > limit then
-            return {0, limit - current}
-        end
-        for i = 1, cost do
-            redis.call('ZADD', key, now + (i - 1) / 1000, now .. ':' .. i)
-        end
-        redis.call('EXPIRE', key, window)
-        return {1, limit - (current + cost)}
-        """
-        try:
-            result = await self.client.eval(script, 1, key, time.time(), window_seconds, limit, cost)
-            allowed = bool(result[0])
-            remaining = max(0, int(result[1]))
-            return allowed, remaining
-        except Exception:
-            # No pipelined fallback: a non-atomic fallback could double-count.
-            # Surface the error so callers can degrade (fail-open) explicitly.
-            raise
+        if tier == "sliding_log":
+            result = await self._run_script(
+                _SLIDING_LOG_SCRIPT,
+                [key],
+                [window_seconds, limit, cost, uuid.uuid4().hex],
+            )
+        else:
+            result = await self._run_script(
+                _TOKEN_BUCKET_SCRIPT,
+                [key],
+                [limit, window_seconds, cost],
+            )
+        allowed = bool(result[0])
+        remaining = max(0, int(result[1]))
+        return allowed, remaining
 
     async def rotate_refresh_token(
         self,
@@ -172,27 +293,24 @@ class RedisService(ICacheService):
 
         return {0, ""}
         """
-        try:
-            result = await self.client.eval(
-                script,
-                2,
-                f"refresh:used:{jti}",
-                f"refresh:race:{jti}",
+        result = await self._run_script(
+            script,
+            [f"refresh:used:{jti}", f"refresh:race:{jti}"],
+            [
                 # Nothing to replay when the window is off: with no TTL to
                 # apply the script would cache the winner's tokens forever.
                 (race_response or "") if grace_window_seconds > 0 else "",
                 grace_window_seconds,
                 max(1, ttl_seconds),
-            )
-            action = int(result[0])
-            data = result[1]
-            if action == 0:
-                return {"action": "first_use"}
-            if data and grace_window_seconds > 0:
-                return {"action": "race_replay", "data": data}
-            return {"action": "theft"}
-        except Exception:
-            raise
+            ],
+        )
+        action = int(result[0])
+        data = result[1]
+        if action == 0:
+            return {"action": "first_use"}
+        if data and grace_window_seconds > 0:
+            return {"action": "race_replay", "data": data}
+        return {"action": "theft"}
 
 
 # Singleton instance for backwards-compatibility

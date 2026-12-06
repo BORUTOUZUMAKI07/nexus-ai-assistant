@@ -14,13 +14,19 @@ from backend.app.infrastructure.cache.redis_client import RedisService
 
 
 class _StubRedis:
-    """Records the eval call instead of talking to a server."""
+    """Records the script call instead of talking to a server."""
 
     def __init__(self, reply):
         self.reply = reply
         self.calls: list[tuple] = []
+        self.loaded: list[str] = []
 
-    async def eval(self, script, numkeys, *keys_and_args):
+    async def script_load(self, script):
+        self.loaded.append(script)
+        return "sha"
+
+    async def evalsha(self, sha, numkeys, *keys_and_args):
+        script = self.loaded[-1] if self.loaded else ""
         self.calls.append((script, numkeys, keys_and_args))
         return self.reply
 

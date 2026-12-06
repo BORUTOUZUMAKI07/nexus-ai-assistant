@@ -43,16 +43,21 @@ _SPARSE_RETRIEVAL = object.__new__(RetrievalService)
 def test_rate_limit_headers_always_strings_and_clamped(limit, remaining, window_seconds):
     headers = _build_header_payload(limit, remaining, window_seconds)
 
-    assert len(headers) == 3
+    # IETF names plus the legacy X- aliases dual-emitted for one release.
+    assert len(headers) == 6
     for value in headers.values():
         assert isinstance(value, str)
         assert value.isdigit()
 
     # remaining is clamped at 0 — a negative counter must never leak as a
     # "negative requests left" header.
-    assert int(headers["X-RateLimit-Remaining"]) == max(0, remaining)
-    assert int(headers["X-RateLimit-Limit"]) == limit
-    assert int(headers["X-RateLimit-Reset"]) == window_seconds
+    assert int(headers["RateLimit-Remaining"]) == max(0, remaining)
+    assert int(headers["RateLimit-Limit"]) == limit
+    assert int(headers["RateLimit-Reset"]) == window_seconds
+    # The aliases must not drift from the standard fields.
+    assert headers["X-RateLimit-Remaining"] == headers["RateLimit-Remaining"]
+    assert headers["X-RateLimit-Limit"] == headers["RateLimit-Limit"]
+    assert headers["X-RateLimit-Reset"] == headers["RateLimit-Reset"]
 
 
 # ─────────────────────────────────────────────────────────────────────

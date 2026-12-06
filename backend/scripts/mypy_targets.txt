@@ -27,6 +27,7 @@ backend/app/domain/usage/models.py
 backend/app/domain/usage/schemas.py
 backend/app/domain/file/schemas.py
 backend/app/infrastructure/resilience/rate_limit.py
+backend/app/infrastructure/resilience/inprocess.py
 backend/app/services/observability/otel.py
 backend/app/services/observability/metrics.py
 backend/app/api/v1/metrics.py

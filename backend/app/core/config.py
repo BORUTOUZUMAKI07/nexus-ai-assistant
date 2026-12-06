@@ -264,6 +264,10 @@ class Settings(BaseSettings):
     # Cache, rate-limit counters and idempotency keys. Not a job queue: uploads
     # index inline, because a background consumer needs an always-on worker
     # process that the free deployment target does not offer.
+    #
+    # Production must use ``rediss://``. Redis holds session blacklist entries,
+    # rate-limit state and cached prompts; plaintext ``redis://`` to a remote
+    # host leaks all of it on the wire. Loopback is exempt (local dev/test).
     REDIS_URL: str = Field(default="redis://localhost:6379/0")
     # Per-process redis-py connection pool size. Default 20 preserves prior
     # behavior; increase cautiously based on instance count and Redis plan limits.
@@ -453,15 +457,25 @@ class Settings(BaseSettings):
     LOG_LEVEL: str | None = None
 
     # ── Rate Limiting ──────────────────────────────────────────────────────────
-    # Size of the sliding-window token bucket, per (scope, tenant), enforced in
+    # Default API budget per (scope, tenant), enforced in
     # infrastructure/resilience/rate_limit.py via a Redis Lua script.
     #
-    # Note it fails OPEN: if Redis is unreachable the limiter allows the request
-    # rather than rejecting it, so this is a cost control, not an availability
-    # control, and it will not protect the backend from a flood during a cache
-    # outage. The outage is counted as nexus_requests_total{operation=
-    # "redis_fail_open"} for that reason.
+    # Two storage tiers share that script seam:
+    #   * token bucket (O(1) hash) for API, tool and image budgets;
+    #   * exact sliding-window log only for the small auth/OTP/reset windows.
+    #
+    # If Redis is unreachable the request path degrades to a bounded in-process
+    # limiter, not to an open gate. Per-process fallback capacity is roughly the
+    # configured budget, so N instances can admit ~N x that budget during an
+    # outage. Fail-open events are counted as nexus_requests_total{operation=
+    # "redis_fail_open"} and nexus_requests_total{operation="rate_limit_fallback"}.
     RATE_LIMIT_PER_MINUTE: int = Field(default=100)
+    #
+    # Hard ceiling for the exact sliding log. A log stores one member per
+    # request up to its limit, so a large budget is an OOM/noisy-neighbour
+    # hazard. Requests above this bound must use the token bucket, and the
+    # limiter rejects a log-based call that exceeds it.
+    RATE_LIMIT_LOG_MAX_ENTRIES: int = Field(default=10_000, ge=1, le=100_000)
     #
     # A companion cap on *spend* per streaming response used to sit here as
     # RATE_LIMIT_STREAM_COST. It was removed rather than wired: spend-based
@@ -1145,6 +1159,22 @@ class Settings(BaseSettings):
                     "Refusing to start in production with EMAIL_DEV_LINK_ENABLED=true: "
                     "that returns raw password-reset / verification tokens over HTTP "
                     "and allows account takeover. Set it to false."
+                )
+            # Redis carries token blacklist entries, rate-limit state and cached
+            # prompts. A remote plaintext connection exposes all of it. Loopback
+            # and unix-socket DSNs stay allowed (local dev / sidecar).
+            from urllib.parse import urlparse
+
+            redis_url = urlparse(self.REDIS_URL)
+            if redis_url.scheme == "redis" and redis_url.hostname not in {
+                None,
+                "localhost",
+                "127.0.0.1",
+                "::1",
+            }:
+                raise ValueError(
+                    "REDIS_URL must use rediss:// in production for a non-loopback host; "
+                    "plaintext Redis exposes tokens and rate-limit state on the wire."
                 )
         else:
             if not self.SECRET_KEY or self.SECRET_KEY in PUBLISHED_EXAMPLE_SECRETS:

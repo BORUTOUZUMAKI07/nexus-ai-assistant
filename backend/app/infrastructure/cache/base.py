@@ -69,7 +69,13 @@ class ICacheService(ABC):
         window_seconds: int = 60,
         cost: int = 1,
     ) -> tuple[bool, int]:
-        """Check and consume rate limit tokens. Returns (is_allowed, remaining_tokens)."""
+        """Check and consume rate limit budget. Returns (is_allowed, remaining).
+
+        Implementations may provide two storage tiers: an O(1) token bucket for
+        large API/tool/image budgets, and an exact sliding log for the tiny
+        auth/OTP/reset windows. The decision must be atomic and must use the
+        data store's own clock.
+        """
         pass
 
     @abstractmethod

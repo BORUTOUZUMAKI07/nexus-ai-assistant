@@ -174,7 +174,9 @@ def validate_credential(name: str, value: Any, required: bool) -> Finding | None
 
 def _looks_like_url(name: str, value: str) -> bool:
     """DSNs and endpoints are legitimately shorter than an API key."""
-    return "URL" in name or "DSN" in name or value.strip().startswith(("http://", "https://", "postgresql://", "redis://"))
+    return "URL" in name or "DSN" in name or value.strip().startswith(
+        ("http://", "https://", "postgresql://", "redis://", "rediss://")
+    )
 
 
 def validate_settings(settings_obj: Any) -> ValidationReport:

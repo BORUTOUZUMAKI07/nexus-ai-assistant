@@ -4,7 +4,7 @@ Enforces the 5-step validation ladder:
 1. Schema Validation (Pydantic / jsonschema)
 2. Poka-Yoke Security & Banned Patterns
 3. Permission Ladder (Automatic vs Approval-Required)
-4. Rate Limiting (Redis Sliding-Window)
+4. Rate Limiting (Redis token bucket, in-process fallback on outage)
 5. Execution with Sandbox Isolation, Timeouts & Audit Telemetry
 """
 import re
@@ -17,6 +17,7 @@ import structlog
 import yaml
 from backend.app.core.exceptions import ToolExecutionError
 from backend.app.infrastructure.cache.redis_client import redis_service
+from backend.app.infrastructure.resilience.inprocess import in_process_rate_limit
 from backend.app.services.observability.metrics import metrics_collector
 from backend.app.services.observability.tracing import trace_span
 from backend.app.services.tools.code_execution import code_executor
@@ -235,23 +236,47 @@ class ToolGateway:
         for entry in pre_verdict.logs:
             logger.info("tool_hook_log", tool_name=tool_name, **entry)
 
-        # 3. Rate Limit Check (20 tool calls per minute per user)
+        # 3. Rate Limit Check (20 tool calls per minute per user, token bucket)
         # A failed check is NOT permission to run an unlimited number of tools.
         # The counter is the only thing standing between a caller and unbounded
-        # external side effects, so an outage denies the call (callers turn this
-        # into a tool error / failed tool-call record rather than a 500).
+        # external side effects, so a Redis outage degrades to this process's own
+        # token bucket -- never to an open gate. Under N instances the fallback
+        # admits roughly N x 20/min until Redis recovers.
         rate_key = f"tool:{user_id}"
+        fallback = False
         try:
-            allowed, _ = await redis_service.check_rate_limit(rate_key, limit=20, window_seconds=60)
+            allowed, _ = await redis_service.check_rate_limit(
+                rate_key,
+                limit=20,
+                window_seconds=60,
+                algorithm="token_bucket",
+            )
         except Exception as exc:
+            fallback = True
+            metrics_collector.increment("redis_fail_open")
+            metrics_collector.increment(
+                "rate_limit_fallback",
+                attributes={"scope": "tool.execute", "algorithm": "token_bucket"},
+            )
             logger.warning(
-                "redis_rate_limit_unavailable_denying_tool",
+                "redis_rate_limit_unavailable_using_in_process_bucket",
                 error_type=type(exc).__name__,
                 tool_name=tool_name,
             )
-            raise ToolExecutionError(
-                "Tool execution is temporarily unavailable: rate limit check failed."
-            ) from exc
+            allowed, _ = in_process_rate_limit(
+                rate_key,
+                limit=20,
+                window_seconds=60,
+                algorithm="token_bucket",
+            )
+        metrics_collector.increment(
+            "rate_limit_allowed" if allowed else "rate_limit_denied",
+            attributes={
+                "scope": "tool.execute",
+                "algorithm": "token_bucket",
+                "fallback": fallback,
+            },
+        )
         if not allowed:
             raise ToolExecutionError("Tool execution rate limit exceeded. Please wait a minute.")
 

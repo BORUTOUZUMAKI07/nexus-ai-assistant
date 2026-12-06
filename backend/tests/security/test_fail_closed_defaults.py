@@ -151,25 +151,41 @@ def _empty_hook_snapshot():
     hook_registry.set_snapshot([])
 
 
-async def test_rate_limit_outage_blocks_tool_execution(monkeypatch):
+async def test_rate_limit_outage_degrades_to_a_bounded_in_process_bucket(monkeypatch):
+    """A Redis outage must not hand out unlimited tool calls.
+
+    The gateway used to deny the first tool call when the counter was
+    unreachable. It now degrades to this process's token bucket instead: the
+    call stays available, but the 20/min ceiling still applies. N instances
+    admit roughly N x 20/min until Redis recovers.
+    """
+    from backend.app.infrastructure.resilience.inprocess import reset_in_process_state
+
+    reset_in_process_state()
     gateway = gateway_module.ToolGateway()
 
     async def _boom(*_args, **_kwargs):
         raise RuntimeError("redis down")
 
-    dispatched = False
+    dispatched: list[str] = []
 
     async def _dispatch(_tool_name, _arguments):
-        nonlocal dispatched
-        dispatched = True
+        dispatched.append(_tool_name)
         return {}
 
     monkeypatch.setattr(gateway_module.redis_service, "check_rate_limit", _boom)
     monkeypatch.setattr(gateway, "_dispatch", _dispatch)
 
-    with pytest.raises(ToolExecutionError, match="unavailable"):
+    user_id = uuid.uuid4()
+    for _ in range(20):
         await gateway.execute_tool(
-            "calculator", {"expression": "2+2"}, user_id=uuid.uuid4(), is_user_approved=True
+            "calculator", {"expression": "2+2"}, user_id=user_id, is_user_approved=True
         )
+    assert len(dispatched) == 20
 
-    assert dispatched is False
+    with pytest.raises(ToolExecutionError, match="rate limit exceeded"):
+        await gateway.execute_tool(
+            "calculator", {"expression": "2+2"}, user_id=user_id, is_user_approved=True
+        )
+    assert len(dispatched) == 20
+    reset_in_process_state()

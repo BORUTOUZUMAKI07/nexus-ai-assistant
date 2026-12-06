@@ -2,22 +2,26 @@
 Rate-limit dependency — industry-standard 429 semantics (RFC 6585) plus
 standard rate-limit response headers.
 
-This is the API-surface half of rate limiting (the tool gateway already applies
-a per-user ceiling internally). It:
+This is the API-surface half of rate limiting (the tool gateway applies its own
+per-user ceiling internally). It:
 
-* enforces a sliding-window token bucket per (scope, key) using Redis' atomic
-  Lua script (``RedisService.check_rate_limit``),
-* writes ``X-RateLimit-Limit`` / ``X-RateLimit-Remaining`` / ``X-RateLimit-Reset``
-  on every response so clients can self-throttle,
+* enforces a per-(scope, key) budget using Redis' atomic Lua script
+  (``RedisService.check_rate_limit``): an O(1) token bucket for general API
+  traffic, or an exact sliding-window log for tiny auth windows,
+* emits both the IETF ``RateLimit-*`` fields and the legacy ``X-RateLimit-*``
+  aliases for one release, so clients can self-throttle during the transition,
 * answers 429 with a ``Retry-After`` header (seconds) when the limit is hit,
-* FAILS OPEN when Redis is unreachable — an offline cache must never nuke
-  traffic (app-wide convention).
+* DEGRADES to a bounded in-process limiter when Redis is unreachable. A cache
+  outage does not switch throttling off; it falls back to per-instance capacity
+  (roughly N x the budget across N instances) and counts the event. Authenticated
+  general traffic, unauthenticated auth traffic and expensive tool/image paths
+  all use that fallback rather than failing open.
 
 Two flavors:
   ``rate_limit(scope, ...)``        — authenticated endpoints, keyed per user
                                       (optionally per-org via ``key_builder``).
   ``rate_limit_anon(scope, ...)``   — unauthenticated endpoints (login/register),
-                                      keyed by client IP.
+                                      keyed by the trusted-proxy-resolved client IP.
 
 Usage::
 
@@ -27,14 +31,17 @@ Usage::
 """
 from __future__ import annotations
 
+import time
 from typing import Any, Callable
 from uuid import UUID
 
 import structlog
 from backend.app.api.deps import get_current_user, get_db
+from backend.app.core.client_ip import resolve_client_ip
 from backend.app.core.config import settings
 from backend.app.domain.user.models import User
-from backend.app.infrastructure.cache.redis_client import redis_service
+from backend.app.infrastructure.cache.redis_client import redis_service, resolve_rate_limit_algorithm
+from backend.app.infrastructure.resilience.inprocess import in_process_rate_limit
 from backend.app.services.observability.metrics import metrics_collector
 from fastapi import Depends, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -42,9 +49,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 logger = structlog.get_logger(__name__)
 
-RATE_LIMIT_HEADER_LIMIT = "X-RateLimit-Limit"
-RATE_LIMIT_HEADER_REMAINING = "X-RateLimit-Remaining"
-RATE_LIMIT_HEADER_RESET = "X-RateLimit-Reset"
+# IETF RateLimit fields, plus the legacy X- aliases dual-emitted for one
+# release. Keeping both means an existing client that reads X- does not break
+# while new clients move to the standard names.
+RATE_LIMIT_HEADER_LIMIT = "RateLimit-Limit"
+RATE_LIMIT_HEADER_REMAINING = "RateLimit-Remaining"
+RATE_LIMIT_HEADER_RESET = "RateLimit-Reset"
+LEGACY_RATE_LIMIT_HEADER_LIMIT = "X-RateLimit-Limit"
+LEGACY_RATE_LIMIT_HEADER_REMAINING = "X-RateLimit-Remaining"
+LEGACY_RATE_LIMIT_HEADER_RESET = "X-RateLimit-Reset"
 RETRY_AFTER_HEADER = "Retry-After"
 
 
@@ -69,19 +82,37 @@ class RateLimitError(Exception):
         window = window_seconds or retry_after_seconds
         self.headers = {
             RETRY_AFTER_HEADER: str(retry_after_seconds),
-            RATE_LIMIT_HEADER_LIMIT: str(limit),
-            RATE_LIMIT_HEADER_REMAINING: str(max(0, remaining)),
-            RATE_LIMIT_HEADER_RESET: str(window),
+            **_build_header_payload(limit, remaining, window),
         }
 
 
+def _validate_log_budget(limit: int, algorithm: str) -> None:
+    """Reject a route-level configuration that would make the log an OOM risk.
+
+    ``check_rate_limit`` repeats this at call time; failing at dependency
+    construction means a misconfigured route fails at startup instead of on the
+    first request.
+    """
+    if algorithm == "sliding_log" and limit > settings.RATE_LIMIT_LOG_MAX_ENTRIES:
+        raise ValueError(
+            f"{algorithm} is unsafe above {settings.RATE_LIMIT_LOG_MAX_ENTRIES} entries; "
+            "use algorithm='token_bucket' for large budgets"
+        )
+
+
 def _build_header_payload(limit: int, remaining: int, window_seconds: int) -> dict[str, str]:
+    remaining_value = str(max(0, remaining))
+    limit_value = str(limit)
+    reset_value = str(window_seconds)
     return {
-        RATE_LIMIT_HEADER_LIMIT: str(limit),
-        RATE_LIMIT_HEADER_REMAINING: str(max(0, remaining)),
-        # Reset in seconds: the sliding window resets continuously, so we report
-        # the window itself — standard practice without fixed-window boundaries.
-        RATE_LIMIT_HEADER_RESET: str(window_seconds),
+        RATE_LIMIT_HEADER_LIMIT: limit_value,
+        RATE_LIMIT_HEADER_REMAINING: remaining_value,
+        # Seconds until budget is available again. Both tiers refill/reset
+        # continuously, so the window itself is the honest bound.
+        RATE_LIMIT_HEADER_RESET: reset_value,
+        LEGACY_RATE_LIMIT_HEADER_LIMIT: limit_value,
+        LEGACY_RATE_LIMIT_HEADER_REMAINING: remaining_value,
+        LEGACY_RATE_LIMIT_HEADER_RESET: reset_value,
     }
 
 
@@ -91,17 +122,54 @@ async def _check_and_enforce(
     identifier: str,
     limit: int,
     window_seconds: int,
+    *,
+    scope: str,
+    algorithm: str,
 ) -> None:
+    started = time.perf_counter()
+    fallback = False
+    tier = resolve_rate_limit_algorithm(algorithm, limit, window_seconds)
     try:
         allowed, remaining = await redis_service.check_rate_limit(
-            identifier, limit=limit, window_seconds=window_seconds
+            identifier,
+            limit=limit,
+            window_seconds=window_seconds,
+            algorithm=tier,
         )
     except Exception as exc:
-        # Fail-open: offline Redis must not block traffic. Count the event so
-        # Prometheus can page on a Redis outage via nexus_requests_total{operation="redis_fail_open"}.
+        # Degrade, do not fail open. The local limiter preserves the ceiling for
+        # this process; N instances admit roughly N x the shared budget during
+        # the outage. Both counters fire so a Redis outage is visible and
+        # pageable rather than silently turning throttling off.
+        fallback = True
         metrics_collector.increment("redis_fail_open")
-        logger.warning("rate_limit_check_failed_fail_open", identifier=identifier, error=str(exc))
-        return
+        metrics_collector.increment(
+            "rate_limit_fallback",
+            attributes={"scope": scope, "algorithm": tier},
+        )
+        logger.warning(
+            "rate_limit_check_failed_in_process_fallback",
+            identifier=identifier,
+            scope=scope,
+            error=str(exc),
+        )
+        allowed, remaining = in_process_rate_limit(
+            identifier,
+            limit=limit,
+            window_seconds=window_seconds,
+            algorithm=tier,
+        )
+
+    metrics_collector.record_latency(
+        "rate_limit_check",
+        (time.perf_counter() - started) * 1000.0,
+        {"scope": scope, "algorithm": tier, "fallback": fallback},
+    )
+    outcome = "rate_limit_allowed" if allowed else "rate_limit_denied"
+    metrics_collector.increment(
+        outcome,
+        attributes={"scope": scope, "algorithm": tier, "fallback": fallback},
+    )
 
     payload = _build_header_payload(limit, remaining, window_seconds)
     # Stash on request.state as well: an exception handler returns a fresh
@@ -112,7 +180,6 @@ async def _check_and_enforce(
         response.headers[name] = value
 
     if not allowed:
-        metrics_collector.increment("rate_limit_denied")
         raise RateLimitError(
             retry_after_seconds=window_seconds,
             limit=limit,
@@ -150,6 +217,7 @@ def rate_limit(
     window_seconds: int = 60,
     key_builder: Callable[[Request, User], str] | None = None,
     org_scope: bool = False,
+    algorithm: str = "token_bucket",
 ) -> Any:
     """FastAPI dependency for authenticated endpoints, keyed per user by default.
 
@@ -162,6 +230,7 @@ def rate_limit(
     isolation default for high-volume endpoints (tools/files).
     """
     bucket_limit = limit or settings.RATE_LIMIT_PER_MINUTE
+    _validate_log_budget(bucket_limit, algorithm)
 
     def _default_key(request: Request, current_user: User) -> str:
         return f"{scope}:{current_user.id}"
@@ -178,7 +247,15 @@ def rate_limit(
         else:
             builder = key_builder or _default_key
             key = builder(request, current_user)
-        await _check_and_enforce(request, response, key, bucket_limit, window_seconds)
+        await _check_and_enforce(
+            request,
+            response,
+            key,
+            bucket_limit,
+            window_seconds,
+            scope=scope,
+            algorithm=algorithm,
+        )
 
     return Depends(dependency)
 
@@ -187,16 +264,30 @@ def rate_limit_anon(
     scope: str,
     limit: int,
     window_seconds: int = 60,
+    algorithm: str = "token_bucket",
 ) -> Any:
     """FastAPI dependency for unauthenticated endpoints, keyed by client IP.
 
     Used on login/register so brute-forcing is throttled before any user lookup.
-    The client IP comes from Starlette's request.client; behind a proxy the
-    ``X-Forwarded-For`` header is honored by the deployment's proxy config.
+    The client address is resolved through :func:`resolve_client_ip`, which
+    honours a forwarded header only from a configured trusted proxy. Reading
+    ``request.client.host`` directly (as this did) collapses every visitor onto
+    the proxy's address behind a reverse proxy, which is a self-DoS, and reading
+    X-Forwarded-For directly lets a caller mint a fresh bucket per request.
     """
+    _validate_log_budget(limit, algorithm)
+
     async def dependency(request: Request, response: Response) -> None:
-        client_ip = request.client.host if request.client else "unknown"
-        await _check_and_enforce(request, response, f"{scope}:ip:{client_ip}", limit, window_seconds)
+        client_ip = resolve_client_ip(request, settings.TRUSTED_PROXY_IPS)
+        await _check_and_enforce(
+            request,
+            response,
+            f"{scope}:ip:{client_ip}",
+            limit,
+            window_seconds,
+            scope=scope,
+            algorithm=algorithm,
+        )
 
     return Depends(dependency)
 

@@ -13,6 +13,9 @@ import json
 
 import pytest
 from backend.app.infrastructure.resilience.rate_limit import (
+    LEGACY_RATE_LIMIT_HEADER_LIMIT,
+    LEGACY_RATE_LIMIT_HEADER_REMAINING,
+    LEGACY_RATE_LIMIT_HEADER_RESET,
     RATE_LIMIT_HEADER_LIMIT,
     RATE_LIMIT_HEADER_REMAINING,
     RATE_LIMIT_HEADER_RESET,
@@ -30,12 +33,28 @@ def test_server_side_header_payload_is_standard():
         RATE_LIMIT_HEADER_LIMIT: "100",
         RATE_LIMIT_HEADER_REMAINING: "37",
         RATE_LIMIT_HEADER_RESET: "60",
+        LEGACY_RATE_LIMIT_HEADER_LIMIT: "100",
+        LEGACY_RATE_LIMIT_HEADER_REMAINING: "37",
+        LEGACY_RATE_LIMIT_HEADER_RESET: "60",
     }
 
 
 def test_header_payload_clamps_negative_remaining():
     headers = _build_header_payload(limit=5, remaining=-2, window_seconds=60)
     assert headers[RATE_LIMIT_HEADER_REMAINING] == "0"
+
+
+def test_anon_route_rejects_an_oversized_log_budget_at_definition_time():
+    """A route must not ship a config that turns the exact log into an OOM risk."""
+    from backend.app.core.config import settings
+    from backend.app.infrastructure.resilience import rate_limit as rl_mod
+
+    with pytest.raises(ValueError, match="unsafe"):
+        rl_mod.rate_limit_anon(
+            "auth.oversized",
+            limit=settings.RATE_LIMIT_LOG_MAX_ENTRIES + 1,
+            algorithm="sliding_log",
+        )
 
 
 def test_rate_limit_exceeded_carries_retry_after():
@@ -67,6 +86,9 @@ async def test_rate_limit_exceeded_carries_full_standard_header_payload():
         RATE_LIMIT_HEADER_LIMIT: "60",
         RATE_LIMIT_HEADER_REMAINING: "0",
         RATE_LIMIT_HEADER_RESET: "60",
+        LEGACY_RATE_LIMIT_HEADER_LIMIT: "60",
+        LEGACY_RATE_LIMIT_HEADER_REMAINING: "0",
+        LEGACY_RATE_LIMIT_HEADER_RESET: "60",
     }
 
 
@@ -79,7 +101,9 @@ async def test_app_login_returns_429_with_retry_after_when_limit_hit(monkeypatch
     from httpx import ASGITransport, AsyncClient
 
     class _DenyingLimiter:
-        async def check_rate_limit(self, identifier, limit=100, window_seconds=60, cost=1):
+        async def check_rate_limit(
+            self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs
+        ):
             return False, 0  # denied, zero remaining
 
     monkeypatch.setattr(rl_mod, "redis_service", _DenyingLimiter())
@@ -113,7 +137,9 @@ async def test_app_login_allowed_sets_headers(monkeypatch, client):
     from backend.app.infrastructure.resilience import rate_limit as rl_mod
 
     class _AllowingLimiter:
-        async def check_rate_limit(self, identifier, limit=100, window_seconds=60, cost=1):
+        async def check_rate_limit(
+            self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs
+        ):
             return True, 59
 
     monkeypatch.setattr(rl_mod, "redis_service", _AllowingLimiter())
@@ -206,6 +232,94 @@ async def test_auth_rate_limit_still_throttles_when_redis_is_unreachable(monkeyp
         assert exc.value.headers.get("Retry-After") == "60"
     finally:
         auth_mod._LOCAL_RATE_WINDOWS.clear()
+
+
+@pytest.mark.asyncio
+async def test_general_limiter_degrades_in_process_instead_of_failing_open(monkeypatch):
+    """A Redis outage must not remove the general API ceiling.
+
+    The old behaviour returned early (fail-open), so a caller could send an
+    unlimited number of requests during a cache outage. The fallback keeps a
+    per-process token bucket and counts both the outage and the fallback.
+    """
+    from backend.app.infrastructure.resilience import rate_limit as rl_mod
+    from backend.app.infrastructure.resilience.inprocess import reset_in_process_state
+    from backend.app.services.observability.metrics import MetricsCollector
+    from starlette.responses import Response
+
+    class _Down:
+        async def check_rate_limit(self, *_args, **_kwargs):
+            raise ConnectionError("redis down")
+
+    counters = MetricsCollector()
+    monkeypatch.setattr(rl_mod, "redis_service", _Down())
+    monkeypatch.setattr(rl_mod, "metrics_collector", counters)
+    reset_in_process_state()
+
+    request = Request({"type": "http", "method": "GET", "path": "/search", "headers": []})
+    identifier = "search:user:fallback-test"
+
+    for _ in range(3):
+        response = Response()
+        await rl_mod._check_and_enforce(
+            request,
+            response,
+            identifier,
+            3,
+            60,
+            scope="search",
+            algorithm="token_bucket",
+        )
+        assert response.headers[RATE_LIMIT_HEADER_LIMIT] == "3"
+
+    with pytest.raises(RateLimitError):
+        await rl_mod._check_and_enforce(
+            request,
+            Response(),
+            identifier,
+            3,
+            60,
+            scope="search",
+            algorithm="token_bucket",
+        )
+
+    assert counters._counts["redis_fail_open"] == 4
+    assert counters._counts["rate_limit_fallback"] == 4
+    assert counters._counts["rate_limit_allowed"] == 3
+    assert counters._counts["rate_limit_denied"] == 1
+    reset_in_process_state()
+
+
+@pytest.mark.asyncio
+async def test_anon_limiter_keys_on_the_trusted_proxy_resolved_client(monkeypatch):
+    """Behind a proxy the peer address is the proxy; the limiter must key on the
+    forwarded client when the peer is trusted, and never on a spoofed hop."""
+    from backend.app.infrastructure.resilience import rate_limit as rl_mod
+    from starlette.responses import Response
+
+    seen: list[str] = []
+
+    class _Record:
+        async def check_rate_limit(self, identifier, **_kwargs):
+            seen.append(identifier)
+            return True, 59
+
+    monkeypatch.setattr(rl_mod, "redis_service", _Record())
+    monkeypatch.setattr(rl_mod.settings, "TRUSTED_PROXY_IPS", ["10.0.0.1"])
+
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/auth/login",
+            "headers": [(b"x-forwarded-for", b"203.0.113.7")],
+            "client": ("10.0.0.1", 50000),
+        }
+    )
+    dependency = rl_mod.rate_limit_anon("auth.login", limit=60).dependency
+    await dependency(request=request, response=Response())
+
+    assert seen == ["auth.login:ip:203.0.113.7"]
 
 
 @pytest.mark.asyncio

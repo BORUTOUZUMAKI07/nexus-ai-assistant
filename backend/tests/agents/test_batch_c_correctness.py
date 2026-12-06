@@ -1233,6 +1233,7 @@ def test_short_secret_is_a_warning():
 def test_urls_are_exempt_from_the_length_rule():
     """A DSN is legitimately shorter than an API key."""
     assert validate_credential("REDIS_URL", "redis://localhost:6379/0", False) is None
+    assert validate_credential("REDIS_URL", "rediss://cache:6379/0", False) is None
 
 
 def test_non_string_value_is_flagged_as_a_type_error():

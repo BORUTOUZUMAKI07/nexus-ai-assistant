@@ -83,6 +83,23 @@ def test_production_accepts_fresh_random_secrets():
     assert settings.ENCRYPTION_KEY == STRONG_ENCRYPTION
 
 
+def test_production_rejects_plaintext_redis_to_a_remote_host():
+    """Redis holds token blacklist state, rate-limit state and cached prompts."""
+    with pytest.raises(ValueError, match="rediss://"):
+        _production_settings(REDIS_URL="redis://cache.internal:6379/0")
+
+
+def test_production_accepts_tls_redis_and_the_local_loopback():
+    assert (
+        _production_settings(REDIS_URL="rediss://cache.internal:6379/0").REDIS_URL
+        == "rediss://cache.internal:6379/0"
+    )
+    assert (
+        _production_settings(REDIS_URL="redis://localhost:6379/0").REDIS_URL
+        == "redis://localhost:6379/0"
+    )
+
+
 def test_jwt_secret_falls_back_to_secret_key():
     assert _production_settings().JWT_SECRET_KEY == STRONG_SECRET
 

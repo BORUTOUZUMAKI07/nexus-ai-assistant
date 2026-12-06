@@ -765,7 +765,7 @@ async def test_stream_route_enforces_the_rate_limit(monkeypatch):
 
     class _Deny:
         async def check_rate_limit(
-            self, identifier, limit=100, window_seconds=60, cost=1
+            self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs
         ):
             return False, 0
 

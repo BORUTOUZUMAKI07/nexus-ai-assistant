@@ -118,6 +118,20 @@ def pytest_sessionfinish(session, exitstatus):  # pragma: no cover
 # ─────────────────────────────────────────────────────────────────────────── #
 
 
+@pytest.fixture(autouse=True)
+def _reset_in_process_rate_limiters():
+    """Each test starts with an empty fallback limiter.
+
+    The in-process buckets are module-level state by design (they stand in for
+    Redis), so a previous test's consumption must not leak into the next one.
+    """
+    from backend.app.infrastructure.resilience.inprocess import reset_in_process_state
+
+    reset_in_process_state()
+    yield
+    reset_in_process_state()
+
+
 @pytest.fixture(scope="session")
 def db_engine():
     """Session-scoped async engine backed by a real Postgres testcontainer."""

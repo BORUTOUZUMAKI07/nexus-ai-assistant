@@ -37,6 +37,7 @@ from backend.app.infrastructure.resilience.rate_limit import rate_limit_anon
 from backend.app.services.auth.oauth import OAuthProviderRegistry, OAuthService
 from backend.app.services.auth.service import AuthService
 from backend.app.services.auth.two_factor import TwoFactorService
+from backend.app.services.observability.metrics import metrics_collector
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, OAuth2PasswordRequestForm
@@ -163,26 +164,42 @@ async def _enforce_auth_rate_limit(
         # The per-account bucket is a second key, not a second cap: both are
         # checked so neither a single noisy address nor a distributed attempt
         # on one account slips through.
+        fallback = False
         try:
             allowed, _remaining = await redis_service.check_rate_limit(
                 identifier=identifier,
                 limit=limit,
                 window_seconds=60,
                 cost=1,
+                algorithm="sliding_log",
             )
         except Exception as exc:
             # Authentication stays available during a Redis outage -- but the
             # old `return` here meant "no Redis, no limit", so brute-force
             # protection vanished exactly when it mattered. Fall back to this
-            # process's own window instead: degraded (per-instance, not shared)
-            # but never absent.
+            # process's own exact window instead: degraded (per-instance, not
+            # shared) but never absent.
+            fallback = True
             allowed = _memory_rate_limit(identifier, limit=limit, window_seconds=60)
+            metrics_collector.increment("redis_fail_open")
+            metrics_collector.increment(
+                "rate_limit_fallback",
+                attributes={"scope": f"auth.{action}", "algorithm": "sliding_log"},
+            )
             logger.warning(
                 "auth_rate_limit_unavailable",
                 action=action,
                 error_type=type(exc).__name__,
                 fallback="in_process_window",
             )
+        metrics_collector.increment(
+            "rate_limit_allowed" if allowed else "rate_limit_denied",
+            attributes={
+                "scope": f"auth.{action}",
+                "algorithm": "sliding_log",
+                "fallback": fallback,
+            },
+        )
         if not allowed:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
