@@ -34,7 +34,7 @@ redis_client: redis.Redis = redis.from_url(
 #: O(1) token bucket. Capacity is ``limit``; tokens refill at
 #: ``limit / window_seconds``. Redis' own clock supplies ``now`` so instances
 #: with skewed app clocks cannot disagree about the decision.
-_TOKEN_BUCKET_SCRIPT = """
+_BUCKET_SCRIPT = """
 local key = KEYS[1]
 local capacity = tonumber(ARGV[1])
 local window = tonumber(ARGV[2])
@@ -124,7 +124,9 @@ class RedisService(ICacheService):
 
     async def _run_script(self, script: str, keys: list[str], args: list[Any]) -> Any:
         """Run ``script`` with EVALSHA, loading it once and after a Redis restart."""
-        sha = hashlib.sha1(script.encode("utf-8")).hexdigest()
+        # SHA1 is only a content address for Redis' script cache, not a
+        # security primitive; saying so keeps the scanner from flagging it.
+        sha = hashlib.sha1(script.encode("utf-8"), usedforsecurity=False).hexdigest()
         if sha not in self._loaded_scripts:
             await self.client.script_load(script)
             self._loaded_scripts.add(sha)
@@ -227,7 +229,7 @@ class RedisService(ICacheService):
             )
         else:
             result = await self._run_script(
-                _TOKEN_BUCKET_SCRIPT,
+                _BUCKET_SCRIPT,
                 [key],
                 [limit, window_seconds, cost],
             )
