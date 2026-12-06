@@ -51,6 +51,11 @@ class MemoryItem(SQLModel, table=True):
     idempotency_key: str = Field(index=True)
     superseded_by: uuid.UUID | None = Field(default=None)
     expires_at: datetime | None = Field(default=None)
+    # Bitemporal-lite validity window / source metadata.
+    valid_from: datetime | None = Field(default=None, index=True)
+    valid_to: datetime | None = Field(default=None, index=True)
+    source_type: str = Field(default="user", index=True)
+    observed_at: datetime | None = Field(default=None)
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
 
@@ -79,6 +84,11 @@ class MemoryEpisode(SQLModel, table=True):
     version: int = Field(default=1)
     idempotency_key: str = Field(index=True)
     expires_at: datetime | None = Field(default=None)
+    # Bitemporal-lite validity window / source metadata.
+    valid_from: datetime | None = Field(default=None, index=True)
+    valid_to: datetime | None = Field(default=None, index=True)
+    source_type: str = Field(default="system", index=True)
+    observed_at: datetime | None = Field(default=None)
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
 
@@ -107,6 +117,11 @@ class MemoryProcedure(SQLModel, table=True):
     version: int = Field(default=1)
     idempotency_key: str = Field(index=True)
     expires_at: datetime | None = Field(default=None)
+    # Bitemporal-lite validity window / source metadata.
+    valid_from: datetime | None = Field(default=None, index=True)
+    valid_to: datetime | None = Field(default=None, index=True)
+    source_type: str = Field(default="system", index=True)
+    observed_at: datetime | None = Field(default=None)
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
 
@@ -139,6 +154,11 @@ class MemoryWorkingSet(SQLModel, table=True):
     version: int = Field(default=1)
     idempotency_key: str = Field(default="", index=True)
     expires_at: datetime | None = Field(default=None)
+    # Bitemporal-lite validity window / source metadata.
+    valid_from: datetime | None = Field(default=None, index=True)
+    valid_to: datetime | None = Field(default=None, index=True)
+    source_type: str = Field(default="system", index=True)
+    observed_at: datetime | None = Field(default=None)
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
 

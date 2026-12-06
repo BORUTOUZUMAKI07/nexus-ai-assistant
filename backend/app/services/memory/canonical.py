@@ -291,6 +291,10 @@ class CanonicalMemoryService:
                     mem0_id=mem0_id,
                     idempotency_key=key,
                     expires_at=now + timedelta(days=ttl_days) if ttl_days else None,
+                    valid_from=now,
+                    valid_to=None,
+                    source_type=provenance.source or "user",
+                    observed_at=now,
                 )
                 outbox = MemoryWriteOutbox(
                     user_id=user_id,
@@ -364,6 +368,7 @@ class CanonicalMemoryService:
                 if existing is not None:
                     metrics_collector.increment("memory.write.deduplicated", 1, {"kind": "episodic"})
                     return _as_record_episode(existing)
+                now = naive_utc_now()
                 episode = MemoryEpisode(
                     user_id=user_id,
                     conversation_id=conversation_id,
@@ -377,6 +382,10 @@ class CanonicalMemoryService:
                     importance=importance,
                     idempotency_key=key,
                     expires_at=episode_expires_at(ttl_days=ttl_days or 90),
+                    valid_from=now,
+                    valid_to=None,
+                    source_type=provenance.source or "system",
+                    observed_at=now,
                 )
                 outbox = MemoryWriteOutbox(
                     user_id=user_id,
@@ -479,6 +488,7 @@ class CanonicalMemoryService:
                     await session.refresh(existing)
                     metrics_collector.increment("memory.write.updated", 1, {"kind": "procedural"})
                     return _as_record_procedure(existing)
+                now = naive_utc_now()
                 procedure = MemoryProcedure(
                     user_id=user_id,
                     name=clean_name,
@@ -489,6 +499,10 @@ class CanonicalMemoryService:
                     importance=importance,
                     idempotency_key=key,
                     expires_at=procedure_expires_at(ttl_days=ttl_days or 180),
+                    valid_from=now,
+                    valid_to=None,
+                    source_type=provenance.source or "system",
+                    observed_at=now,
                 )
                 outbox = MemoryWriteOutbox(
                     user_id=user_id,
@@ -574,6 +588,7 @@ class CanonicalMemoryService:
                 if existing is not None and existing.idempotency_key == key:
                     metrics_collector.increment("memory.write.deduplicated", 1, {"kind": "working"})
                     return _as_record_working(existing)
+                now = naive_utc_now()
                 if existing is None:
                     working = MemoryWorkingSet(
                         user_id=user_id,
@@ -585,6 +600,10 @@ class CanonicalMemoryService:
                         provenance=provenance.to_json(),
                         idempotency_key=key,
                         expires_at=working_expires_at(ttl_minutes=ttl_minutes or 120),
+                        valid_from=now,
+                        valid_to=None,
+                        source_type=provenance.source or "system",
+                        observed_at=now,
                     )
                     action = "memory.working.created"
                 else:
@@ -598,7 +617,11 @@ class CanonicalMemoryService:
                     working.status = "active"
                     working.idempotency_key = key
                     working.expires_at = working_expires_at(ttl_minutes=ttl_minutes or 120)
-                    working.updated_at = naive_utc_now()
+                    working.updated_at = now
+                    working.valid_from = working.valid_from or now
+                    working.valid_to = None
+                    working.source_type = provenance.source or working.source_type or "system"
+                    working.observed_at = now
                     action = "memory.working.updated"
                 outbox = MemoryWriteOutbox(
                     user_id=user_id,
@@ -649,11 +672,23 @@ class CanonicalMemoryService:
         try:
             async with self._session_ctx() as session:
                 repo = MemoryRepository(session)
+                now = naive_utc_now()
+                def _is_current(obj: Any) -> bool:
+                    if getattr(obj, "status", "active") != "active":
+                        return False
+                    valid_from = getattr(obj, "valid_from", None)
+                    valid_to = getattr(obj, "valid_to", None)
+                    if valid_from is not None and valid_from > now:
+                        return False
+                    if valid_to is not None and valid_to < now:
+                        return False
+                    return True
+
                 if "semantic" in kinds:
                     items = await repo.list_items(user_id, limit=50)
                     records.extend(
                         sorted(
-                            (_as_record_item(i) for i in items if i.status == "active"),
+                            (_as_record_item(i) for i in items if _is_current(i)),
                             key=lambda r: _relevance(query, r.content, r.confidence),
                             reverse=True,
                         )[:per_kind_limit]
@@ -662,7 +697,7 @@ class CanonicalMemoryService:
                     episodes = await repo.list_episodes(user_id, limit=30)
                     records.extend(
                         sorted(
-                            (_as_record_episode(e) for e in episodes if e.status == "active"),
+                            (_as_record_episode(e) for e in episodes if _is_current(e)),
                             key=lambda r: _relevance(query, r.content, r.confidence),
                             reverse=True,
                         )[:per_kind_limit]
@@ -671,14 +706,14 @@ class CanonicalMemoryService:
                     procedures = await repo.list_procedures(user_id, limit=30)
                     records.extend(
                         sorted(
-                            (_as_record_procedure(p) for p in procedures if p.status == "active"),
+                            (_as_record_procedure(p) for p in procedures if _is_current(p)),
                             key=lambda r: _relevance(query, r.content, r.confidence),
                             reverse=True,
                         )[:per_kind_limit]
                     )
                 if "working" in kinds and conversation_id is not None:
                     working = await repo.get_working_set(user_id, conversation_id)
-                    if working is not None and working.status == "active":
+                    if working is not None and _is_current(working):
                         records.append(_as_record_working(working))
             metrics_collector.increment(
                 "memory.recall", len(records), {"kinds": ",".join(kinds)}
