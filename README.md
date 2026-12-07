@@ -2,8 +2,8 @@
 
 Nexus is a full-stack AI assistant platform with multi-agent orchestration, retrieval-augmented generation (RAG), tool use, streaming responses, and a Next.js interface backed by a FastAPI service.
 
-> **Demo:** <!-- Add live demo URL -->  
-> **API docs:** <!-- Add backend /docs URL if public -->  
+> **Demo:** https://nexus-ai-assistant-azure.vercel.app/  
+> **App:** https://nexus-ai-assistant-azure.vercel.app/app  
 > **Release:** `v1.0.0`
 
 ## Features

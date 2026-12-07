@@ -7,13 +7,14 @@
 - Hardened production behavior with JWT/OAuth authentication, request validation/guardrails, tiered rate limiting (Redis Lua scripts with bounded in-process fallback), and observability/health checks.
 - Set up CI/CD and deployment workflows (GitHub Actions, Docker/Render, Vercel) and maintained regression coverage with Vitest and Pytest.
 
-## 2-minute demo script
+## 2-minute demo script (word-for-word)
 
-1. Open landing page and show product value + installable PWA.
-2. Sign in (email/password or OAuth).
-3. Start a chat and show streaming response.
-4. Ask a knowledge/RAG question (document-backed answer) or a tool-enabled prompt.
-5. Show settings/admin area and mention auth/rate-limit/observability.
+1. “This is Nexus, a full-stack AI assistant I built with Next.js and FastAPI.”
+2. “On the landing page you can see the product flow and install it as a PWA.”
+3. “I’ll sign in — the app supports JWT auth and OAuth.”
+4. “In chat, responses stream in real time. I can ask a normal question or a document/RAG question, and the backend retrieves context before answering.”
+5. “The backend uses Postgres for app data, Redis for rate limiting/cache, and Qdrant for vector search. I also added safe service-worker caching so API/auth data is never cached.”
+6. “In settings/admin, you can see the product controls around auth, usage, and operations. CI runs tests/lint/build before deploy.”
 
 ## 5-minute architecture walkthrough
 
