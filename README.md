@@ -56,11 +56,15 @@ graph TD
 
 ## Screenshots
 
-<!-- Add 2-4 screenshots/GIFs before sharing -->
-- Landing page
-- Sign-in
-- Chat (tool/RAG answer)
-- Settings / PWA install
+| Landing | Sign in |
+|---|---|
+| ![Landing page](docs/screenshots/landing.png) | ![Sign in](docs/screenshots/signin.png) |
+
+| Offline fallback |
+|---|
+| ![Offline fallback](docs/screenshots/offline.png) |
+
+<!-- Add chat/settings screenshots from a logged-in session before sharing publicly -->
 
 ## Quick Start
 
