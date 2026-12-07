@@ -322,55 +322,6 @@ export default function SignInPage() {
           </div>
         )}
 
-        {/* OAuth is offered before the password form: a returning user whose
-            session just ended is most likely to have signed in with a provider.
-            The skeleton reserves the space while the configured-provider lookup
-            is in flight, which on a free-tier cold start is the whole backend
-            boot — a card that pops buttons in seconds later looks broken. */}
-        {oauthProviders === null && (
-          <div className="mb-4" role="status">
-            <span className="sr-only">Loading sign-in options</span>
-            {/* Bars only, no words — the "or continue with email" divider would
-                promise a section that may turn out not to exist. */}
-            <div aria-hidden="true" className="mb-4 flex justify-center">
-              <div className="h-4 w-32 animate-pulse rounded bg-[var(--border-subtle)]" />
-            </div>
-            <div aria-hidden="true" className="grid gap-2">
-              <div aria-hidden="true" className="h-[42px] animate-pulse rounded-lg bg-[var(--bg-surface-tint)]" />
-              <div aria-hidden="true" className="h-[42px] animate-pulse rounded-lg bg-[var(--bg-surface-tint)]" />
-            </div>
-          </div>
-        )}
-
-        {oauthProviders !== null && oauthProviders.length > 0 && (
-          <div className="mb-4">
-            <div className="grid gap-2">
-              {oauthProviders.map((provider) => (
-                <button
-                  key={provider}
-                  type="button"
-                  onClick={() => handleOAuth(provider)}
-                  disabled={oauthProvider !== null}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-medium text-[var(--text-secondary)] shadow-sm transition-all hover:border-[var(--accent)] hover:text-[var(--accent-ink)] disabled:opacity-50"
-                >
-                  {oauthProvider === provider ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    PROVIDER_GLYPHS[provider] ?? <ProviderGlyphFallback />
-                  )}
-                  {oauthProvider === provider
-                    ? "Redirecting…"
-                    : `Continue with ${PROVIDER_LABELS[provider] ?? provider.charAt(0).toUpperCase() + provider.slice(1)}`}
-                </button>
-              ))}
-            </div>
-            <div className="mt-4 flex items-center gap-3 text-xs text-[var(--text-faint)]">
-              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
-              or continue with email
-              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
-            </div>
-          </div>
-        )}
 
         <form
           onSubmit={handleSubmit}
@@ -509,6 +460,51 @@ export default function SignInPage() {
             )}
           </button>
         </form>
+
+        {oauthProviders === null && (
+          <div className="mt-4" role="status">
+            <span className="sr-only">Loading sign-in options</span>
+            <div aria-hidden="true" className="mb-4 flex items-center gap-3">
+              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+              <div className="h-4 w-24 animate-pulse rounded bg-[var(--border-subtle)]" />
+              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+            </div>
+            <div aria-hidden="true" className="grid gap-2">
+              <div className="h-[42px] animate-pulse rounded-lg bg-[var(--bg-surface-tint)]" />
+              <div className="h-[42px] animate-pulse rounded-lg bg-[var(--bg-surface-tint)]" />
+            </div>
+          </div>
+        )}
+
+        {oauthProviders !== null && oauthProviders.length > 0 && (
+          <div className="mt-4">
+            <div className="mb-4 flex items-center gap-3 text-xs text-[var(--text-faint)]">
+              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+              or continue with
+              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+            </div>
+            <div className="grid gap-2">
+              {oauthProviders.map((provider) => (
+                <button
+                  key={provider}
+                  type="button"
+                  onClick={() => handleOAuth(provider)}
+                  disabled={oauthProvider !== null}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-medium text-[var(--text-secondary)] shadow-sm transition-all hover:border-[var(--accent)] hover:text-[var(--accent-ink)] disabled:opacity-50"
+                >
+                  {oauthProvider === provider ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    PROVIDER_GLYPHS[provider] ?? <ProviderGlyphFallback />
+                  )}
+                  {oauthProvider === provider
+                    ? "Redirecting…"
+                    : `Continue with ${PROVIDER_LABELS[provider] ?? provider.charAt(0).toUpperCase() + provider.slice(1)}`}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="mt-5 text-center text-sm text-[var(--text-muted)]">
           {mode === "login" ? (
