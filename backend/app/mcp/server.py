@@ -134,9 +134,7 @@ _DISALLOWED_MATH_FUNCS = {
 _ALLOWED_MATH_NAMES = {name: fn for name, fn in _ALLOWED_MATH_NAMES.items() if name not in _DISALLOWED_MATH_FUNCS}
 
 
-# ==========================================
 # 1. FastMCP Tools
-# ==========================================
 @mcp.tool()
 async def web_search(query: str, max_results: int = 5) -> str:
     """
@@ -294,9 +292,7 @@ def calculate_expression(expression: str) -> str:
         return f"Calculation error: {str(exc)}"
 
 
-# ==========================================
 # 2. FastMCP Resources
-# ==========================================
 @mcp.resource("nexus://system/status")
 def get_system_status() -> str:
     """
@@ -512,9 +508,7 @@ async def create_artifact(
     )
 
 
-# ==========================================
 # 3. FastMCP Prompts
-# ==========================================
 @mcp.prompt()
 def code_review_prompt(code: str, language: str = "python") -> str:
     """

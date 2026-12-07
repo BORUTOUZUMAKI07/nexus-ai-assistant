@@ -51,9 +51,7 @@ class NexusException(Exception):
         }
 
 
-# =====================================================================
 # 1. Authentication & Security Exceptions (401 / 409)
-# =====================================================================
 
 
 class AuthenticationError(NexusException):
@@ -73,9 +71,7 @@ class UserAlreadyExistsError(NexusException):
     message = "A user with this email or username already exists."
 
 
-# =====================================================================
 # 2. Resource & Entity Exceptions (404)
-# =====================================================================
 
 
 class ResourceNotFoundError(NexusException):
@@ -88,9 +84,7 @@ class ResourceNotFoundError(NexusException):
         super().__init__(message=msg, details={"resource": resource_type, "id": identifier})
 
 
-# =====================================================================
 # 3. Validation & Guardrail Exceptions (422)
-# =====================================================================
 
 
 class ValidationError(NexusException):
@@ -100,9 +94,7 @@ class ValidationError(NexusException):
     message = "The request payload failed validation."
 
 
-# =====================================================================
 # 4. Storage & File Payload Exceptions (415)
-# =====================================================================
 
 
 class UnsupportedFileTypeError(NexusException):
@@ -111,9 +103,7 @@ class UnsupportedFileTypeError(NexusException):
     message = "The uploaded file format is not supported for knowledge ingestion."
 
 
-# =====================================================================
 # 5. Tool, Agent & Approval Exceptions (502 / 403 / 410 / 409)
-# =====================================================================
 
 
 class ToolExecutionError(NexusException):
@@ -141,7 +131,6 @@ class ApprovalConsumedError(NexusException):
 
 
 # 6. Dependency-capacity exceptions (503)
-# =====================================================================
 
 
 class EmbeddingsUnavailableError(NexusException):

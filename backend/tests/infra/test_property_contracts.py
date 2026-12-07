@@ -35,9 +35,7 @@ from hypothesis import strategies as st
 _SPARSE_RETRIEVAL = object.__new__(RetrievalService)
 
 
-# ─────────────────────────────────────────────────────────────────────
 # RFC 6585 rate-limit header contract
-# ─────────────────────────────────────────────────────────────────────
 
 
 @given(
@@ -66,9 +64,7 @@ def test_rate_limit_headers_always_strings_and_clamped(limit, remaining, window_
     assert headers["X-RateLimit-Reset"] == headers["RateLimit-Reset"]
 
 
-# ─────────────────────────────────────────────────────────────────────
 # Sparse BM25 hashing contract
-# ─────────────────────────────────────────────────────────────────────
 
 
 @settings(max_examples=200, deadline=None)
@@ -109,9 +105,7 @@ def test_sparse_vector_stable_unique_and_bounded(text):
     assert abs(sum(values) - token_total) < 1e-9
 
 
-# ─────────────────────────────────────────────────────────────────────
 # Webhook envelope wire-format contract
-# ─────────────────────────────────────────────────────────────────────
 
 WebhookEnvelope = st.fixed_dictionaries(
     {

@@ -26,9 +26,7 @@ def _make_user() -> object:
     return type("User", (), {"id": uuid.uuid4(), "role": "user", "email": "u@x.io", "username": "u"})()
 
 
-# ─────────────────────────────────────────────────────────────────────
 # Service
-# ─────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -98,9 +96,7 @@ async def test_delete_foreign_artifact_404():
         await ArtifactService(fake).delete(artifact.id, uuid.uuid4())
 
 
-# ─────────────────────────────────────────────────────────────────────
 # API routes (ASGI overrides)
-# ─────────────────────────────────────────────────────────────────────
 
 
 def _apply_overrides(fake: FakeSession, user):

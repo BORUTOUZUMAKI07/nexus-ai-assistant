@@ -42,9 +42,7 @@ def _fake_planner(task, history):
     return _gen(task, history)
 
 
-# ─────────────────────────────────────────────────────────────────────
 # Planner parsing + heuristic
-# ─────────────────────────────────────────────────────────────────────
 
 
 def test_parse_plan_json_valid():
@@ -86,9 +84,7 @@ def test_heuristic_plan_single_short_sentence():
     assert steps == ["Just do it."]
 
 
-# ─────────────────────────────────────────────────────────────────────
 # PlanService (FakeSession)
-# ─────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -174,9 +170,7 @@ async def test_list_plans_scoped_to_conversation_and_user():
     assert {p.title for p in plans} == {"A"}
 
 
-# ─────────────────────────────────────────────────────────────────────
 # API routes (ASGI overrides)
-# ─────────────────────────────────────────────────────────────────────
 
 
 def _apply_overrides(fake: FakeSession, user, planner=None):
@@ -316,9 +310,7 @@ def test_plan_response_serialization():
     assert as_dict["steps"] == ["a", "b"]
 
 
-# ─────────────────────────────────────────────────────────────────────
 # Plan mode execution preamble (bootstrap_node threading)
-# ─────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio

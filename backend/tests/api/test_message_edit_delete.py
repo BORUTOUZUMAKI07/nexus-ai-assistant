@@ -92,9 +92,7 @@ def _seed_turn(fake: FakeSession, user_id: uuid.UUID, texts: list[tuple[str, str
     return conversation_id, rows
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Repository: delete cascade
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -208,7 +206,6 @@ async def test_message_from_another_conversation_is_not_deleted():
     assert fake.rows[Message] == [stranger]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Repository: FK-safe deletion (the live 500)
 #
 # The FakeSession enforces no constraints, so these tests pin the *statements*
@@ -216,7 +213,6 @@ async def test_message_from_another_conversation_is_not_deleted():
 # ordering is the entire fix: children before messages, and one bulk DELETE for
 # the messages themselves (a single statement is self-consistent for the
 # self-referencing parent_message_id; N row-wise ORM deletes are not).
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 def _delete_tables(fake: FakeSession) -> list[str]:
@@ -384,9 +380,7 @@ async def test_edit_truncate_purges_child_rows_of_the_turns_it_discards():
     assert children
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Repository: edit
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -449,9 +443,7 @@ async def test_edit_can_be_scoped_to_the_last_turn_without_truncating():
     assert len(fake.rows[Message]) == 3  # nothing removed
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Service: rules
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -585,9 +577,7 @@ async def test_regenerate_returns_the_nearest_preceding_prompt():
     assert [m.id for m in fake.rows[Message]] == [rows[0].id, rows[1].id, rows[2].id]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Service: resend adoption (the duplicate-turn fix)
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio

@@ -67,9 +67,7 @@ def _make_admin(role: str = "admin") -> object:
     return type("User", (), {"id": uuid.uuid4(), "role": role})()
 
 
-# ─────────────────────────────────────────────────────────────────────
 # Registry
-# ─────────────────────────────────────────────────────────────────────
 
 
 def test_registry_empty_snapshot_never_blocks():
@@ -141,9 +139,7 @@ def test_registry_post_redacts_result():
     assert "a@b.com" not in verdict.redacted["body"]
 
 
-# ─────────────────────────────────────────────────────────────────────
 # Gateway + ToolService integration
-# ─────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -198,9 +194,7 @@ async def test_tool_service_approve_path_blocked_becomes_403():
     hook_registry.set_snapshot([])
 
 
-# ─────────────────────────────────────────────────────────────────────
 # HookService (FakeSession)
-# ─────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -238,9 +232,7 @@ async def test_resolve_org_id_none_for_non_member():
     assert await HookService(fake).resolve_org_id(uuid.uuid4()) is None
 
 
-# ─────────────────────────────────────────────────────────────────────
 # Admin routes (ASGI)
-# ─────────────────────────────────────────────────────────────────────
 
 
 def _apply_admin_overrides(fake: FakeSession, admin):
