@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CurrentYear } from "@/components/shared/CurrentYear";
 import { NexusMark } from "@/components/shared/NexusMark";
 import { ScrollReveal } from "@/components/shared/ScrollReveal";
+import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 import { ROUTING_TIERS } from "@/lib/models";
 import {
   ArrowRight,
@@ -87,6 +88,7 @@ function Navbar() {
         </nav>
 
         <div className="flex items-center gap-3">
+          <InstallAppButton className="btn-ghost-pill hidden items-center gap-2 px-4 py-1.5 text-[13px] hover:text-[var(--text-primary)] sm:inline-flex" />
           <Link
             href="/signin"
             className="btn-ghost-pill px-4 py-1.5 text-[13px] hover:text-[var(--text-primary)]"

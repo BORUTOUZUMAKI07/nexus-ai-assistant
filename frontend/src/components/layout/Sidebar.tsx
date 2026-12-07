@@ -30,6 +30,7 @@ import {
 import Image from "next/image";
 import { MODEL_CATALOG } from "@/lib/models";
 import type { SidebarDock } from "@/lib/sidebar-layout";
+import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 
 export interface ConversationItem {
   id: string;
@@ -409,17 +410,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           ))}
         </nav>
-        {onSignOut && (
-          <button
-            type="button"
-            onClick={onSignOut}
-            title="Sign out"
-            aria-label="Sign out"
-            className="mt-auto p-2 rounded-lg text-[var(--text-faint)] hover:text-[var(--status-danger)] hover:bg-[var(--bg-surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-          >
-            <LogOut className="w-4 h-4" aria-hidden="true" />
-          </button>
-        )}
+        <div className="mt-auto flex flex-col items-center gap-1">
+          <InstallAppButton
+            compact
+            className="p-2 rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          />
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              title="Sign out"
+              aria-label="Sign out"
+              className="p-2 rounded-lg text-[var(--text-faint)] hover:text-[var(--status-danger)] hover:bg-[var(--bg-surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </aside>
     );
   }
@@ -672,6 +679,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Bottom Navigation */}
       <div className="p-3 border-t border-[var(--border-subtle)] space-y-1">
+        <InstallAppButton className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] border border-transparent transition-colors" />
         {navItems.map(({ tab, label, Icon }) => (
           <button
             key={tab}
