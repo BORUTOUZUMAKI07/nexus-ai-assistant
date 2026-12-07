@@ -1,0 +1,55 @@
+# Nexus — Resume & Interview Prep
+
+## Resume bullets (pick 3-4 you can defend)
+
+- Built Nexus, a full-stack AI assistant (Next.js + FastAPI) with authenticated chat, streaming responses, RAG/knowledge workflows, tool-enabled agent orchestration, and a PWA install/offline fallback experience.
+- Designed backend services with PostgreSQL + Alembic migrations, Redis rate limiting/caching, and Qdrant vector search; implemented safe service-worker caching that excludes API/auth/non-GET/dynamic data.
+- Hardened production behavior with JWT/OAuth authentication, request validation/guardrails, tiered rate limiting (Redis Lua scripts with bounded in-process fallback), and observability/health checks.
+- Set up CI/CD and deployment workflows (GitHub Actions, Docker/Render, Vercel) and maintained regression coverage with Vitest and Pytest.
+
+## 2-minute demo script
+
+1. Open landing page and show product value + installable PWA.
+2. Sign in (email/password or OAuth).
+3. Start a chat and show streaming response.
+4. Ask a knowledge/RAG question (document-backed answer) or a tool-enabled prompt.
+5. Show settings/admin area and mention auth/rate-limit/observability.
+
+## 5-minute architecture walkthrough
+
+- **Frontend:** Next.js App Router UI, BFF/API routes, TanStack Query, SSE streaming UI.
+- **Backend:** FastAPI endpoints, service layer, LangGraph/LangChain orchestration for agent flow.
+- **Data:** PostgreSQL (+ pgvector) for app data, Redis for cache/rate limits, Qdrant for vector retrieval, object storage for files.
+- **Security:** JWT/OAuth, role-based access, input validation/guardrails, env-based secrets, rate limiting.
+- **Ops:** Docker/Render deployment, Vercel frontend, GitHub Actions CI, OpenTelemetry/logging.
+
+## Self-interview (practice)
+
+### 1) "Walk me through the architecture."
+The Next.js frontend handles the UI and calls FastAPI APIs. FastAPI authenticates the request, applies rate limits/validation, loads conversation context, and runs an agent workflow (LangGraph) that can retrieve knowledge and call tools. Responses stream back via SSE. Postgres stores app data, Redis handles rate limiting/caching, and Qdrant stores vectors for retrieval.
+
+### 2) "Why this stack?"
+Next.js gives a fast product UI and good deployment story. FastAPI gives typed, async Python APIs that fit LLM/tooling workflows. Postgres is reliable for relational data, Redis is good for fast counters/cache, and Qdrant is purpose-built for vector search.
+
+### 3) "Tell me about a real bug/tradeoff."
+Pick one you actually fixed:
+- **PWA cache safety:** A naive service worker can cache private/dynamic data. I limited caching to static assets and offline fallback; API/auth/non-GET/streaming/dynamic data are network-only.
+- **Rate limiting:** Needed correctness and low latency. Used Redis Lua token bucket for high-volume paths and sliding window for strict auth windows, with bounded in-process fallback when Redis is unavailable (fail closed for sensitive paths).
+- **CI/layout drift:** A UI layout change (OAuth moved below sign-in form) broke a test that asserted old order; fixed the test to match intended UX and re-ran checks.
+
+### 4) "How did you handle auth/security?"
+JWT-based auth with OAuth support, protected routes, server-side validation, env-managed secrets, rate limits on sensitive endpoints, and no secrets committed to the repo. I’d also mention least-privilege and audit/logging where applicable.
+
+### 5) "Did you use AI?"
+Yes, as a development accelerator for scaffolding, debugging, and cleanup. I reviewed changes, ran tests/lint/type checks, and made/validated the architecture and product decisions. I can explain the code and tradeoffs.
+
+### 6) "What would you improve next?"
+Stronger end-to-end test coverage, clearer SLO/alerting dashboards, more evaluation/quality gates for agent outputs, and tighter cost/performance budgets for LLM/tool calls.
+
+## Topics to be ready to whiteboard
+
+- Request lifecycle for one chat message.
+- RAG flow: ingest -> chunk/embed -> store -> retrieve -> answer.
+- Rate-limit design and failure modes.
+- PWA service worker strategy (what is cached vs never cached).
+- A migration/deploy issue and how to verify DB version safely.
