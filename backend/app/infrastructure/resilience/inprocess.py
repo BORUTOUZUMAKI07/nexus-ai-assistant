@@ -20,6 +20,7 @@ State is bounded so a flood of distinct identifiers cannot grow the process
 without limit. The structures are plain dicts mutated without an ``await`` in
 between, which is atomic from the event loop's point of view.
 """
+
 from __future__ import annotations
 
 import math
@@ -58,11 +59,7 @@ def _validate(
         raise ValueError("identifier must be a non-empty string of at most 256 characters")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100000:
         raise ValueError("limit must be an integer between 1 and 100000")
-    if (
-        isinstance(window_seconds, bool)
-        or not isinstance(window_seconds, int)
-        or not 1 <= window_seconds <= 86400
-    ):
+    if isinstance(window_seconds, bool) or not isinstance(window_seconds, int) or not 1 <= window_seconds <= 86400:
         raise ValueError("window_seconds must be an integer between 1 and 86400")
     if isinstance(cost, bool) or not isinstance(cost, int) or not 1 <= cost <= limit:
         raise ValueError("cost must be an integer between 1 and limit")

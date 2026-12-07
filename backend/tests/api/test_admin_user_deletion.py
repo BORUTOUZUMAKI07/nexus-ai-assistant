@@ -9,6 +9,7 @@ ordering in `AccountService.delete_account` and leaves orphans 35 tables deep.
 The tests below are mostly about the two refusals, because those are the parts
 that cannot be undone by re-reading the user row afterwards.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -117,9 +118,7 @@ def _user(role: str = "user", is_active: bool = True, email: str = "x@example.co
 
 
 def _call(target: UUID, admin: User, session: FakeSession, svc) -> dict:
-    return _await(
-        admin_module.delete_user(target, session=session, admin=admin, account_svc=svc)
-    )
+    return _await(admin_module.delete_user(target, session=session, admin=admin, account_svc=svc))
 
 
 # ── the happy path ────────────────────────────────────────────────────────────
@@ -243,12 +242,8 @@ def test_the_admin_count_excludes_the_target_and_inactive_admins():
 
     assert session.statements, "the guard never queried for other admins"
     sql = str(session.statements[0].compile())
-    assert "id != :" in sql, (
-        f"the admin count does not exclude the user being deleted: {sql}"
-    )
-    assert "is_active IS true" in sql, (
-        f"the admin count includes disabled admins: {sql}"
-    )
+    assert "id != :" in sql, f"the admin count does not exclude the user being deleted: {sql}"
+    assert "is_active IS true" in sql, f"the admin count includes disabled admins: {sql}"
     assert "role" in sql, f"the admin count is not filtered by role: {sql}"
 
 
@@ -270,14 +265,12 @@ def test_the_endpoint_is_admin_only():
     route = next(
         r
         for r in admin_module.router.routes
-        if getattr(r, "path", "") == "/admin/users/{user_id}"
-        and "DELETE" in (getattr(r, "methods", None) or set())
+        if getattr(r, "path", "") == "/admin/users/{user_id}" and "DELETE" in (getattr(r, "methods", None) or set())
     )
     dependant = route.dependant
     names = {d.call.__name__ for d in dependant.dependencies}
     assert "get_current_admin" in names, (
-        f"DELETE /admin/users/{{user_id}} is not gated on get_current_admin; "
-        f"dependencies are {sorted(names)}"
+        f"DELETE /admin/users/{{user_id}} is not gated on get_current_admin; dependencies are {sorted(names)}"
     )
 
 
@@ -291,10 +284,8 @@ def test_the_route_is_registered_on_the_v1_router():
 
     spec = app.openapi()
     assert "/api/v1/admin/users/{user_id}" in spec["paths"], (
-        "admin router is mounted, but DELETE /admin/users/{user_id} is missing "
-        "from the OpenAPI document"
+        "admin router is mounted, but DELETE /admin/users/{user_id} is missing from the OpenAPI document"
     )
     assert "delete" in spec["paths"]["/api/v1/admin/users/{user_id}"], (
-        "the path exists but only for other methods; the DELETE verb is the "
-        "whole point of this endpoint"
+        "the path exists but only for other methods; the DELETE verb is the whole point of this endpoint"
     )

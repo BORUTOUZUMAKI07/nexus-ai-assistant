@@ -8,6 +8,7 @@ whole evidence trail (candidate scores, winner, deltas) as a
 ``PromptOptimizationRun``. The judge and proposer are dependencies so tests run
 entirely offline against fakes; production uses the vanilla LLM judge.
 """
+
 from __future__ import annotations
 
 import re
@@ -44,11 +45,7 @@ def _parse_candidates(raw: str) -> list[str]:
     if isinstance(obj, dict) and isinstance(obj.get("candidates"), list):
         return [str(p).strip() for p in obj["candidates"] if str(p).strip()][:6]
     # Fallback: numbered/bulleted lines.
-    lines = [
-        re.sub(r"^[\d.\-*\s]+", "", ln).strip()
-        for ln in strip_code_fence(raw).splitlines()
-        if ln.strip()
-    ]
+    lines = [re.sub(r"^[\d.\-*\s]+", "", ln).strip() for ln in strip_code_fence(raw).splitlines() if ln.strip()]
     return [ln for ln in lines if len(ln) > 20][:6]
 
 
@@ -75,7 +72,7 @@ async def default_proposer(prompt_key: str, baseline_prompt: str, count: int) ->
         )
         candidates = _parse_candidates(raw)
         logger.info("optimizer_candidates_proposed", prompt_key=prompt_key, count=len(candidates))
-        return candidates[: count]
+        return candidates[:count]
     except Exception as exc:
         logger.warning("optimizer_propose_failed", error=str(exc), prompt_key=prompt_key)
         return []
@@ -129,9 +126,7 @@ class PromptOptimizationService:
         self._proposer = proposer
         self._judge = judge
         self._default_candidates = (
-            default_candidates
-            if default_candidates is not None
-            else settings.OPTIMIZATION_DEFAULT_CANDIDATES
+            default_candidates if default_candidates is not None else settings.OPTIMIZATION_DEFAULT_CANDIDATES
         )
 
     async def run(
@@ -192,16 +187,12 @@ class PromptOptimizationService:
             created.accepted_variant = accepted_variant
             created.baseline_score = round(baseline_score, 4)
             created.best_score = round(best["score"], 4) if best else round(baseline_score, 4)
-            created.average_score = (
-                round(mean(s["score"] for s in scored), 4) if scored else round(baseline_score, 4)
-            )
+            created.average_score = round(mean(s["score"] for s in scored), 4) if scored else round(baseline_score, 4)
             created.details = {
                 "candidate_count_actual": len(scored),
                 # Bounded view for the audit record only — promotion above uses
                 # the untruncated `scored` entries.
-                "candidates": [
-                    {**s, "prompt": s["prompt"][:500]} for s in scored
-                ],
+                "candidates": [{**s, "prompt": s["prompt"][:500]} for s in scored],
                 "promoted": accepted_variant != baseline_prompt,
                 "cases_evaluated": len(cases),
                 "promote_only_if_better": promote_only_if_better,

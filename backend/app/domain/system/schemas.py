@@ -1,6 +1,7 @@
 """
 Pydantic Schemas for System & Audit Domain (Pydantic V2 Standard).
 """
+
 from typing import Any
 from uuid import UUID
 

@@ -59,6 +59,7 @@ vocabulary these APIs popularise:
 No dependency is added for this. It runs on the LiteLLM router the app already
 has, at whatever cheap model group is configured.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -111,15 +112,11 @@ class DecisionQuestion:
     def __post_init__(self) -> None:
         if len(self.labels) < 2:
             raise ValueError(
-                f"decision question {self.key!r} needs at least 2 labels; a single "
-                "label is a constant, not a decision"
+                f"decision question {self.key!r} needs at least 2 labels; a single label is a constant, not a decision"
             )
         normalised = [_normalise_label(label) for label in self.labels]
         if len(set(normalised)) != len(normalised):
-            raise ValueError(
-                f"decision question {self.key!r} has labels that collide once "
-                f"normalised: {self.labels!r}"
-            )
+            raise ValueError(f"decision question {self.key!r} has labels that collide once normalised: {self.labels!r}")
 
     @classmethod
     def noul(cls, key: str, prompt: str) -> DecisionQuestion:
@@ -283,12 +280,15 @@ async def decide(
 
     messages = [
         {"role": "system", "content": _CLOSED_ANSWER_PROMPT},
-        {"role": "user", "content": (
-            f"Options: {', '.join(question.labels)}\n\n"
-            f"Question: {question.prompt}\n\n"
-            f"Content:\n{state}\n\n"
-            "Reply with one option, exactly as written above."
-        )},
+        {
+            "role": "user",
+            "content": (
+                f"Options: {', '.join(question.labels)}\n\n"
+                f"Question: {question.prompt}\n\n"
+                f"Content:\n{state}\n\n"
+                "Reply with one option, exactly as written above."
+            ),
+        },
     ]
 
     try:

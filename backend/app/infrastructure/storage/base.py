@@ -2,6 +2,7 @@
 Abstract Storage Service Interface.
 Enforces Interface Segregation and Dependency Inversion principles for cloud/local object stores.
 """
+
 from abc import ABC, abstractmethod
 
 

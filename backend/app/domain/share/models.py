@@ -1,4 +1,5 @@
 """Domain model for read-only conversation sharing."""
+
 import uuid
 from datetime import UTC, datetime
 

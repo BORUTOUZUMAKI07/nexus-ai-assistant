@@ -2,6 +2,7 @@
 Master API v1 Router.
 Aggregates all domain routes into a single router.
 """
+
 from backend.app.api.v1 import (
     account,
     admin,

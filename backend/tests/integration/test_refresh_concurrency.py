@@ -14,6 +14,7 @@ Reuse detection itself is a security property and is kept: a replay *outside* th
 grace window still revokes the family. What changed is that a duplicate inside
 the window is a race, not a theft.
 """
+
 import asyncio
 import time
 import uuid
@@ -46,9 +47,7 @@ async def _signed_in(client, prefix: str) -> tuple[str, str]:
 
 
 @pytest.mark.asyncio
-async def test_concurrent_refresh_of_one_token_keeps_the_session_alive(
-    client, redis_backend
-):
+async def test_concurrent_refresh_of_one_token_keeps_the_session_alive(client, redis_backend):
     """The reported bug: two tabs, one cookie, session must survive.
 
     Both requests are genuinely concurrent, so this exercises the real race
@@ -62,9 +61,7 @@ async def test_concurrent_refresh_of_one_token_keeps_the_session_alive(
         client.post("/api/v1/auth/refresh", json={"refresh_token": original}),
     )
     statuses = sorted([first.status_code, second.status_code])
-    assert statuses == [200, 200], (
-        f"a duplicate exchange inside the grace window must succeed, got {statuses}"
-    )
+    assert statuses == [200, 200], f"a duplicate exchange inside the grace window must succeed, got {statuses}"
 
     # Both callers must end up holding the same session. They could not before:
     # one rotation means one new token, so the duplicate has to be answered with
@@ -76,18 +73,12 @@ async def test_concurrent_refresh_of_one_token_keeps_the_session_alive(
     # Whichever one the caller keeps, the session has to still be usable --
     # this is the assertion that failed before the fix.
     rotated = first.json()["refresh_token"]
-    follow_up = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": rotated}
-    )
-    assert follow_up.status_code == 200, (
-        f"session was destroyed by a benign race: {follow_up.text}"
-    )
+    follow_up = await client.post("/api/v1/auth/refresh", json={"refresh_token": rotated})
+    assert follow_up.status_code == 200, f"session was destroyed by a benign race: {follow_up.text}"
 
 
 @pytest.mark.asyncio
-async def test_duplicate_refresh_returns_the_same_tokens_not_a_second_rotation(
-    client, redis_backend
-):
+async def test_duplicate_refresh_returns_the_same_tokens_not_a_second_rotation(client, redis_backend):
     """The grace path must replay the first result, not mint new tokens.
 
     If it minted a second rotation, the two callers would hold different tokens
@@ -96,25 +87,19 @@ async def test_duplicate_refresh_returns_the_same_tokens_not_a_second_rotation(
     """
     _email, original = await _signed_in(client, "dupe")
 
-    first = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": original}
-    )
+    first = await client.post("/api/v1/auth/refresh", json={"refresh_token": original})
     assert first.status_code == 200
     # Clear the rotated refresh cookie so the duplicate re-presents the original
     # token from the body (simulating a second tab that still holds the old cookie).
     client.cookies.clear()
-    duplicate = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": original}
-    )
+    duplicate = await client.post("/api/v1/auth/refresh", json={"refresh_token": original})
     assert duplicate.status_code == 200
     assert duplicate.json()["refresh_token"] == first.json()["refresh_token"]
     assert duplicate.json()["access_token"] == first.json()["access_token"]
 
 
 @pytest.mark.asyncio
-async def test_replay_outside_the_grace_window_still_revokes_the_family(
-    client, redis_backend
-):
+async def test_replay_outside_the_grace_window_still_revokes_the_family(client, redis_backend):
     """Security must not regress: a late replay is theft, and is refused.
 
     Closes the window explicitly rather than sleeping through it, so the test is
@@ -122,29 +107,21 @@ async def test_replay_outside_the_grace_window_still_revokes_the_family(
     """
     _email, original = await _signed_in(client, "late")
 
-    first = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": original}
-    )
+    first = await client.post("/api/v1/auth/refresh", json={"refresh_token": original})
     assert first.status_code == 200
 
     # Age the grace entry out, simulating a replay long after the race.
     await redis_backend.delete(f"refresh:race:{decode_token(original)['jti']}")
     client.cookies.clear()
 
-    replay = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": original}
-    )
+    replay = await client.post("/api/v1/auth/refresh", json={"refresh_token": original})
     assert replay.status_code == 401
 
     # And the whole family is now dead, not just the one token.
     rotated = first.json()["refresh_token"]
     client.cookies.clear()
-    after = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": rotated}
-    )
-    assert after.status_code == 401, (
-        f"a detected theft must terminate the family, got {after.status_code}"
-    )
+    after = await client.post("/api/v1/auth/refresh", json={"refresh_token": rotated})
+    assert after.status_code == 401, f"a detected theft must terminate the family, got {after.status_code}"
 
 
 @pytest.mark.asyncio
@@ -187,9 +164,7 @@ async def test_reuse_revokes_one_sign_in_not_every_device(client, redis_backend)
     client.cookies.clear()
 
     # Redeem the stolen one, then replay it late: a detected theft.
-    first = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": stolen_device_token}
-    )
+    first = await client.post("/api/v1/auth/refresh", json={"refresh_token": stolen_device_token})
     assert first.status_code == 200
     # The rotation must belong to the stolen token's sign-in. This is the
     # assertion that pins down *which* token the exchange consumed: if the
@@ -203,16 +178,12 @@ async def test_reuse_revokes_one_sign_in_not_every_device(client, redis_backend)
     await redis_backend.delete(f"refresh:race:{decode_token(stolen_device_token)['jti']}")
     client.cookies.clear()
 
-    replay = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": stolen_device_token}
-    )
+    replay = await client.post("/api/v1/auth/refresh", json={"refresh_token": stolen_device_token})
     assert replay.status_code == 401
 
     # The phone's session is a different family and must be untouched.
     client.cookies.clear()
-    phone_refresh = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": phone_token}
-    )
+    phone_refresh = await client.post("/api/v1/auth/refresh", json={"refresh_token": phone_token})
     assert phone_refresh.status_code == 200, (
         f"a theft on one device logged the user out of another: {phone_refresh.text}"
     )
@@ -235,9 +206,7 @@ async def test_replay_wait_is_bounded_by_a_sub_window(client, redis_backend):
     ``test_grace_window_of_zero_restores_strict_single_use``.
     """
     _email, original = await _signed_in(client, "bounded")
-    first = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": original}
-    )
+    first = await client.post("/api/v1/auth/refresh", json={"refresh_token": original})
     assert first.status_code == 200
 
     # Drop the published result so the replay is unambiguously late, then widen
@@ -250,9 +219,7 @@ async def test_replay_wait_is_bounded_by_a_sub_window(client, redis_backend):
     settings.REFRESH_REUSE_GRACE_SECONDS = 60
     try:
         started = time.monotonic()
-        replay = await client.post(
-            "/api/v1/auth/refresh", json={"refresh_token": original}
-        )
+        replay = await client.post("/api/v1/auth/refresh", json={"refresh_token": original})
         elapsed = time.monotonic() - started
     finally:
         settings.REFRESH_REUSE_GRACE_SECONDS = original_window
@@ -271,14 +238,10 @@ async def test_grace_window_of_zero_restores_strict_single_use(client, redis_bac
     original_window = settings.REFRESH_REUSE_GRACE_SECONDS
     settings.REFRESH_REUSE_GRACE_SECONDS = 0
     try:
-        first = await client.post(
-            "/api/v1/auth/refresh", json={"refresh_token": original}
-        )
+        first = await client.post("/api/v1/auth/refresh", json={"refresh_token": original})
         assert first.status_code == 200
         client.cookies.clear()
-        duplicate = await client.post(
-            "/api/v1/auth/refresh", json={"refresh_token": original}
-        )
+        duplicate = await client.post("/api/v1/auth/refresh", json={"refresh_token": original})
         assert duplicate.status_code == 401
     finally:
         settings.REFRESH_REUSE_GRACE_SECONDS = original_window

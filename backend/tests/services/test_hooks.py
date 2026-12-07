@@ -10,6 +10,7 @@ Covered:
   * HookService CRUD reloads the registry from FakeSession rows
   * admin /hooks routes via ASGI overrides (403 for non-admins)
 """
+
 import uuid
 
 import pytest
@@ -35,6 +36,7 @@ def _rate_limit_allows(monkeypatch):
     The gateway now denies a tool call when the rate-limit counter is
     unreachable, so the one test that reaches dispatch needs a working counter.
     """
+
     async def _allow(*_args, **_kwargs):
         return True, 19
 
@@ -68,6 +70,7 @@ def _make_admin(role: str = "admin") -> object:
 # ─────────────────────────────────────────────────────────────────────
 # Registry
 # ─────────────────────────────────────────────────────────────────────
+
 
 def test_registry_empty_snapshot_never_blocks():
     _reset_registry()
@@ -142,13 +145,12 @@ def test_registry_post_redacts_result():
 # Gateway + ToolService integration
 # ─────────────────────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_gateway_returns_blocked_envelope_no_dispatch():
     _reset_registry()
     hook_registry.set_snapshot([_hook_dict(action="block", message="denied")])
-    result = await tool_gateway.execute_tool(
-        "web_search", {"query": "x"}, user_id=uuid.uuid4(), is_user_approved=True
-    )
+    result = await tool_gateway.execute_tool("web_search", {"query": "x"}, user_id=uuid.uuid4(), is_user_approved=True)
     assert result["status"] == "blocked"
     assert result["message"] == "denied"
     hook_registry.set_snapshot([])
@@ -191,9 +193,7 @@ async def test_tool_service_approve_path_blocked_becomes_403():
     """An approved HITL call that trips a hook policy still 403s (server-side)."""
     _reset_registry()
     hook_registry.set_snapshot([_hook_dict(action="block")])
-    result = await tool_gateway.execute_tool(
-        "web_search", {"query": "x"}, user_id=uuid.uuid4(), is_user_approved=True
-    )
+    result = await tool_gateway.execute_tool("web_search", {"query": "x"}, user_id=uuid.uuid4(), is_user_approved=True)
     assert result["status"] == "blocked"
     hook_registry.set_snapshot([])
 
@@ -202,6 +202,7 @@ async def test_tool_service_approve_path_blocked_becomes_403():
 # HookService (FakeSession)
 # ─────────────────────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_hook_service_crud_reloads_registry():
     _reset_registry()
@@ -209,9 +210,7 @@ async def test_hook_service_crud_reloads_registry():
 
     fake = FakeSession()
     service = HookService(fake)
-    created = await service.create_policy(
-        HookPolicyCreate(name="no-exec", tool_name="execute_python", action="block")
-    )
+    created = await service.create_policy(HookPolicyCreate(name="no-exec", tool_name="execute_python", action="block"))
     assert created.id is not None
     assert hook_registry.policy_count == 1
 
@@ -243,6 +242,7 @@ async def test_resolve_org_id_none_for_non_member():
 # Admin routes (ASGI)
 # ─────────────────────────────────────────────────────────────────────
 
+
 def _apply_admin_overrides(fake: FakeSession, admin):
     async def _override_db():
         yield fake
@@ -272,6 +272,7 @@ async def test_admin_hooks_list_empty_and_permissions():
 @pytest.mark.asyncio
 async def test_admin_hooks_blocks_non_admin():
     fake = FakeSession()
+
     # Do NOT override get_current_admin: let the real dependency run its role
     # check against a non-admin current user → 403.
     async def _override_db():

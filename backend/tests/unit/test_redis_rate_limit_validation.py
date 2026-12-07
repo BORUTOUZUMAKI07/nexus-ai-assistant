@@ -57,9 +57,7 @@ async def test_token_bucket_script_uses_redis_time_and_constant_storage():
     client.evalsha.return_value = [1, 99]
     service = RedisService(client)
 
-    await service.check_rate_limit(
-        "api:org:1", limit=100_000, window_seconds=86_400, algorithm="token_bucket"
-    )
+    await service.check_rate_limit("api:org:1", limit=100_000, window_seconds=86_400, algorithm="token_bucket")
 
     script = client.script_load.await_args.args[0]
     assert "redis.call('TIME')" in script
@@ -84,9 +82,7 @@ async def test_sliding_log_uses_redis_time_and_a_unique_request_token():
     service = RedisService(client)
 
     for _ in range(2):
-        await service.check_rate_limit(
-            "auth:login:ip", limit=5, window_seconds=60, algorithm="sliding_log"
-        )
+        await service.check_rate_limit("auth:login:ip", limit=5, window_seconds=60, algorithm="sliding_log")
 
     script = client.script_load.await_args.args[0]
     assert "redis.call('TIME')" in script

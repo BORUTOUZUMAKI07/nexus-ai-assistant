@@ -6,6 +6,7 @@ their prompt without them. A user who stated a preference in one conversation
 was ignored by these alternate endpoints. These tests pin the recall boundary,
 including fail-open behaviour when the memory service is unavailable.
 """
+
 from __future__ import annotations
 
 import json
@@ -19,10 +20,7 @@ import pytest
 from backend.app.api.v1 import messages
 from backend.app.domain.conversation.schemas import MessageCreate
 
-MEMORY_BLOCK = (
-    "### Relevant User Context (from previous conversations):\n"
-    "- User prefers dark mode in all tools\n"
-)
+MEMORY_BLOCK = "### Relevant User Context (from previous conversations):\n- User prefers dark mode in all tools\n"
 
 
 async def _value(result):
@@ -95,9 +93,7 @@ def harness(monkeypatch):
     monkeypatch.setattr(messages, "resolve_provider", lambda _model: "openai")
     monkeypatch.setattr(messages, "cached_tokens_seen", lambda: 0)
     monkeypatch.setattr(messages.experiment_service, "variant_for_user", lambda *_: "default")
-    monkeypatch.setattr(
-        messages.prompt_compiler, "compile_system_prompt_cached", lambda **_: _value("SYSTEM")
-    )
+    monkeypatch.setattr(messages.prompt_compiler, "compile_system_prompt_cached", lambda **_: _value("SYSTEM"))
     monkeypatch.setattr(messages.context_compiler, "compile_context", _context)
     monkeypatch.setattr(messages.response_cache, "get", _cache_get)
     monkeypatch.setattr(messages.response_cache, "set", _cache_set)
@@ -133,7 +129,7 @@ async def _call_sync(harness, content="What should I use?"):
 async def _stream_events(response):
     async for line in response.body_iterator:
         if line.startswith("data: "):
-            yield json.loads(line[len("data: "):])
+            yield json.loads(line[len("data: ") :])
 
 
 @pytest.mark.asyncio
@@ -267,9 +263,7 @@ async def test_cache_key_scopes_the_answer_to_the_recalled_memory(monkeypatch, h
     await _call_sync(harness)
     second_variant = harness.captured["cache_get_variants"][-1]
 
-    assert first_variant != second_variant, (
-        "a change in recalled memories must produce a different response-cache key"
-    )
+    assert first_variant != second_variant, "a change in recalled memories must produce a different response-cache key"
 
 
 PREFERENCE = "I prefer dark mode in all my tools"
@@ -569,9 +563,7 @@ async def test_sync_endpoint_keeps_the_compiled_system_prompt(monkeypatch, harne
     payload = captured["messages"]
     assert payload[0]["role"] == "system"
     assert "SYSTEM PROMPT" in payload[0]["content"]
-    assert any(
-        m["role"] == "user" and "What should I use?" in m["content"] for m in payload
-    )
+    assert any(m["role"] == "user" and "What should I use?" in m["content"] for m in payload)
 
 
 @pytest.mark.asyncio

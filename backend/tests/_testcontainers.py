@@ -10,6 +10,7 @@ Containers are started lazily on first request and keyed by ``name`` so the
 integration tier (``nexus_test`` database) and the live-server e2e tier
 (``nexus_e2e`` database) stay isolated while sharing one image pull.
 """
+
 from __future__ import annotations
 
 import os
@@ -29,9 +30,8 @@ _state: dict[str, tuple[object, str]] = {}
 
 
 def _to_async_url(sync_url: str) -> str:
-    return (
-        sync_url.replace("postgresql+psycopg2://", "postgresql+asyncpg://")
-        .replace("postgresql://", "postgresql+asyncpg://")
+    return sync_url.replace("postgresql+psycopg2://", "postgresql+asyncpg://").replace(
+        "postgresql://", "postgresql+asyncpg://"
     )
 
 
@@ -88,9 +88,7 @@ def _point_settings_at_container(async_url: str) -> None:
         settings.DATABASE_READ_URL = async_url
     # An explicit checkpoint DSN outranks DATABASE_URL, so it has to move too.
     if getattr(settings, "LANGGRAPH_CHECKPOINT_DSN", None):
-        settings.LANGGRAPH_CHECKPOINT_DSN = async_url.replace(
-            "postgresql+asyncpg://", "postgresql://"
-        )
+        settings.LANGGRAPH_CHECKPOINT_DSN = async_url.replace("postgresql+asyncpg://", "postgresql://")
 
 
 def get_postgres_url(name: str = "nexus_test") -> str:

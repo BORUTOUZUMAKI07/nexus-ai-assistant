@@ -12,6 +12,7 @@ The sweep is intentionally small and idempotent. It is safe to run at boot and
 on a timer, from more than one process at once: it only transitions
 ``running -> failed`` and a second pass finds nothing to do.
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -36,19 +37,11 @@ async def reap_stale_runs(
     reaper runs from a background task whose only failure mode should be a log
     line, not a crashed lifespan.
     """
-    window = (
-        settings.RUN_STALE_AFTER_SECONDS
-        if stale_after_seconds is None
-        else stale_after_seconds
-    )
-    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(
-        seconds=max(1.0, float(window))
-    )
+    window = settings.RUN_STALE_AFTER_SECONDS if stale_after_seconds is None else stale_after_seconds
+    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=max(1.0, float(window)))
     try:
         async with session_factory() as session:
-            reaped = await RunRepository(session).reap_stale_runs(
-                stale_before=cutoff, limit=limit
-            )
+            reaped = await RunRepository(session).reap_stale_runs(stale_before=cutoff, limit=limit)
     except Exception as exc:  # fail-open: a maintenance sweep must not break boot
         logger.warning(
             "run_reaper_failed",

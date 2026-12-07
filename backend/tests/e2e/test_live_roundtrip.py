@@ -5,6 +5,7 @@ The server runs the actual FastAPI app in a background thread (see
 lifespan + DB lifecycle is exercised.  Each test registers its own user, so
 per-user data (messages, usage) stays isolated even with the shared DB.
 """
+
 import json
 import uuid
 
@@ -47,9 +48,7 @@ async def test_register_login_and_me(server_client):
     token = login.json()["access_token"]
     assert login.json()["refresh_token"]
 
-    me = await server_client.get(
-        "/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}
-    )
+    me = await server_client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert me.status_code == 200
     assert me.json()["email"] == email
 
@@ -79,9 +78,7 @@ async def test_refresh_token_rotation_over_http(server_client):
     assert new_access != old_access
     assert refreshed.json()["refresh_token"]
 
-    me = await server_client.get(
-        "/api/v1/auth/me", headers={"Authorization": f"Bearer {new_access}"}
-    )
+    me = await server_client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new_access}"})
     assert me.status_code == 200
 
 
@@ -107,9 +104,7 @@ async def test_conversation_and_message_roundtrip(server_client, e2e_user):
     assert body["content"] == FAKE_COMPLETION
     assert body["parent_message_id"] is not None
 
-    detail = await server_client.get(
-        f"/api/v1/conversations/{conversation_id}", headers=headers
-    )
+    detail = await server_client.get(f"/api/v1/conversations/{conversation_id}", headers=headers)
     assert detail.status_code == 200
     messages = detail.json()["messages"]
     assert [m["role"] for m in messages] == ["user", "assistant"]
@@ -138,16 +133,14 @@ async def test_stream_endpoint_over_http(server_client, e2e_user):
     for line in resp.text.splitlines():
         if not line.startswith("data: "):
             continue
-        events.append(json.loads(line[len("data: "):]))
+        events.append(json.loads(line[len("data: ") :]))
 
     event_types = [e["event"] for e in events]
     assert event_types[-1] == "done"
     tokens = "".join(e["token"] for e in events if e["event"] == "token")
     assert "deterministic" in tokens
 
-    detail = await server_client.get(
-        f"/api/v1/conversations/{conversation_id}", headers=headers
-    )
+    detail = await server_client.get(f"/api/v1/conversations/{conversation_id}", headers=headers)
     assert len(detail.json()["messages"]) == 2
 
 
@@ -175,9 +168,7 @@ async def test_guardrails_and_pii_over_http(server_client, e2e_user):
     )
     assert pii.status_code == 200
 
-    detail = await server_client.get(
-        f"/api/v1/conversations/{conversation_id}", headers=headers
-    )
+    detail = await server_client.get(f"/api/v1/conversations/{conversation_id}", headers=headers)
     stored = detail.json()["messages"][0]["content"]
     assert "jane.doe@example.com" not in stored
     assert "[EMAIL_REDACTED]" in stored
@@ -232,7 +223,5 @@ async def test_usage_reflects_live_message(server_client, e2e_user):
 
 @pytest.mark.asyncio
 async def test_admin_endpoints_guarded_over_http(server_client, e2e_user):
-    listing = await server_client.get(
-        "/api/v1/admin/users", headers=e2e_user["headers"]
-    )
+    listing = await server_client.get("/api/v1/admin/users", headers=e2e_user["headers"])
     assert listing.status_code == 403

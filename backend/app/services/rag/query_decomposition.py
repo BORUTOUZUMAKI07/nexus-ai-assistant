@@ -11,6 +11,7 @@ This is zero-cost on free tiers and complements `query_rewriter` (which
 produces lexical variants of the same question). Fail-open: returns [] on any
 parsing edge case.
 """
+
 from __future__ import annotations
 
 import re
@@ -22,9 +23,17 @@ logger = structlog.get_logger(__name__)
 
 # Comparison / relation signals
 _COMPARISON = {
-    "compare", "versus", "vs", "difference between", "differences between",
-    "which is better", "which is faster", "which is cheaper", "contrast",
-    "differentiate", "compared to",
+    "compare",
+    "versus",
+    "vs",
+    "difference between",
+    "differences between",
+    "which is better",
+    "which is faster",
+    "which is cheaper",
+    "contrast",
+    "differentiate",
+    "compared to",
 }
 
 # Conjunctions that often introduce a second question/branch

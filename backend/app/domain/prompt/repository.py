@@ -1,6 +1,7 @@
 """
 Repository for Prompt and Skill domain operations.
 """
+
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -86,8 +87,13 @@ class PromptRepository(BaseRepository[PromptTemplate]):
         user_id: UUID,
         change_summary: str | None = None,
     ) -> PromptTemplate:
-        system_prompt_changed = "system_prompt" in update_data and update_data["system_prompt"] != template.system_prompt
-        user_template_changed = "user_prompt_template" in update_data and update_data["user_prompt_template"] != template.user_prompt_template
+        system_prompt_changed = (
+            "system_prompt" in update_data and update_data["system_prompt"] != template.system_prompt
+        )
+        user_template_changed = (
+            "user_prompt_template" in update_data
+            and update_data["user_prompt_template"] != template.user_prompt_template
+        )
 
         for key, value in update_data.items():
             if value is not None and hasattr(template, key):
@@ -136,15 +142,9 @@ class PromptRepository(BaseRepository[PromptTemplate]):
         # statement, and passing a parameter dict here was silently dropped in a
         # concurrent run -- the lock was never taken, so two first loads still
         # raced and one of them failed its insert.
-        await self.session.exec(
-            text("SELECT pg_advisory_xact_lock(:key)").bindparams(
-                key=_library_lock_key(user_id)
-            )
-        )
+        await self.session.exec(text("SELECT pg_advisory_xact_lock(:key)").bindparams(key=_library_lock_key(user_id)))
 
-    async def create_templates_atomic(
-        self, user_id: UUID, items: list[dict[str, object]]
-    ) -> list[PromptTemplate]:
+    async def create_templates_atomic(self, user_id: UUID, items: list[dict[str, object]]) -> list[PromptTemplate]:
         """Insert a batch of templates and their first versions in ONE commit.
 
         One commit, not one per row: the advisory lock above is released by the
@@ -158,11 +158,7 @@ class PromptRepository(BaseRepository[PromptTemplate]):
                 title=str(item["title"]),
                 category=str(item.get("category") or "general"),
                 system_prompt=str(item["system_prompt"]),
-                user_prompt_template=(
-                    str(item["user_prompt_template"])
-                    if item.get("user_prompt_template")
-                    else None
-                ),
+                user_prompt_template=(str(item["user_prompt_template"]) if item.get("user_prompt_template") else None),
                 input_variables=list(item.get("input_variables") or []),  # type: ignore[arg-type]
                 is_public=False,
                 version=1,

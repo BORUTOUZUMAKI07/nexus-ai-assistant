@@ -4,6 +4,7 @@ The default remains enabled and every lookup is fail-open: a missing settings
 row, a bad id or a database outage must keep today's behaviour rather than
 silently removing personalisation from existing users.
 """
+
 from uuid import uuid4
 
 import pytest

@@ -21,6 +21,7 @@ Safety notes:
     because conversations/users reference them and cascade cleanup is handled
     explicitly in ConversationRepository.delete / AccountService.delete_account.
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -112,9 +113,7 @@ def upgrade() -> None:
         )
         """
     )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_artifact_versions_artifact_id ON artifact_versions (artifact_id)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_artifact_versions_artifact_id ON artifact_versions (artifact_id)")
 
 
 def downgrade() -> None:

@@ -102,10 +102,7 @@ async def generate_image_endpoint(
     if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=(
-                f"Daily image generation limit of {DAILY_IMAGE_LIMIT} reached. "
-                f"Try again tomorrow."
-            ),
+            detail=(f"Daily image generation limit of {DAILY_IMAGE_LIMIT} reached. Try again tomorrow."),
             headers={
                 "RateLimit-Limit": str(DAILY_IMAGE_LIMIT),
                 "RateLimit-Remaining": str(remaining),

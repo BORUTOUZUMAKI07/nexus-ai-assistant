@@ -2,6 +2,7 @@
 cannot return (an unreachable edge is configuration that reads as a safety
 net but is not one).
 """
+
 from __future__ import annotations
 
 from typing import get_args, get_type_hints

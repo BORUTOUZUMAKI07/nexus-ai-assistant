@@ -20,9 +20,7 @@ class User(SQLModel, table=True):
             "oauth_provider",
             "oauth_sub",
             unique=True,
-            postgresql_where=text(
-                "oauth_provider IS NOT NULL AND oauth_sub IS NOT NULL"
-            ),
+            postgresql_where=text("oauth_provider IS NOT NULL AND oauth_sub IS NOT NULL"),
         ),
         {"extend_existing": True},
     )

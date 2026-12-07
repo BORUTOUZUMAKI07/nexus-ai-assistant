@@ -1,6 +1,7 @@
 """
 Pydantic Schemas for Tool Domain (Pydantic V2 Standard).
 """
+
 from typing import Any
 from uuid import UUID
 

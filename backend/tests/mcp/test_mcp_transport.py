@@ -9,6 +9,7 @@ answered 500 while the mount looked healthy.
 apply the *same* revocation / user-existence / active-status rules as the REST
 dependency chain, not merely check that the token parses.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -108,9 +109,7 @@ async def test_mcp_transport_serves_initialize_once_the_lifespan_is_chained(monk
     transport = ASGITransport(app=app)
 
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://testserver"
-        ) as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
             resp = await client.post("/mcp/mcp", json=_INITIALIZE, headers=_MCP_HEADERS)
 
     assert resp.status_code == 200, resp.text
@@ -125,9 +124,7 @@ async def test_mcp_transport_lists_tools_once_the_lifespan_is_chained(monkeypatc
     transport = ASGITransport(app=app)
 
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://testserver"
-        ) as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
             init = await client.post("/mcp/mcp", json=_INITIALIZE, headers=_MCP_HEADERS)
             assert init.status_code == 200, init.text
             session_id = init.headers.get("mcp-session-id")
@@ -160,9 +157,7 @@ async def test_health_reports_the_mcp_transport_started_after_lifespan(monkeypat
     transport = ASGITransport(app=app)
 
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://testserver"
-        ) as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
             resp = await client.get("/health/ready")
 
     assert resp.status_code == 200

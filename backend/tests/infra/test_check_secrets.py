@@ -5,6 +5,7 @@
 therefore never scanned at all. Suppression belongs to the individual match,
 not to the file.
 """
+
 import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,12 +38,7 @@ def test_scan_catches_a_real_key_in_a_file_that_mentions_example(tmp_path, monke
     result = _scan_files(
         tmp_path,
         monkeypatch,
-        {
-            "settings.py": (
-                "# example values are documented elsewhere\n"
-                f"AWS_KEY = '{_REAL_AWS_KEY}'\n"
-            )
-        },
+        {"settings.py": (f"# example values are documented elsewhere\nAWS_KEY = '{_REAL_AWS_KEY}'\n")},
     )
 
     assert result == 1
@@ -51,9 +47,7 @@ def test_scan_catches_a_real_key_in_a_file_that_mentions_example(tmp_path, monke
 
 def test_scan_still_allows_the_documented_fake_aws_key(tmp_path, monkeypatch, capsys):
     """A well-known dummy key must stay allowed (the marker is in the token)."""
-    result = _scan_files(
-        tmp_path, monkeypatch, {"sample.py": "KEY = 'AKIAIOSFODNN7EXAMPLE'\n"}
-    )
+    result = _scan_files(tmp_path, monkeypatch, {"sample.py": "KEY = 'AKIAIOSFODNN7EXAMPLE'\n"})
 
     assert result == 0
     assert "SECRET SCAN FAILED" not in capsys.readouterr().err
@@ -71,9 +65,7 @@ def test_scan_allows_a_key_annotated_as_fake_on_the_same_line(tmp_path, monkeypa
     assert "SECRET SCAN FAILED" not in capsys.readouterr().err
 
 
-def test_scan_reports_only_the_real_key_when_one_file_has_both_kinds(
-    tmp_path, monkeypatch, capsys
-):
+def test_scan_reports_only_the_real_key_when_one_file_has_both_kinds(tmp_path, monkeypatch, capsys):
     result = _scan_files(
         tmp_path,
         monkeypatch,
@@ -99,12 +91,8 @@ def test_scan_reports_only_the_real_key_when_one_file_has_both_kinds(
         ("sk-" + "a" * 48, "OpenAI API Key"),
     ],
 )
-def test_every_secret_pattern_is_detected_next_to_an_example_comment(
-    tmp_path, monkeypatch, capsys, secret, name
-):
-    result = _scan_files(
-        tmp_path, monkeypatch, {"config.py": f"# example config\nKEY = '{secret}'\n"}
-    )
+def test_every_secret_pattern_is_detected_next_to_an_example_comment(tmp_path, monkeypatch, capsys, secret, name):
+    result = _scan_files(tmp_path, monkeypatch, {"config.py": f"# example config\nKEY = '{secret}'\n"})
 
     assert result == 1
     assert f"config.py: {name}" in capsys.readouterr().err

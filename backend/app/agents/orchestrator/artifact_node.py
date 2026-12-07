@@ -55,9 +55,7 @@ def _last_assistant_text(state: AgentState) -> str:
                 # Multimodal answers are a list of parts; keep the text ones so
                 # a vision turn can still produce a document.
                 return " ".join(
-                    part.get("text", "")
-                    for part in content
-                    if isinstance(part, dict) and part.get("type") == "text"
+                    part.get("text", "") for part in content if isinstance(part, dict) and part.get("type") == "text"
                 ).strip()
     return ""
 

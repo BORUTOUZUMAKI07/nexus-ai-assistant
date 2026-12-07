@@ -8,6 +8,7 @@ were invisible to ``AGENT_LOOP_TOKEN_BUDGET``.
 so a stream that then died mid-flight, or produced nothing at all, left the
 breaker closed.
 """
+
 import contextlib
 
 import pytest

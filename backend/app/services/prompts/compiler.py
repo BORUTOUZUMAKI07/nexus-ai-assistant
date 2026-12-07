@@ -3,6 +3,7 @@ Prompt Compiler Service.
 Applies Attention Budgeting, Static Prefix Caching Anchors,
 and Dynamic Skill & Memory Injection.
 """
+
 import hashlib
 import json
 from pathlib import Path
@@ -15,6 +16,7 @@ from backend.app.infrastructure.cache.static_context_cache import static_context
 
 logger = structlog.get_logger(__name__)
 
+
 def load_prompt(name: str) -> str:
     """Load a prompt template text file from the configured prompt directory.
     The file should be named `<name>.txt`.
@@ -25,6 +27,7 @@ def load_prompt(name: str) -> str:
     except Exception as exc:
         logger.error("prompt_load_failed", name=name, error=str(exc))
         return ""
+
 
 # Load the base system prompt from `system_prompt.txt`
 SYSTEM_BASE_PROMPT = load_prompt("system_prompt")
@@ -81,7 +84,7 @@ class PromptCompiler:
         # 3. Active Skills Instructions
         if active_skills:
             # Deterministic ordering for byte-stable prefixes (cache hits)
-            skills = sorted(active_skills, key=lambda s: (s.name or ""))
+            skills = sorted(active_skills, key=lambda s: s.name or "")
             skill_text = "\n\n".join(
                 [
                     f"## Skill: {s.name}\n{getattr(s, 'content', getattr(s, 'instructions', ''))}"
@@ -136,13 +139,14 @@ class PromptCompiler:
                 else "",
                 "active_skills": [
                     {"name": s.name, "content": getattr(s, "content", getattr(s, "instructions", ""))}
-                    for s in (sorted(active_skills or [], key=lambda s: (s.name or "")))
+                    for s in (sorted(active_skills or [], key=lambda s: s.name or ""))
                     if s.is_enabled
                 ],
             }
-            cache_key = "prompt:" + hashlib.sha256(
-                json.dumps(fingerprint, default=str, sort_keys=True).encode("utf-8")
-            ).hexdigest()
+            cache_key = (
+                "prompt:"
+                + hashlib.sha256(json.dumps(fingerprint, default=str, sort_keys=True).encode("utf-8")).hexdigest()
+            )
 
         if cache_key:
             try:

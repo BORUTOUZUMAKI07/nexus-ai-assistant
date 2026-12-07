@@ -1,6 +1,7 @@
 """
 Unit tests for owner-scoped conversation search (title + message body matching).
 """
+
 import asyncio
 from uuid import uuid4
 
@@ -22,10 +23,7 @@ class FakeSearchRepo:
             if pattern in conv.title.lower():
                 matches.append(conv)
                 continue
-            body_hits = [
-                m for m in self.messages
-                if m.conversation_id == conv.id and pattern in m.content.lower()
-            ]
+            body_hits = [m for m in self.messages if m.conversation_id == conv.id and pattern in m.content.lower()]
             if body_hits:
                 matches.append(conv)
         return matches[:limit]
@@ -70,9 +68,7 @@ def test_search_matches_title_only_for_owner():
     user_a, user_b = uuid4(), uuid4()
     svc = _service(user_a, user_b)
 
-    hits = _await(
-        svc.search_conversations(user_a, "quantum", limit=20)
-    )
+    hits = _await(svc.search_conversations(user_a, "quantum", limit=20))
     # title match, but the other user's "quantum"-containing message must not leak
     assert any("Quantum computing" in c.title for c in hits)
     assert all(c.user_id == user_a for c in hits)
@@ -82,9 +78,7 @@ def test_search_matches_message_body():
     user_a, user_b = uuid4(), uuid4()
     svc = _service(user_a, user_b)
 
-    hits = _await(
-        svc.search_conversations(user_a, "Amsterdam", limit=20)
-    )
+    hits = _await(svc.search_conversations(user_a, "Amsterdam", limit=20))
     assert len(hits) == 1
     assert hits[0].title == "Trip planning"
 
@@ -93,8 +87,6 @@ def test_search_does_not_cross_users():
     user_a, user_b = uuid4(), uuid4()
     svc = _service(user_a, user_b)
 
-    hits = _await(
-        svc.search_conversations(user_a, "draft", limit=20)
-    )
+    hits = _await(svc.search_conversations(user_a, "draft", limit=20))
     # user B's title is the only "draft" match -> user A sees nothing
     assert hits == []

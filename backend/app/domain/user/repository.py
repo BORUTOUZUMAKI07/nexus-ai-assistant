@@ -1,6 +1,7 @@
 """
 Repository for User Domain operations.
 """
+
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -236,9 +237,7 @@ class UserRepository(BaseRepository[User]):
             await self.deactivate_memories_by_contents(user_id, superseded)
         return created, len(dupes)
 
-    async def deactivate_memories_by_contents(
-        self, user_id: UUID, contents: list[str]
-    ) -> int:
+    async def deactivate_memories_by_contents(self, user_id: UUID, contents: list[str]) -> int:
         """Retire active memories whose content a newer fact has replaced.
 
         Part of context-drift resolution: dedupe cannot tell "my timezone is
@@ -253,7 +252,8 @@ class UserRepository(BaseRepository[User]):
         if not superseded_keys:
             return 0
         statement = select(UserMemory).where(
-            UserMemory.user_id == user_id, UserMemory.is_active == True  # noqa: E712
+            UserMemory.user_id == user_id,
+            UserMemory.is_active == True,  # noqa: E712
         )
         result = await self.session.exec(statement)
         now = datetime.now(UTC).replace(tzinfo=None)
@@ -291,7 +291,8 @@ class UserRepository(BaseRepository[User]):
         if not memory_ids:
             return 0
         statement = select(UserMemory).where(
-            UserMemory.id.in_(memory_ids), UserMemory.is_active == True  # noqa: E712
+            UserMemory.id.in_(memory_ids),
+            UserMemory.is_active == True,  # noqa: E712
         )
         result = await self.session.exec(statement)
         memories = list(result.all())
@@ -306,9 +307,7 @@ class UserRepository(BaseRepository[User]):
             await self.session.commit()
         return len(memories)
 
-    async def decay_stale_memories(
-        self, now: datetime | None = None, batch_limit: int = 500
-    ) -> int:
+    async def decay_stale_memories(self, now: datetime | None = None, batch_limit: int = 500) -> int:
         """Apply time-based decay to memories that have not been recalled.
 
         Computed rather than materialised: an UPDATE ... SET confidence =
@@ -355,7 +354,8 @@ class UserRepository(BaseRepository[User]):
         if not mem0_ids:
             return 0
         statement = select(UserMemory).where(
-            UserMemory.mem0_id.in_(mem0_ids), UserMemory.is_active == True  # noqa: E712
+            UserMemory.mem0_id.in_(mem0_ids),
+            UserMemory.is_active == True,  # noqa: E712
         )
         result = await self.session.exec(statement)
         memories = list(result.all())
@@ -392,9 +392,7 @@ class UserRepository(BaseRepository[User]):
 
     async def get_api_key_by_provider(self, user_id: UUID, provider: str) -> APIKey | None:
         statement = select(APIKey).where(
-            APIKey.user_id == user_id,
-            APIKey.provider == provider,
-            APIKey.is_active == True
+            APIKey.user_id == user_id, APIKey.provider == provider, APIKey.is_active == True
         )
         result = await self.session.exec(statement)
         return result.first()

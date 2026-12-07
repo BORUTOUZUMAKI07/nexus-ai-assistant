@@ -6,6 +6,7 @@ the real repositories, services, and route handlers.  External infrastructure
 (Redis, Qdrant, storage, LLM providers) is faked at the specific test/mock
 sites where routes touch it.
 """
+
 """
 Integration-tier tests.
 
@@ -84,9 +85,7 @@ def _stub_mcp_discovery(monkeypatch):
 def _stub_tool_gateway(monkeypatch):
     """Return a canned success result for tool execution (no network/sandbox)."""
 
-    async def _execute(
-        *, tool_name, arguments, user_id, org_id=None, is_user_approved=False
-    ):
+    async def _execute(*, tool_name, arguments, user_id, org_id=None, is_user_approved=False):
         return {
             "status": "completed",
             "tool_name": tool_name,

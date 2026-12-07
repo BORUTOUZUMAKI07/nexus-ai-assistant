@@ -27,9 +27,7 @@ def _m(role: str, content: str) -> dict:
 
 def test_snapshot_records_the_system_prompt_and_its_hash():
     system = "You are Nexus. Answer from the research findings."
-    snap = _build_prompt_snapshot(
-        [_m("system", system), _m("user", "hi"), _m("assistant", "hello")], "large_context"
-    )
+    snap = _build_prompt_snapshot([_m("system", system), _m("user", "hi"), _m("assistant", "hello")], "large_context")
 
     assert snap["model"] == "large_context"
     assert snap["message_count"] == 3

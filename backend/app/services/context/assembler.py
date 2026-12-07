@@ -5,6 +5,7 @@ RAG, history, web/tool evidence). The goal is to make prompt composition
 auditable: every included/excluded item carries status/source metadata and the
 assembler records a bounded trace.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -149,13 +150,15 @@ class ContextAssembler:
                     loser.status = "historical" if loser.status == "current" else loser.status
                     loser.metadata = {**loser.metadata, "conflict_key": key, "superseded_by": winner.item_id}
                     resolved.append(loser)
-                    conflicts.append({
-                        "conflict_key": key,
-                        "winner_id": winner.item_id,
-                        "demoted_id": loser.item_id,
-                        "winner_source": winner.source,
-                        "demoted_source": loser.source,
-                    })
+                    conflicts.append(
+                        {
+                            "conflict_key": key,
+                            "winner_id": winner.item_id,
+                            "demoted_id": loser.item_id,
+                            "winner_source": winner.source,
+                            "demoted_source": loser.source,
+                        }
+                    )
 
         resolved.extend(no_key)
 
@@ -221,7 +224,9 @@ class ContextAssembler:
         }
         return AssembledContext(messages=messages, sections=sections, trace=trace, prompt_snapshot=prompt_snapshot)
 
-    def _build_messages(self, sections: dict[str, list[dict[str, Any]]], *, system_prompt: str, user_request: str) -> list[dict[str, Any]]:
+    def _build_messages(
+        self, sections: dict[str, list[dict[str, Any]]], *, system_prompt: str, user_request: str
+    ) -> list[dict[str, Any]]:
         msgs: list[dict[str, Any]] = []
         system_parts = [system_prompt.strip()] if system_prompt.strip() else []
         # Items sectioned as "system" are also part of the system message.

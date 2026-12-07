@@ -28,6 +28,7 @@ Two tests, deliberately different in what they can prove:
   through ``ast`` — not a regex, per this repo's CRLF rule — and is load-bearing
   everywhere regardless of what any ``.env`` contains.
 """
+
 from __future__ import annotations
 
 import ast

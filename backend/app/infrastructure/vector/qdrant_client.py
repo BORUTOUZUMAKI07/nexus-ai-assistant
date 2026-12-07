@@ -5,6 +5,7 @@ collection initialization with payload indexes, and batch upsert.
 
 Reference: https://qdrant.tech/documentation/concepts/hybrid-queries/
 """
+
 from typing import Any
 
 import structlog
@@ -93,9 +94,7 @@ class QdrantService(IVectorStore):
                     )
                 },
                 sparse_vectors_config={
-                    "sparse": models.SparseVectorParams(
-                        index=models.SparseIndexParams(on_disk=False)
-                    )
+                    "sparse": models.SparseVectorParams(index=models.SparseIndexParams(on_disk=False))
                 },
                 quantization_config=(
                     models.BinaryQuantization(
@@ -115,15 +114,9 @@ class QdrantService(IVectorStore):
                 on_disk_payload=True,
             )
             # Payload indexes for fast pre-filtering
-            await self.client.create_payload_index(
-                COLLECTION_NAME, "user_id", models.PayloadSchemaType.KEYWORD
-            )
-            await self.client.create_payload_index(
-                COLLECTION_NAME, "file_id", models.PayloadSchemaType.KEYWORD
-            )
-            await self.client.create_payload_index(
-                COLLECTION_NAME, "file_type", models.PayloadSchemaType.KEYWORD
-            )
+            await self.client.create_payload_index(COLLECTION_NAME, "user_id", models.PayloadSchemaType.KEYWORD)
+            await self.client.create_payload_index(COLLECTION_NAME, "file_id", models.PayloadSchemaType.KEYWORD)
+            await self.client.create_payload_index(COLLECTION_NAME, "file_type", models.PayloadSchemaType.KEYWORD)
             logger.info(
                 "qdrant_collection_initialized",
                 collection=COLLECTION_NAME,
@@ -177,18 +170,10 @@ class QdrantService(IVectorStore):
         if filter_conditions:
             user_id = filter_conditions.get("user_id")
             if user_id:
-                must_filters.append(
-                    models.FieldCondition(
-                        key="user_id", match=models.MatchValue(value=user_id)
-                    )
-                )
+                must_filters.append(models.FieldCondition(key="user_id", match=models.MatchValue(value=user_id)))
             file_ids = filter_conditions.get("file_id")
             if file_ids:
-                must_filters.append(
-                    models.FieldCondition(
-                        key="file_id", match=models.MatchAny(any=file_ids)
-                    )
-                )
+                must_filters.append(models.FieldCondition(key="file_id", match=models.MatchAny(any=file_ids)))
 
         payload_filter = models.Filter(must=must_filters) if must_filters else None
 
@@ -216,9 +201,7 @@ class QdrantService(IVectorStore):
                 score_threshold=score_threshold,
             ),
             models.Prefetch(
-                query=models.SparseVector(
-                    indices=sparse_indices, values=sparse_values
-                ),
+                query=models.SparseVector(indices=sparse_indices, values=sparse_values),
                 using="sparse",
                 filter=payload_filter,
                 limit=limit * 3,
@@ -297,14 +280,11 @@ class QdrantService(IVectorStore):
         if any(not isinstance(value, str) or not value.strip() for value in filter_conditions.values()):
             raise ValueError("Deletion filter values must be non-empty strings")
         must_filters = [
-            models.FieldCondition(key=k, match=models.MatchValue(value=v))
-            for k, v in filter_conditions.items()
+            models.FieldCondition(key=k, match=models.MatchValue(value=v)) for k, v in filter_conditions.items()
         ]
         await self.client.delete(
             collection_name=COLLECTION_NAME,
-            points_selector=models.FilterSelector(
-                filter=models.Filter(must=must_filters)
-            ),
+            points_selector=models.FilterSelector(filter=models.Filter(must=must_filters)),
         )
         logger.info("qdrant_points_deleted", filter_fields=sorted(filter_conditions.keys()))
 

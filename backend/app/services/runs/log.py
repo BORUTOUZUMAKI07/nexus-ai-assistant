@@ -32,6 +32,7 @@ a frontend-only lie (project guidelines §9.25). Three pieces, each with one job
        stream that stops is indistinguishable from a client that vanished, which
        is precisely the failure this module exists to remove.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -119,9 +120,7 @@ class RunBroker:
         self._subs: dict[UUID, list[asyncio.Queue[SubscriberItem]]] = {}
 
     def subscribe(self, run_id: UUID) -> asyncio.Queue[SubscriberItem]:
-        queue: asyncio.Queue[SubscriberItem] = asyncio.Queue(
-            maxsize=SUBSCRIBER_QUEUE_SIZE
-        )
+        queue: asyncio.Queue[SubscriberItem] = asyncio.Queue(maxsize=SUBSCRIBER_QUEUE_SIZE)
         self._subs.setdefault(run_id, []).append(queue)
         return queue
 
@@ -406,9 +405,7 @@ async def tail_run(
                     # Back off only while the stream is silent. Any delivered
                     # frame below resets the delay to the base cadence, so a
                     # live run is not slowed down by this.
-                    poll_delay = (
-                        base_poll if durable else min(max_poll, poll_delay * 2)
-                    )
+                    poll_delay = base_poll if durable else min(max_poll, poll_delay * 2)
                     continue
 
             if isinstance(item, _EndOfRun):

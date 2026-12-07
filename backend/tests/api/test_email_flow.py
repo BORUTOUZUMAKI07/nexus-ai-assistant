@@ -3,6 +3,7 @@ Unit tests for email-verification + password-reset token flows (fail-open):
 signed tokens, wrong-purpose rejection, uniform forgot-password envelopes, and
 dev-channel magic links — no real email provider required.
 """
+
 import asyncio
 from datetime import timedelta
 from uuid import uuid4
@@ -173,9 +174,7 @@ def test_initiate_password_reset_unknown_email_noop(capture_email, cache, monkey
     assert capture_email == []
 
 
-async def test_forgot_password_envelope_is_identical_for_known_and_unknown(
-    capture_email, cache, monkeypatch
-):
+async def test_forgot_password_envelope_is_identical_for_known_and_unknown(capture_email, cache, monkeypatch):
     """The known-address branch must not be distinguishable by response body.
 
     The old code returned the mail service's result verbatim, so the known

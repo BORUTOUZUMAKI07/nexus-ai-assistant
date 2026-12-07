@@ -4,6 +4,7 @@ Read-only conversation sharing service.
 Owner mints an unguessable token; anyone with the token can read the
 conversation without an account. Shares are revocable and optionally expire.
 """
+
 import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -45,20 +46,14 @@ def public_safe_citations(citations: object) -> list[dict]:
     """
     if not isinstance(citations, list):
         return []
-    return [
-        {key: item.get(key) for key in _PUBLIC_CITATION_FIELDS}
-        for item in citations
-        if isinstance(item, dict)
-    ]
+    return [{key: item.get(key) for key in _PUBLIC_CITATION_FIELDS} for item in citations if isinstance(item, dict)]
 
 
 class ShareService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def create(
-        self, user_id: UUID, conversation_id: UUID, ttl_seconds: int | None = None
-    ) -> ConversationShare:
+    async def create(self, user_id: UUID, conversation_id: UUID, ttl_seconds: int | None = None) -> ConversationShare:
         conv = await self.session.get(Conversation, conversation_id)
         if not conv or conv.user_id != user_id:
             raise ValueError("Conversation not found")
@@ -107,11 +102,11 @@ class ShareService:
         conv = await self.session.get(Conversation, share.conversation_id)
         if not conv:
             return None
-        messages = (await self.session.exec(
-            select(Message)
-            .where(Message.conversation_id == conv.id)
-            .order_by(Message.created_at.asc())
-        )).all()
+        messages = (
+            await self.session.exec(
+                select(Message).where(Message.conversation_id == conv.id).order_by(Message.created_at.asc())
+            )
+        ).all()
         return {
             "conversation": {
                 "id": str(conv.id),
@@ -119,9 +114,13 @@ class ShareService:
                 "created_at": conv.created_at.isoformat() if conv.created_at else None,
             },
             "messages": [
-                {"role": m.role, "content": m.content, "model": m.model,
-                 "citations": public_safe_citations(m.citations),
-                 "created_at": m.created_at.isoformat() if m.created_at else None}
+                {
+                    "role": m.role,
+                    "content": m.content,
+                    "model": m.model,
+                    "citations": public_safe_citations(m.citations),
+                    "created_at": m.created_at.isoformat() if m.created_at else None,
+                }
                 for m in messages
             ],
         }

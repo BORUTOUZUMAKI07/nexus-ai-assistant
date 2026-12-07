@@ -1,4 +1,5 @@
 """Auth endpoints integration tests: register, login, refresh, me, guards."""
+
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -156,9 +157,7 @@ async def test_two_factor_login_challenge_and_verification(client):
             "password": password,
         },
     )
-    login = await client.post(
-        "/api/v1/auth/login", data={"username": email, "password": password}
-    )
+    login = await client.post("/api/v1/auth/login", data={"username": email, "password": password})
     assert login.status_code == 200
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
@@ -173,9 +172,7 @@ async def test_two_factor_login_challenge_and_verification(client):
     assert enabled.status_code == 200, enabled.text
 
     client.cookies.clear()
-    challenged = await client.post(
-        "/api/v1/auth/login", data={"username": email, "password": password}
-    )
+    challenged = await client.post("/api/v1/auth/login", data={"username": email, "password": password})
     assert challenged.status_code == 200, challenged.text
     body = challenged.json()
     assert body["status"] == "2fa_required"
@@ -352,9 +349,7 @@ async def test_refresh_token_rotation_and_reuse_detection(client, redis_backend)
         "/api/v1/auth/refresh",
         json={"refresh_token": rotated},
     )
-    assert after.status_code == 401, (
-        f"reuse detection must terminate the family, got {after.status_code}"
-    )
+    assert after.status_code == 401, f"reuse detection must terminate the family, got {after.status_code}"
 
 
 @pytest.mark.asyncio
@@ -395,15 +390,15 @@ async def test_me_requires_valid_token(client, user_auth_headers):
     assert resp.json()["id"] is not None
 
 
-
 @pytest.mark.asyncio
-@pytest.mark.parametrize("endpoint,limit", [
-    ("/api/v1/auth/login", 10),
-    ("/api/v1/auth/register", 5),
-])
-async def test_public_auth_routes_return_429_when_rate_limited(
-    client, monkeypatch, endpoint, limit
-):
+@pytest.mark.parametrize(
+    "endpoint,limit",
+    [
+        ("/api/v1/auth/login", 10),
+        ("/api/v1/auth/register", 5),
+    ],
+)
+async def test_public_auth_routes_return_429_when_rate_limited(client, monkeypatch, endpoint, limit):
     from backend.app.infrastructure.cache.redis_client import redis_service
 
     calls = []
@@ -433,7 +428,6 @@ async def test_public_auth_routes_return_429_when_rate_limited(
     assert len(calls) == 1
     assert calls[0]["limit"] == limit
     assert calls[0]["window_seconds"] == 60
-
 
 
 @pytest.mark.asyncio
@@ -471,7 +465,6 @@ async def test_refresh_route_returns_429_when_rate_limited(client, monkeypatch):
 async def test_refresh_rejects_invalid_payload_shape(client, payload):
     response = await client.post("/api/v1/auth/refresh", json=payload)
     assert response.status_code == 422
-
 
 
 @pytest.mark.asyncio

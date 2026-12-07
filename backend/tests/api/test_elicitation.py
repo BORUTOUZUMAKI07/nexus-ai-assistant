@@ -2,6 +2,7 @@
 Unit tests for the MCP-style elicitation service (structured human input
 reusing the verified single-use HITL claim machinery).
 """
+
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -24,7 +25,9 @@ class FakeRepo:
     def __init__(self, existing=None):
         self.calls = {str(c.id): c for c in (existing or [])}
 
-    async def log_tool_call(self, conversation_id, tool_name, input_args, message_id=None, status="pending", requires_approval=False):
+    async def log_tool_call(
+        self, conversation_id, tool_name, input_args, message_id=None, status="pending", requires_approval=False
+    ):
         call = FakeToolCall(uuid4(), tool_name, datetime.now(UTC).replace(tzinfo=None), input_args, status=status)
         call.conversation_id = conversation_id
         call.requires_approval = requires_approval
@@ -42,7 +45,9 @@ class FakeRepo:
         call.status = "running" if approved else "rejected"
         return call
 
-    async def update_tool_call(self, tool_call_id, status, output_result=None, error_message=None, execution_time_ms=0.0, is_approved=None):
+    async def update_tool_call(
+        self, tool_call_id, status, output_result=None, error_message=None, execution_time_ms=0.0, is_approved=None
+    ):
         call = self.calls.get(str(tool_call_id))
         if call:
             call.status = status
@@ -60,7 +65,9 @@ async def test_park_elicitation_returns_id_and_schema():
     repo = FakeRepo()
     service = make_service(repo)
     schema = {"type": "object", "properties": {"target_email": {"type": "string"}}, "required": ["target_email"]}
-    parked = await service.park_elicitation(conversation_id=uuid4(), schema=schema, message="Which email?", title="Confirm target")
+    parked = await service.park_elicitation(
+        conversation_id=uuid4(), schema=schema, message="Which email?", title="Confirm target"
+    )
     assert parked["status"] == "pending"
     assert parked["elicitation_id"]
     assert parked["schema"] == schema

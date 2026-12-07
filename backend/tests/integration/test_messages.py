@@ -1,4 +1,5 @@
 """Messages endpoints integration tests: sync turn, streaming, guardrails, feedback."""
+
 import json
 
 import pytest
@@ -38,9 +39,7 @@ async def test_message_round_trip_persists_turn(client, user_auth_headers, conve
         headers=user_auth_headers,
     )
 
-    detail = await client.get(
-        f"/api/v1/conversations/{conversation_id}", headers=user_auth_headers
-    )
+    detail = await client.get(f"/api/v1/conversations/{conversation_id}", headers=user_auth_headers)
     messages = detail.json()["messages"]
     assert [m["role"] for m in messages] == ["user", "assistant"]
     assert messages[0]["content"] == "Persistence check"
@@ -48,9 +47,7 @@ async def test_message_round_trip_persists_turn(client, user_auth_headers, conve
 
 
 @pytest.mark.asyncio
-async def test_user_message_reflects_in_usage_summary(
-    client, user_auth_headers, conversation_id
-):
+async def test_user_message_reflects_in_usage_summary(client, user_auth_headers, conversation_id):
     await client.post(
         f"/api/v1/conversations/{conversation_id}/messages",
         json={"content": "Count me"},
@@ -81,9 +78,7 @@ async def test_pii_is_redacted_before_storage(client, user_auth_headers, convers
         headers=user_auth_headers,
     )
 
-    detail = await client.get(
-        f"/api/v1/conversations/{conversation_id}", headers=user_auth_headers
-    )
+    detail = await client.get(f"/api/v1/conversations/{conversation_id}", headers=user_auth_headers)
     messages = detail.json()["messages"]
     stored_user_content = messages[0]["content"]
     assert "jane.doe@example.com" not in stored_user_content
@@ -104,7 +99,7 @@ async def test_stream_endpoint_emits_sse_and_persists(client, user_auth_headers,
     for line in resp.text.splitlines():
         if not line.startswith("data: "):
             continue
-        events.append(json.loads(line[len("data: "):]))
+        events.append(json.loads(line[len("data: ") :]))
 
     event_types = [e["event"] for e in events]
     assert "start" in event_types
@@ -112,9 +107,7 @@ async def test_stream_endpoint_emits_sse_and_persists(client, user_auth_headers,
     tokens = "".join(e["token"] for e in events if e["event"] == "token")
     assert "deterministic" in tokens
 
-    detail = await client.get(
-        f"/api/v1/conversations/{conversation_id}", headers=user_auth_headers
-    )
+    detail = await client.get(f"/api/v1/conversations/{conversation_id}", headers=user_auth_headers)
     assert len(detail.json()["messages"]) == 2
 
 
@@ -135,9 +128,7 @@ async def test_feedback_persists(client, user_auth_headers, conversation_id):
     assert resp.status_code == 200
     assert resp.json()["status"] == "success"
 
-    detail = await client.get(
-        f"/api/v1/conversations/{conversation_id}", headers=user_auth_headers
-    )
+    detail = await client.get(f"/api/v1/conversations/{conversation_id}", headers=user_auth_headers)
     assistant = [m for m in detail.json()["messages"] if m["role"] == "assistant"][0]
     assert assistant["user_feedback"] == "thumbs_up"
 

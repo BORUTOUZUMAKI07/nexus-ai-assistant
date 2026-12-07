@@ -15,6 +15,7 @@ Two separate failures are covered here, and only one of them is a parser.
     rather than reimplementing the decision, because a test of a copy of the
     rule proves nothing about the rule.
 """
+
 from __future__ import annotations
 
 import ast
@@ -39,10 +40,7 @@ from backend.app.core.db_target import (  # noqa: E402
 )
 
 LOCAL_URL = "postgresql+asyncpg://nexus:nexus@localhost:5432/nexus_dev"
-REMOTE_URL = (
-    "postgresql+asyncpg://postgres.abc123:secret@"
-    "aws-0-ap-south-1.pooler.supabase.com:6543/postgres"
-)
+REMOTE_URL = "postgresql+asyncpg://postgres.abc123:secret@aws-0-ap-south-1.pooler.supabase.com:6543/postgres"
 
 
 # ── the config drift this change fixes ────────────────────────────────────────
@@ -103,9 +101,7 @@ def test_env_example_credentials_match_the_compose_service():
     userinfo = re.match(r"^[a-z+]+://([^:]+):([^@]+)@", url)
 
     assert userinfo, f"could not parse credentials out of {url!r}"
-    assert userinfo.group(1) == env["USER"], (
-        f"user {userinfo.group(1)!r} != compose POSTGRES_USER {env['USER']!r}"
-    )
+    assert userinfo.group(1) == env["USER"], f"user {userinfo.group(1)!r} != compose POSTGRES_USER {env['USER']!r}"
     assert userinfo.group(2) == env["PASSWORD"], "password != compose POSTGRES_PASSWORD"
 
 
@@ -240,10 +236,7 @@ def test_a_port_that_is_not_a_number_is_not_trusted_as_local():
     assert not target.is_local, "a DSN whose port cannot be read must not be local"
 
     lookalike = describe_database_target("postgresql://u:p@localhost:5432.evil.com/db")
-    assert not lookalike.is_local, (
-        "a lookalike authority inherited localhost's exemption; "
-        f"got {lookalike!r}"
-    )
+    assert not lookalike.is_local, f"a lookalike authority inherited localhost's exemption; got {lookalike!r}"
 
 
 def test_malformed_port_does_not_raise():
@@ -368,12 +361,8 @@ def test_opt_in_lets_a_deliberate_remote_migration_through(monkeypatch, capsys):
     gate["assert_migration_target_allowed"](REMOTE_URL)  # type: ignore[operator]
 
     warning = capsys.readouterr().err
-    assert ALLOW_REMOTE_MIGRATIONS_ENV in warning, (
-        f"the warning must name the variable that was set; got {warning!r}"
-    )
-    assert "aws-0-ap-south-1.pooler.supabase.com" in warning, (
-        "the warning must name the database being migrated"
-    )
+    assert ALLOW_REMOTE_MIGRATIONS_ENV in warning, f"the warning must name the variable that was set; got {warning!r}"
+    assert "aws-0-ap-south-1.pooler.supabase.com" in warning, "the warning must name the database being migrated"
     assert "None" not in warning, "the warning is reporting a value it did not read"
 
 
@@ -475,8 +464,7 @@ def test_the_offline_exemption_comes_only_from_the_alembic_mode():
     gate = next(
         node
         for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "assert_migration_target_allowed"
+        if isinstance(node, ast.FunctionDef) and node.name == "assert_migration_target_allowed"
     )
     params = [arg.arg for arg in (*gate.args.args, *gate.args.kwonlyargs)]
 
@@ -484,9 +472,7 @@ def test_the_offline_exemption_comes_only_from_the_alembic_mode():
         f"the gate should take only the DSN; got {params}. An override lets a "
         f"caller (including a test) decide for Alembic whether it is offline."
     )
-    assert gate.args.kwarg is None and gate.args.vararg is None, (
-        "**kwargs or *args would re-open the same hole"
-    )
+    assert gate.args.kwarg is None and gate.args.vararg is None, "**kwargs or *args would re-open the same hole"
 
 
 @pytest.mark.parametrize(
@@ -566,13 +552,8 @@ def test_the_remote_warning_has_a_distinct_name_and_a_real_guard():
     """
     source = (BACKEND / "app" / "main.py").read_text(encoding="utf-8")
 
-    assert '"database_target_is_not_local"' in source, (
-        "the remote-target warning event is missing or renamed"
-    )
-    assert "if not _db_target.is_local:" in source, (
-        "the remote warning is not guarded by the locality check"
-    )
+    assert '"database_target_is_not_local"' in source, "the remote-target warning event is missing or renamed"
+    assert "if not _db_target.is_local:" in source, "the remote warning is not guarded by the locality check"
     assert '"database_target_resolved"' in source, (
-        "the always-on target log is missing; this is the line that proves the "
-        "local case too"
+        "the always-on target log is missing; this is the line that proves the local case too"
     )

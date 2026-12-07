@@ -4,6 +4,7 @@ The ID travels in the ``X-Correlation-ID`` response header and is bound as
 ``request_id`` on every log line emitted while handling the request. A caller
 may supply a valid UUID; malformed or missing values get a fresh UUID instead.
 """
+
 from collections.abc import Mapping
 from uuid import UUID, uuid4
 
@@ -29,9 +30,7 @@ def resolve_correlation_id(headers: Mapping[str, str]) -> str:
 class CorrelationIdMiddleware(BaseHTTPMiddleware):
     """Bind a correlation ID for the request and echo it on the response."""
 
-    async def dispatch(
-        self, request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         correlation_id = resolve_correlation_id(request.headers)
         request.state.correlation_id = correlation_id
         bind_request_context(request_id=correlation_id)

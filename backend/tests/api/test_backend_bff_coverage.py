@@ -18,6 +18,7 @@ Backend routes the browser intentionally does not call are recorded in
 route for an excepted endpoint forces its entry to be removed rather than
 silently rotting into a blanket allowlist.
 """
+
 import re
 from pathlib import Path
 
@@ -95,11 +96,7 @@ def _shape(path: str) -> str:
 def _backend_shapes() -> set[str]:
     from backend.app.main import app
 
-    return {
-        _shape(path)
-        for path in app.openapi()["paths"]
-        if path.startswith("/api/v1")
-    }
+    return {_shape(path) for path in app.openapi()["paths"] if path.startswith("/api/v1")}
 
 
 def _bff_coverage() -> set[str]:
@@ -110,9 +107,7 @@ def _bff_coverage() -> set[str]:
         relative = route.parent.relative_to(BFF_API).as_posix()
         if relative != ".":
             covered.add(_shape("/" + relative))
-        for match in re.finditer(
-            r'(?:proxyJson|backendFetch)\(\s*[`"\']([^`"\']+)[`"\']', text
-        ):
+        for match in re.finditer(r'(?:proxyJson|backendFetch)\(\s*[`"\']([^`"\']+)[`"\']', text):
             covered.add(_shape(match.group(1)))
         # Streaming/binary routes call fetch with a `${BACKEND_URL}/api/v1/...`
         # URL built inline, so they have no proxyJson/backendFetch call to find.
@@ -127,8 +122,7 @@ def test_every_backend_route_is_reachable_or_has_a_recorded_exception():
     uncovered = sorted(backend - covered - set(NO_BFF))
 
     assert uncovered == [], (
-        "Backend routes with no BFF route and no recorded exception (a browser "
-        f"client cannot call these): {uncovered}"
+        f"Backend routes with no BFF route and no recorded exception (a browser client cannot call these): {uncovered}"
     )
 
 
@@ -142,6 +136,5 @@ def test_exceptions_are_not_stale():
     stale = sorted(set(NO_BFF) & (covered | (set(NO_BFF) - backend)))
 
     assert stale == [], (
-        "These NO_BFF entries are stale — remove them now that the endpoint is "
-        f"covered or no longer exists: {stale}"
+        f"These NO_BFF entries are stale — remove them now that the endpoint is covered or no longer exists: {stale}"
     )

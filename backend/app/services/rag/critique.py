@@ -10,6 +10,7 @@ whether Conditional Retrieval-Augmented Generation (CRAG) web search is needed:
 Kept deterministic (score-driven) so the verdict is testable; an optional LLM
 layer can be layered on later without changing the service contract.
 """
+
 from statistics import mean
 from typing import Any
 

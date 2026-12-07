@@ -11,6 +11,7 @@ These tests pin the survivable behaviour:
   * with research findings, relay the researcher's real, sourced answer;
   * with a draft already in hand (critic loop), keep that draft.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -69,9 +70,7 @@ async def test_primary_draft_outage_relays_research_findings(monkeypatch):
     monkeypatch.setattr(nodes.ai_client, "completion", _completion_down)
     findings = "Acme raised $5M at a $50M valuation (https://example.com/news)."
 
-    update = await nodes.synthesizer_node(
-        _state(subagent_outputs={"researcher": {"synthesis": findings}})
-    )
+    update = await nodes.synthesizer_node(_state(subagent_outputs={"researcher": {"synthesis": findings}}))
 
     assert update["messages"][0].content == findings
 

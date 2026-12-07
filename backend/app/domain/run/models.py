@@ -27,6 +27,7 @@ termination is ``AgentRun.status``.
 ``message_id`` is set when the assistant reply is persisted, which now happens
 in the executor regardless of whether any client is still listening.
 """
+
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -82,7 +83,5 @@ class RunEvent(SQLModel, table=True):
     # The whole frame as sent to the client, including its "type". Replay
     # re-serialises this verbatim, so a joined client sees the identical frame
     # the original client did.
-    payload: dict[str, Any] = Field(
-        default_factory=dict, sa_column=Column(JSONB, nullable=False)
-    )
+    payload: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSONB, nullable=False))
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None))

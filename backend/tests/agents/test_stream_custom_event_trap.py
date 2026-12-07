@@ -43,6 +43,7 @@ assert each claim on its own axis, or a green test proves nothing.
 
 Run: `cd backend && uv run pytest tests/agents/test_stream_custom_event_trap.py`
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -83,9 +84,7 @@ async def _events(**kwargs) -> list[dict]:
     left behind in a module-level checkpointer or contextvar.
     """
     out: list[dict] = []
-    async for event in _graph().astream_events(
-        {"marker": "x"}, version="v2", **kwargs
-    ):
+    async for event in _graph().astream_events({"marker": "x"}, version="v2", **kwargs):
         out.append(event)
     return out
 
@@ -246,9 +245,7 @@ def test_our_finished_run_frames_never_used_a_custom_stream():
     are read post-run via `aget_state`, not streamed mid-run."""
     from backend.app.services.runs.events import finished_run_events
 
-    frames = finished_run_events(
-        {"critique": "too thin", "revision_count": 2, "evidence_score": 0.4}
-    )
+    frames = finished_run_events({"critique": "too thin", "revision_count": 2, "evidence_score": 0.4})
     assert any('"type": "quality"' in f for f in frames)
     assert any('"type": "critique"' in f for f in frames)
 

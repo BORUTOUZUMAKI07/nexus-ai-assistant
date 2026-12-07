@@ -28,9 +28,7 @@ class StaticContextCache:
         logger.debug("static_context_cache_miss", key=context_key)
         return None
 
-    async def set_static_context(
-        self, context_key: str, content: str, ttl: int = STATIC_CONTEXT_DEFAULT_TTL
-    ) -> None:
+    async def set_static_context(self, context_key: str, content: str, ttl: int = STATIC_CONTEXT_DEFAULT_TTL) -> None:
         await self.cache.set(f"static_context:{context_key}", content, ttl_seconds=ttl)
         logger.debug("static_context_cache_set", key=context_key, ttl=ttl)
 

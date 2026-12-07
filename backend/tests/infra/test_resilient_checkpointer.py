@@ -37,6 +37,7 @@ an ``asyncio.Lock``, and a lock binds to the loop it is first awaited on.
 Reusing one loop across tests makes the reconnection tests fail for reasons
 unrelated to what they check. ``asyncio_mode = "auto"``, so no marker needed.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -133,9 +134,7 @@ def _build(conn: FakeConn, dsn: str = "postgresql://u:p@h:5432/db"):
         opened.append(new)
         return new
 
-    wrapper = ResilientPostgresSaver(
-        dsn=dsn, conn=conn, saver_factory=FakeSaver, connector=connector
-    )
+    wrapper = ResilientPostgresSaver(dsn=dsn, conn=conn, saver_factory=FakeSaver, connector=connector)
     return wrapper, opened
 
 
@@ -182,11 +181,7 @@ def test_forwards_every_method_the_pregel_loop_calls():
 
 
 def test_forwarded_methods_are_all_coroutines():
-    not_coro = [
-        m
-        for m in FORWARDED_METHODS
-        if not inspect.iscoroutinefunction(getattr(ResilientPostgresSaver, m))
-    ]
+    not_coro = [m for m in FORWARDED_METHODS if not inspect.iscoroutinefunction(getattr(ResilientPostgresSaver, m))]
     assert not_coro == [], f"forwarded methods must be awaitable: {not_coro}"
 
 
@@ -205,8 +200,7 @@ def test_langgraph_recognises_the_wrapper_as_a_checkpointer():
 
     wrapper, _ = _build(FakeConn())
     assert isinstance(wrapper, BaseCheckpointSaver), (
-        "a duck-typed wrapper is discarded by LangGraph at compile() time; "
-        "it has to subclass BaseCheckpointSaver"
+        "a duck-typed wrapper is discarded by LangGraph at compile() time; it has to subclass BaseCheckpointSaver"
     )
 
 
@@ -309,9 +303,7 @@ async def test_recovers_from_the_production_failure_shape():
     # the real incident survived a "is the connection alive?" guard: the guard
     # is necessary but not sufficient.
     wrapper, _ = _build(FakeConn("original"))
-    wrapper._saver.raise_next = OperationalError(
-        "consuming input failed: server closed the connection unexpectedly"
-    )
+    wrapper._saver.raise_next = OperationalError("consuming input failed: server closed the connection unexpectedly")
     wrapper._saver.kill_conn_on_raise = True
 
     result = await wrapper.aget_tuple({"configurable": {"thread_id": "prod"}})
@@ -346,9 +338,7 @@ async def test_does_not_retry_a_healthy_connection_raising_operational_error():
     # a duplicate write, so a live connection must re-raise untouched -- which
     # is exactly why the wrapper demands the connection confirm it is dead.
     wrapper, _ = _build(FakeConn("healthy"))
-    wrapper._saver.raise_next = OperationalError(
-        " canceling statement due to statement timeout"
-    )
+    wrapper._saver.raise_next = OperationalError(" canceling statement due to statement timeout")
     wrapper._saver.kill_conn_on_raise = False
 
     with pytest.raises(OperationalError, match="statement timeout"):
@@ -456,12 +446,7 @@ async def test_concurrent_calls_after_the_connection_dies_reconnect_once():
     dead.closed = True
     wrapper, opened = _build(dead)
 
-    results = await asyncio.gather(
-        *(
-            wrapper.aget_tuple({"configurable": {"thread_id": f"c{i}"}})
-            for i in range(10)
-        )
-    )
+    results = await asyncio.gather(*(wrapper.aget_tuple({"configurable": {"thread_id": f"c{i}"}}) for i in range(10)))
 
     assert len(results) == 10
     assert {r["thread_id"] for r in results} == {f"c{i}" for i in range(10)}

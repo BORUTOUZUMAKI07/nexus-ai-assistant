@@ -1,6 +1,7 @@
 """
 Unit tests for ε-greedy bandit exploration (pure + FakeSession integration).
 """
+
 import uuid
 
 import pytest

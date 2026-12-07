@@ -8,6 +8,7 @@ trace id, so this gives the comparison UI real stored data without adding a
 second tracing backend. Reads fail open: a store outage yields ``None`` (the
 route answers 404) instead of taking down the admin page.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -39,9 +40,7 @@ async def get_trace_span(trace_id: str, session: AsyncSession) -> dict[str, Any]
         return None
     try:
         result = await session.exec(
-            select(EvaluationLog)
-            .where(EvaluationLog.trace_id == trace_id)
-            .order_by(EvaluationLog.created_at)
+            select(EvaluationLog).where(EvaluationLog.trace_id == trace_id).order_by(EvaluationLog.created_at)
         )
         rows = result.all()
     except Exception as exc:
@@ -87,7 +86,5 @@ async def get_trace_span(trace_id: str, session: AsyncSession) -> dict[str, Any]
         "cost_usd": _as_number(metadata.get("cost_usd", metric("cost_usd", "cost"))),
         "tokens": _as_number(metadata.get("tokens", metric("tokens", "total_tokens"))),
         "latency_ms": _as_number(metadata.get("latency_ms", metric("latency_ms", "latency"))),
-        "confidence_score": _as_number(
-            metadata.get("confidence_score", metric("confidence_score", "confidence"))
-        ),
+        "confidence_score": _as_number(metadata.get("confidence_score", metric("confidence_score", "confidence"))),
     }

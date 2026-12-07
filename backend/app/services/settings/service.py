@@ -2,6 +2,7 @@
 User Settings Application Service.
 Owns user profile settings and memory management use cases (SRP).
 """
+
 from typing import Any
 from uuid import UUID
 
@@ -32,9 +33,7 @@ class UserSettingsService:
         return settings
 
     async def update_settings(self, user_id: UUID, settings_in: UserSettingsUpdate):
-        return await self._repo.upsert_settings(
-            user_id, settings_in.model_dump(exclude_unset=True)
-        )
+        return await self._repo.upsert_settings(user_id, settings_in.model_dump(exclude_unset=True))
 
     async def list_memories(self, user_id: UUID, *, limit: int = 50, offset: int = 0):
         # Opportunistic decay check (piggybacked on reads, $0 cost, no cron daemon)
@@ -166,14 +165,10 @@ class UserSettingsService:
             include_archived=include_archived,
         )
 
-    async def list_memory_audit(
-        self, user_id: UUID, *, limit: int = 50, offset: int = 0
-    ):
+    async def list_memory_audit(self, user_id: UUID, *, limit: int = 50, offset: int = 0):
         from backend.app.services.memory.canonical import CanonicalMemoryService
 
-        return await CanonicalMemoryService(session=self._repo.session).list_audit(
-            user_id, limit=limit, offset=offset
-        )
+        return await CanonicalMemoryService(session=self._repo.session).list_audit(user_id, limit=limit, offset=offset)
 
     async def list_api_keys(self, user_id: UUID, *, limit: int = 50, offset: int = 0):
         return await self._repo.get_api_keys(user_id, limit=limit, offset=offset)

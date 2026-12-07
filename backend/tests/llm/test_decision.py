@@ -7,6 +7,7 @@ exist to pin that distinction, because the failure it prevents -- a heuristic
 laundered into a calibrated-looking 0.93 -- produces output that looks correct
 and is not.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -32,17 +33,14 @@ LEGEND = ("none", "some", "most", "all")
 
 def tokens(*entries: tuple[str, list[tuple[str, float]]]) -> list[dict[str, Any]]:
     """Build a logprobs payload shaped the way `_extract_logprobs` emits one."""
-    return [
-        {"token": name, "logprob": -0.01, "top": list(alts)}
-        for name, alts in entries
-    ]
+    return [{"token": name, "logprob": -0.01, "top": list(alts)} for name, alts in entries]
 
 
 def flat(payload: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Assert the fixture really is flat, so tests cannot pass on a lying fake."""
-    assert all(
-        set(entry) == {"token", "logprob", "top"} for entry in payload
-    ), "fixture drifted from the _extract_logprobs shape"
+    assert all(set(entry) == {"token", "logprob", "top"} for entry in payload), (
+        "fixture drifted from the _extract_logprobs shape"
+    )
     return payload
 
 
@@ -152,9 +150,7 @@ class TestClosedSetMatching:
         without preferring the longest match would let a short label swallow a
         longer one that also fits.
         """
-        question = DecisionQuestion.choice(
-            "shape", "What shape?", ("does_not_answer", "answers")
-        )
+        question = DecisionQuestion.choice("shape", "What shape?", ("does_not_answer", "answers"))
         payload = flat(tokens(("does", [(" does", -0.20), (" answers", -2.00)])))
         distribution = _score_labels(question, payload)
         assert distribution is not None
@@ -243,8 +239,9 @@ class TestHonestProbabilities:
 
     @pytest.mark.asyncio
     async def test_graded_value_is_none_without_a_distribution(self):
-        decision = await decide("s", DecisionQuestion.score("g", "q", LEGEND), client=None,
-                                deterministic=lambda s, q: "some")
+        decision = await decide(
+            "s", DecisionQuestion.score("g", "q", LEGEND), client=None, deterministic=lambda s, q: "some"
+        )
         assert decision is not None
         assert decision.graded_value(LEGEND) is None
 
@@ -267,8 +264,9 @@ class TestHonestProbabilities:
         graded = decision.graded_value(LEGEND)
         assert graded is not None
 
-        weights = {label: math.exp(value) for label, value in
-                   (("none", -4.0), ("some", -0.20), ("most", -0.30), ("all", -4.0))}
+        weights = {
+            label: math.exp(value) for label, value in (("none", -4.0), ("some", -0.20), ("most", -0.30), ("all", -4.0))
+        }
         total = sum(weights.values())
         positions = {"none": 0.0, "some": 1 / 3, "most": 2 / 3, "all": 1.0}
         expected = sum(positions[label] * value / total for label, value in weights.items())
@@ -314,7 +312,10 @@ class TestFailOpen:
                 return {"content": "yes", "logprobs": []}
 
         decision = await decide(
-            "state", YES_NO, client=Slow(), timeout_seconds=0.05,
+            "state",
+            YES_NO,
+            client=Slow(),
+            timeout_seconds=0.05,
             deterministic=lambda s, q: "yes",
         )
         assert decision is not None
@@ -369,7 +370,10 @@ class TestFailOpen:
         """
         client = FakeClient(yes_no_payload())
         decision = await decide(
-            "state", YES_NO, client=client, prefer_deterministic=True,
+            "state",
+            YES_NO,
+            client=client,
+            prefer_deterministic=True,
             deterministic=lambda s, q: "no",
         )
         assert decision is not None

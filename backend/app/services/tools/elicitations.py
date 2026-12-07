@@ -15,6 +15,7 @@ Only the answer (not the elicitation itself) is ever retrievable after
 resolution, and the schema is enforced on the way in so a client cannot stuff
 arbitrary payloads into a parked request.
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta

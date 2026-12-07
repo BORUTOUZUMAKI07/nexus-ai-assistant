@@ -18,6 +18,7 @@ Safety notes:
     succeeds on databases where the dev ``create_all`` convenience already
     created these columns.
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -35,18 +36,14 @@ def upgrade() -> None:
             ADD COLUMN IF NOT EXISTS org_id UUID REFERENCES organizations(id)
         """
     )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_usage_logs_org_id ON usage_logs (org_id)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_usage_logs_org_id ON usage_logs (org_id)")
     op.execute(
         """
         ALTER TABLE cost_logs
             ADD COLUMN IF NOT EXISTS org_id UUID REFERENCES organizations(id)
         """
     )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_cost_logs_org_id ON cost_logs (org_id)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_cost_logs_org_id ON cost_logs (org_id)")
 
 
 def downgrade() -> None:

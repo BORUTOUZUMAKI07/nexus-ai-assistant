@@ -2,6 +2,7 @@
 Red-Teaming & Vulnerability Probe Service.
 Simulates Garak-style adversarial attacks (prompt injection, jailbreaks, data exfiltration).
 """
+
 from typing import Any
 
 import structlog

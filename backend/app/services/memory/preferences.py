@@ -6,6 +6,7 @@ fail-open behaviour; only a stored ``False`` disables automatic memory reads and
 writes. Manual memory management and GDPR operations intentionally do not call
 this gate.
 """
+
 from __future__ import annotations
 
 from uuid import UUID

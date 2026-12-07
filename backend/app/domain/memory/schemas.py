@@ -5,6 +5,7 @@ These are read models only. Writes still flow through
 idempotency key and an audit row; exposing a generic create endpoint here would
 bypass all three.
 """
+
 from __future__ import annotations
 
 from datetime import datetime

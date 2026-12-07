@@ -41,10 +41,7 @@ def _declared_mako_floor() -> str:
 def test_mako_floor_is_patched_for_cve_2026_102991():
     """Load-bearing: revert S6/R1 lowers the declared floor to the old 1.4.1."""
     floor = _declared_mako_floor()
-    assert _parse(floor) >= PATCHED, (
-        f"the declared mako floor is {floor}, but CVE-2026-102991 is patched in "
-        "1.4.2"
-    )
+    assert _parse(floor) >= PATCHED, f"the declared mako floor is {floor}, but CVE-2026-102991 is patched in 1.4.2"
 
 
 def test_the_lock_resolves_a_patched_mako():
@@ -53,8 +50,7 @@ def test_the_lock_resolves_a_patched_mako():
     match = re.search(r'\[\[package\]\]\s+name = "mako"\s+version = "([0-9][0-9.]*)"', lock)
     assert match, "mako must be a resolved package in uv.lock"
     assert _parse(match.group(1)) >= PATCHED, (
-        f"uv.lock resolves mako {match.group(1)}, but CVE-2026-102991 is patched "
-        "in 1.4.2"
+        f"uv.lock resolves mako {match.group(1)}, but CVE-2026-102991 is patched in 1.4.2"
     )
 
 
@@ -101,13 +97,9 @@ def test_the_lock_agrees_with_the_sqlmodel_pin():
     assert f'{{ name = "sqlmodel", specifier = "=={SQLMODEL_PIN}" }}' in lock, (
         "uv.lock must carry the same exact sqlmodel pin as pyproject.toml"
     )
-    match = re.search(
-        r'\[\[package\]\]\s+name = "sqlmodel"\s+version = "([0-9][0-9.]*)"', lock
-    )
+    match = re.search(r'\[\[package\]\]\s+name = "sqlmodel"\s+version = "([0-9][0-9.]*)"', lock)
     assert match, "sqlmodel must be a resolved package in uv.lock"
-    assert match.group(1) == SQLMODEL_PIN, (
-        f"uv.lock resolves sqlmodel {match.group(1)}, expected {SQLMODEL_PIN}"
-    )
+    assert match.group(1) == SQLMODEL_PIN, f"uv.lock resolves sqlmodel {match.group(1)}, expected {SQLMODEL_PIN}"
 
 
 def test_the_installed_sqlmodel_is_the_pinned_one():

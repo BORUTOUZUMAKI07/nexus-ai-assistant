@@ -1,6 +1,7 @@
 """
 Integration tests for FastAPI application endpoints, RAG chunking, and memory service.
 """
+
 import backend.app.main as main_module
 import pytest
 from backend.app.main import app
@@ -46,6 +47,7 @@ Groq and OpenRouter provide zero-cost LLM compute.
     assert len(chunks) >= 2
     headers = [c.metadata.get("header") for c in chunks]
     assert any("Architecture" in (h or "") for h in headers)
+
 
 @pytest.mark.asyncio
 async def test_readiness_endpoint_returns_ready_when_database_is_available(monkeypatch):
@@ -111,4 +113,3 @@ async def test_readiness_endpoint_returns_503_when_database_is_unavailable(monke
 
     assert response.status_code == 503
     assert response.json() == {"status": "not_ready", "database": "unavailable"}
-

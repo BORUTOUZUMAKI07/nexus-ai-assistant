@@ -10,6 +10,7 @@ All public methods are fail-open except explicit user-facing deletes/archive,
 where the caller needs a truthful boolean. A memory outage must never take down
 a chat turn.
 """
+
 from __future__ import annotations
 
 import re
@@ -303,9 +304,7 @@ class CanonicalMemoryService:
                     target_id=item.id,
                     payload={
                         "kind": "semantic",
-                        "conversation_id": str(provenance.conversation_id)
-                        if provenance.conversation_id
-                        else None,
+                        "conversation_id": str(provenance.conversation_id) if provenance.conversation_id else None,
                         "content": text[:500],
                     },
                     idempotency_key=key,
@@ -452,9 +451,7 @@ class CanonicalMemoryService:
                 existing = await repo.get_procedure_by_name(user_id, clean_name)
                 if existing is not None:
                     if existing.idempotency_key == key:
-                        metrics_collector.increment(
-                            "memory.write.deduplicated", 1, {"kind": "procedural"}
-                        )
+                        metrics_collector.increment("memory.write.deduplicated", 1, {"kind": "procedural"})
                         return _as_record_procedure(existing)
                     existing.trigger = str(trigger or "")[:2000]
                     existing.steps = clean_steps[:20]
@@ -532,9 +529,7 @@ class CanonicalMemoryService:
             metrics_collector.increment("memory.write.failed", 1, {"kind": "procedural"})
             return None
 
-    async def record_procedure_outcome(
-        self, user_id: UUID, *, name: str, success: bool
-    ) -> bool:
+    async def record_procedure_outcome(self, user_id: UUID, *, name: str, success: bool) -> bool:
         clean_name = _procedure_name(name)
         if not clean_name:
             return False
@@ -569,9 +564,7 @@ class CanonicalMemoryService:
         provenance: MemoryProvenance | None = None,
         ttl_minutes: int | None = None,
     ) -> MemoryRecord | None:
-        provenance = provenance or MemoryProvenance(
-            source="turn", conversation_id=conversation_id
-        )
+        provenance = provenance or MemoryProvenance(source="turn", conversation_id=conversation_id)
         key = build_idempotency_key(
             "working",
             user_id=user_id,
@@ -673,6 +666,7 @@ class CanonicalMemoryService:
             async with self._session_ctx() as session:
                 repo = MemoryRepository(session)
                 now = naive_utc_now()
+
                 def _is_current(obj: Any) -> bool:
                     if getattr(obj, "status", "active") != "active":
                         return False
@@ -715,9 +709,7 @@ class CanonicalMemoryService:
                     working = await repo.get_working_set(user_id, conversation_id)
                     if working is not None and _is_current(working):
                         records.append(_as_record_working(working))
-            metrics_collector.increment(
-                "memory.recall", len(records), {"kinds": ",".join(kinds)}
-            )
+            metrics_collector.increment("memory.recall", len(records), {"kinds": ",".join(kinds)})
             return records
         except Exception as exc:
             logger.warning("memory_recall_failed", user_id=str(user_id), error=str(exc))
@@ -732,15 +724,9 @@ class CanonicalMemoryService:
         conversation_id: UUID | None = None,
         kinds: tuple[MemoryKind, ...] = ("semantic", "episodic", "procedural", "working"),
     ) -> dict[str, str]:
-        records = await self.recall(
-            user_id, query, conversation_id=conversation_id, kinds=kinds
-        )
+        records = await self.recall(user_id, query, conversation_id=conversation_id, kinds=kinds)
         slots: dict[str, str] = {}
-        semantic = [
-            f"[{r.metadata.get('category', 'fact')}] {r.content}"
-            for r in records
-            if r.kind == "semantic"
-        ]
+        semantic = [f"[{r.metadata.get('category', 'fact')}] {r.content}" for r in records if r.kind == "semantic"]
         episodic = [
             f"[{r.created_at.date().isoformat() if r.created_at else 'earlier'}] {r.content}"
             for r in records
@@ -752,9 +738,7 @@ class CanonicalMemoryService:
                 continue
             steps = r.metadata.get("steps") or []
             step_text = " -> ".join(str(s) for s in steps[:8])
-            procedural.append(
-                f"{r.metadata.get('name', 'procedure')}: {r.content} | steps: {step_text}"
-            )
+            procedural.append(f"{r.metadata.get('name', 'procedure')}: {r.content} | steps: {step_text}")
         working = []
         for r in records:
             if r.kind != "working":
@@ -884,19 +868,13 @@ class CanonicalMemoryService:
                     include_archived=include_archived,
                 )
         except Exception as exc:
-            logger.warning(
-                "memory_list_working_sets_failed", user_id=str(user_id), error=str(exc)
-            )
+            logger.warning("memory_list_working_sets_failed", user_id=str(user_id), error=str(exc))
             return []
 
-    async def list_audit(
-        self, user_id: UUID, *, limit: int = 50, offset: int = 0
-    ) -> list[MemoryAuditLog]:
+    async def list_audit(self, user_id: UUID, *, limit: int = 50, offset: int = 0) -> list[MemoryAuditLog]:
         try:
             async with self._session_ctx() as session:
-                return await MemoryRepository(session).list_audit(
-                    user_id, limit=limit, offset=offset
-                )
+                return await MemoryRepository(session).list_audit(user_id, limit=limit, offset=offset)
         except Exception as exc:
             logger.warning("memory_list_audit_failed", user_id=str(user_id), error=str(exc))
             return []
@@ -955,9 +933,7 @@ class CanonicalMemoryService:
                     row.last_error = None
                     await repo.update_outbox(row)
                     processed += 1
-                    metrics_collector.increment(
-                        "memory.outbox.processed", 1, {"target_kind": row.target_kind}
-                    )
+                    metrics_collector.increment("memory.outbox.processed", 1, {"target_kind": row.target_kind})
                 except Exception as exc:
                     row.attempts += 1
                     row.last_error = str(exc)[:1000]
@@ -968,7 +944,7 @@ class CanonicalMemoryService:
                         metrics_collector.increment("memory.outbox.dead_letter", 1)
                     else:
                         row.status = "pending"
-                        row.available_at = now + timedelta(seconds=min(300, 5 * (2 ** row.attempts)))
+                        row.available_at = now + timedelta(seconds=min(300, 5 * (2**row.attempts)))
                         metrics_collector.increment("memory.outbox.retried", 1)
                     await repo.update_outbox(row)
                     logger.warning(
@@ -979,9 +955,7 @@ class CanonicalMemoryService:
                     )
         return processed
 
-    async def _project_outbox_row(
-        self, repo: MemoryRepository, row: MemoryWriteOutbox
-    ) -> None:
+    async def _project_outbox_row(self, repo: MemoryRepository, row: MemoryWriteOutbox) -> None:
         """Turn a mutation event into derived edges. Audit is written inline."""
         payload = row.payload or {}
         conversation_id = payload.get("conversation_id")

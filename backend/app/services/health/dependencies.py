@@ -197,9 +197,7 @@ def _fallback_counters() -> dict[str, int]:
 
 async def _collect() -> dict[str, Any]:
     timeout = settings.HEALTH_DEPENDENCIES_TIMEOUT_SECONDS
-    storage_configured = bool(
-        settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY and settings.STORAGE_BUCKET
-    )
+    storage_configured = bool(settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY and settings.STORAGE_BUCKET)
     services: dict[str, Any] = {
         "database": await _probe_database(timeout),
         "redis": await _probe_redis(timeout),

@@ -11,6 +11,7 @@ starts, and is required for crash-safe idempotency.
 These tests check both halves: the production call actually asks for ``sync``,
 and the custom-stream delivery this executor depends on still works with it.
 """
+
 from __future__ import annotations
 
 from backend.app.services.runs.executor import iter_graph_frames
@@ -50,12 +51,7 @@ async def test_iter_graph_frames_asks_for_synchronous_checkpoints():
     # checkpoint before continuing.
     graph = _RecordingGraph()
 
-    frames = [
-        frame
-        async for frame, _ in iter_graph_frames(
-            graph, config=CONFIG, graph_input={"marker": "x"}
-        )
-    ]
+    frames = [frame async for frame, _ in iter_graph_frames(graph, config=CONFIG, graph_input={"marker": "x"})]
 
     assert frames == []
     assert graph.kwargs.get("durability") == "sync"
@@ -79,11 +75,6 @@ async def test_sync_durability_keeps_custom_writer_frames_deliverable():
     workflow.add_edge("writer", END)
     graph = workflow.compile(checkpointer=MemorySaver())
 
-    frames = [
-        frame
-        async for frame, _ in iter_graph_frames(
-            graph, config=CONFIG, graph_input={"marker": "x"}
-        )
-    ]
+    frames = [frame async for frame, _ in iter_graph_frames(graph, config=CONFIG, graph_input={"marker": "x"})]
 
     assert DELTA in frames

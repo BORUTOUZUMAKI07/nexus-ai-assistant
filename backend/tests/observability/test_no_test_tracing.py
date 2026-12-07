@@ -23,6 +23,7 @@ Three independent facts make the override in ``tests/conftest.py`` necessary:
    second assertion re-checking ``get_env_var`` directly (an unreachable second
    guard is a second place to be wrong).
 """
+
 from __future__ import annotations
 
 import os
@@ -81,10 +82,7 @@ def test_the_env_example_still_defaults_tracing_off() -> None:
         if ln.startswith("LANGSMITH_TRACING=")
     ]
     assert values, "backend/.env.example must ship LANGSMITH_TRACING"
-    assert values == ["false"], (
-        "backend/.env.example must default LANGSMITH_TRACING=false; "
-        f"found {values}"
-    )
+    assert values == ["false"], f"backend/.env.example must default LANGSMITH_TRACING=false; found {values}"
 
 
 @pytest.mark.skipif(not _DOTENV.exists(), reason="backend/.env is untracked; CI has none")

@@ -19,6 +19,7 @@ of the system that must hold for every input:
 Fail-open by design: every property is derivable from pure local state — no
 database, no network, no model weights.
 """
+
 import json
 import re
 from collections import Counter
@@ -38,7 +39,12 @@ _SPARSE_RETRIEVAL = object.__new__(RetrievalService)
 # RFC 6585 rate-limit header contract
 # ─────────────────────────────────────────────────────────────────────
 
-@given(limit=st.integers(min_value=1, max_value=10_000), remaining=st.integers(min_value=-100, max_value=10_000), window_seconds=st.integers(min_value=1, max_value=3600))
+
+@given(
+    limit=st.integers(min_value=1, max_value=10_000),
+    remaining=st.integers(min_value=-100, max_value=10_000),
+    window_seconds=st.integers(min_value=1, max_value=3600),
+)
 @settings(max_examples=200, deadline=None)
 def test_rate_limit_headers_always_strings_and_clamped(limit, remaining, window_seconds):
     headers = _build_header_payload(limit, remaining, window_seconds)
@@ -63,6 +69,7 @@ def test_rate_limit_headers_always_strings_and_clamped(limit, remaining, window_
 # ─────────────────────────────────────────────────────────────────────
 # Sparse BM25 hashing contract
 # ─────────────────────────────────────────────────────────────────────
+
 
 @settings(max_examples=200, deadline=None)
 @given(blank=st.text(max_size=1))

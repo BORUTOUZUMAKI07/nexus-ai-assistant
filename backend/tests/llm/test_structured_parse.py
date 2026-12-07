@@ -11,6 +11,7 @@ These tests pin both halves of the fix: the defensive parser
 (:mod:`backend.app.services.llm.structured_parse`) and its use at the ARQ site,
 including the ``bool("false") is True`` trap.
 """
+
 from __future__ import annotations
 
 from backend.app.services.llm.structured_parse import (

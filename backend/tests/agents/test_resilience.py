@@ -6,6 +6,7 @@ structured-output, guardrail, memory, encoder) and asserts the surrounding
 service degrades gracefully via its documented fallback/retry seam instead
 of propagating the failure.
 """
+
 from types import SimpleNamespace
 from uuid import UUID
 

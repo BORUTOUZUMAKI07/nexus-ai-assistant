@@ -5,6 +5,7 @@ Revision ID: 0001_initial_schema
 Revises: None
 Create Date: 2026-09-12 15:26:00.000000
 """
+
 from typing import Sequence, Union
 from alembic import op
 import sqlalchemy as sa

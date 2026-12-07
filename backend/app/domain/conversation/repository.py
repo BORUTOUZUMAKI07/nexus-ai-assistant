@@ -1,6 +1,7 @@
 """
 Repository for Conversation Domain operations.
 """
+
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -44,9 +45,9 @@ class ConversationRepository(BaseRepository[Conversation]):
         if conversation_id:
             statement = statement.where(Message.conversation_id == conversation_id)
         if user_id:
-            statement = statement.join(
-                Conversation, Conversation.id == Message.conversation_id
-            ).where(Conversation.user_id == user_id)
+            statement = statement.join(Conversation, Conversation.id == Message.conversation_id).where(
+                Conversation.user_id == user_id
+            )
         result = await self.session.exec(statement)
         return result.first()
 
@@ -72,10 +73,7 @@ class ConversationRepository(BaseRepository[Conversation]):
         """
         import datetime as _dt
 
-        statement = (
-            select(Conversation)
-            .where(Conversation.user_id == user_id, Conversation.is_archived == archived)
-        )
+        statement = select(Conversation).where(Conversation.user_id == user_id, Conversation.is_archived == archived)
 
         if cursor:
             try:
@@ -100,17 +98,11 @@ class ConversationRepository(BaseRepository[Conversation]):
         else:
             statement = statement.offset(offset)
 
-        statement = (
-            statement
-            .order_by(Conversation.is_pinned.desc(), Conversation.updated_at.desc())
-            .limit(limit)
-        )
+        statement = statement.order_by(Conversation.is_pinned.desc(), Conversation.updated_at.desc()).limit(limit)
         result = await self.session.exec(statement)
         return list(result.all())
 
-    async def search_user_conversations(
-        self, user_id: UUID, query: str, limit: int = 20
-    ) -> list[Conversation]:
+    async def search_user_conversations(self, user_id: UUID, query: str, limit: int = 20) -> list[Conversation]:
         """
         Full-text-ish search over the user's own conversations: matches the
         title OR any message body (ILIKE). Owner-scoped, so cross-user data is
@@ -125,9 +117,7 @@ class ConversationRepository(BaseRepository[Conversation]):
             )
             .where(
                 Conversation.title.ilike(pattern)
-                | Conversation.id.in_(
-                    select(Message.conversation_id).where(Message.content.ilike(pattern))
-                )
+                | Conversation.id.in_(select(Message.conversation_id).where(Message.content.ilike(pattern)))
             )
             .order_by(Conversation.updated_at.desc())
             .limit(limit)
@@ -135,7 +125,9 @@ class ConversationRepository(BaseRepository[Conversation]):
         result = await self.session.exec(statement)
         return list(result.all())
 
-    async def create(self, user_id: UUID, title: str = "New Chat", model: str = "complex_reasoning", system_prompt: str | None = None) -> Conversation:
+    async def create(
+        self, user_id: UUID, title: str = "New Chat", model: str = "complex_reasoning", system_prompt: str | None = None
+    ) -> Conversation:
         conversation = Conversation(
             user_id=user_id,
             title=title,
@@ -199,61 +191,44 @@ class ConversationRepository(BaseRepository[Conversation]):
         # ``conversation_shares_conversation_id_fkey`` -- which is exactly how
         # GDPR account erasure 500'd on every account that had ever shared a
         # chat (the row was only cleared later, by ``created_by``).
-        await self.session.exec(
-            delete(ConversationShare).where(ConversationShare.conversation_id == conv_id)
-        )
+        await self.session.exec(delete(ConversationShare).where(ConversationShare.conversation_id == conv_id))
 
         # Branch links pointing at this conversation (either direction).
         await self.session.exec(
             delete(ConversationBranch).where(
-                (ConversationBranch.conversation_id == conv_id)
-                | (ConversationBranch.parent_conversation_id == conv_id)
+                (ConversationBranch.conversation_id == conv_id) | (ConversationBranch.parent_conversation_id == conv_id)
             )
         )
 
         # Token-level children of the conversation's messages (FK → messages.id).
-        await self.session.exec(
-            delete(MessageAttachment)
-            .where(MessageAttachment.message_id.in_(message_sub))
-        )
+        await self.session.exec(delete(MessageAttachment).where(MessageAttachment.message_id.in_(message_sub)))
 
         # ToolCall rows reference messages.id via a NO-ACTION FK — they MUST be
         # removed before messages or Postgres raises an IntegrityError and the
         # whole deletion rolls back.
-        await self.session.exec(
-            delete(ToolCall).where(ToolCall.conversation_id == conv_id)
-        )
+        await self.session.exec(delete(ToolCall).where(ToolCall.conversation_id == conv_id))
 
         # Artifacts reference messages.id / conversations.id — versions first
         # (FK → artifacts.id), then the artifacts themselves, then plans.
         artifact_sub = select(Artifact.id).where(
-            (Artifact.conversation_id == conv_id)
-            | (Artifact.message_id.in_(message_sub))
+            (Artifact.conversation_id == conv_id) | (Artifact.message_id.in_(message_sub))
         )
-        await self.session.exec(
-            delete(ArtifactVersion).where(ArtifactVersion.artifact_id.in_(artifact_sub))
-        )
+        await self.session.exec(delete(ArtifactVersion).where(ArtifactVersion.artifact_id.in_(artifact_sub)))
         await self.session.exec(delete(Artifact).where(Artifact.id.in_(artifact_sub)))
         await self.session.exec(delete(Plan).where(Plan.conversation_id == conv_id))
 
         # Messages of the conversation (self-referential bulk delete).
-        await self.session.exec(
-            delete(Message).where(Message.conversation_id == conv_id)
-        )
+        await self.session.exec(delete(Message).where(Message.conversation_id == conv_id))
 
         # Usage telemetry keyed to the conversation.
-        await self.session.exec(
-            delete(UsageLog).where(UsageLog.conversation_id == conv_id)
-        )
+        await self.session.exec(delete(UsageLog).where(UsageLog.conversation_id == conv_id))
 
         # Evaluation telemetry keyed to the conversation. It has no FK (by
         # design: it is append-only scoring data), so nothing cascades it and it
         # used to survive both conversation deletion and GDPR erasure. Deleting
         # it here keeps the rule in one place: every conversation-scoped table
         # is removed by the cascade, inside the caller's transaction.
-        await self.session.exec(
-            delete(EvaluationLog).where(EvaluationLog.conversation_id == conv_id)
-        )
+        await self.session.exec(delete(EvaluationLog).where(EvaluationLog.conversation_id == conv_id))
 
         # Files attached to the conversation (and their chunks/metadata).
         await self.session.exec(
@@ -352,19 +327,12 @@ class ConversationRepository(BaseRepository[Conversation]):
                 .order_by(Message.created_at.desc(), Message.id.desc())  # type: ignore[attr-defined]
                 .limit(limit)
             )
-            statement = (
-                select(Message).where(Message.id.in_(window)).order_by(*ascending)
-            )
+            statement = select(Message).where(Message.id.in_(window)).order_by(*ascending)
         else:
             where = [Message.conversation_id == conversation_id]
             if before_filter is not None:
                 where.append(before_filter)
-            statement = (
-                select(Message)
-                .where(*where)
-                .order_by(*ascending)
-                .limit(limit)
-            )
+            statement = select(Message).where(*where).order_by(*ascending).limit(limit)
         result = await self.session.exec(statement)
         return list(result.all())
 
@@ -424,6 +392,7 @@ class ConversationRepository(BaseRepository[Conversation]):
 
         # Update conversation token_count and updated_at (RMW with row lock)
         from sqlalchemy import update
+
         await self.session.exec(
             update(Conversation)
             .where(Conversation.id == conversation_id)
@@ -452,9 +421,7 @@ class ConversationRepository(BaseRepository[Conversation]):
         user_id: UUID | None = None,
     ) -> Message | None:
         """Records feedback, scoped to the owning conversation/user (IDOR guard)."""
-        message = await self.get_message_by_id(
-            message_id, conversation_id=conversation_id, user_id=user_id
-        )
+        message = await self.get_message_by_id(message_id, conversation_id=conversation_id, user_id=user_id)
         if message:
             message.user_feedback = feedback
             message.feedback_note = note
@@ -495,9 +462,7 @@ class ConversationRepository(BaseRepository[Conversation]):
         """
         # Resolve the target first, under the same ownership scope, so a foreign
         # id is a 404 rather than a silent zero-row delete.
-        target = await self.get_message_by_id(
-            message_id, conversation_id=conversation_id, user_id=user_id
-        )
+        target = await self.get_message_by_id(message_id, conversation_id=conversation_id, user_id=user_id)
         if target is None:
             return 0
 
@@ -510,10 +475,7 @@ class ConversationRepository(BaseRepository[Conversation]):
             victims_stmt = select(Message).where(
                 Message.conversation_id == conversation_id,
                 (Message.created_at > target.created_at)
-                | (
-                    (Message.created_at == target.created_at)
-                    & (Message.id != target.id)
-                ),
+                | ((Message.created_at == target.created_at) & (Message.id != target.id)),
             )
             victims = (await self.session.exec(victims_stmt)).all()
             victim_ids = [row.id for row in victims]
@@ -550,29 +512,15 @@ class ConversationRepository(BaseRepository[Conversation]):
         if not message_ids:
             return
 
-        await self.session.exec(
-            delete(MessageAttachment).where(MessageAttachment.message_id.in_(message_ids))
-        )
-        await self.session.exec(
-            delete(ToolCall).where(ToolCall.message_id.in_(message_ids))
-        )
+        await self.session.exec(delete(MessageAttachment).where(MessageAttachment.message_id.in_(message_ids)))
+        await self.session.exec(delete(ToolCall).where(ToolCall.message_id.in_(message_ids)))
         # Branch links point at a fork message; the forked conversation itself
         # survives, only the link row references the deleted message.
-        await self.session.exec(
-            delete(ConversationBranch).where(
-                ConversationBranch.fork_message_id.in_(message_ids)
-            )
-        )
+        await self.session.exec(delete(ConversationBranch).where(ConversationBranch.fork_message_id.in_(message_ids)))
         artifact_sub = select(Artifact.id).where(Artifact.message_id.in_(message_ids))
-        await self.session.exec(
-            delete(ArtifactVersion).where(ArtifactVersion.artifact_id.in_(artifact_sub))
-        )
-        await self.session.exec(
-            delete(Artifact).where(Artifact.message_id.in_(message_ids))
-        )
-        await self.session.exec(
-            delete(Message).where(Message.id.in_(message_ids))
-        )
+        await self.session.exec(delete(ArtifactVersion).where(ArtifactVersion.artifact_id.in_(artifact_sub)))
+        await self.session.exec(delete(Artifact).where(Artifact.message_id.in_(message_ids)))
+        await self.session.exec(delete(Message).where(Message.id.in_(message_ids)))
 
     async def update_message_content(
         self,
@@ -596,9 +544,7 @@ class ConversationRepository(BaseRepository[Conversation]):
         Only ``content`` is written; the row's id, ordering and parent link are
         untouched, so the message keeps its place in the transcript.
         """
-        message = await self.get_message_by_id(
-            message_id, conversation_id=conversation_id, user_id=user_id
-        )
+        message = await self.get_message_by_id(message_id, conversation_id=conversation_id, user_id=user_id)
         if message is None:
             return None
 
@@ -614,10 +560,7 @@ class ConversationRepository(BaseRepository[Conversation]):
             victims_stmt = select(Message).where(
                 Message.conversation_id == conversation_id,
                 (Message.created_at > message.created_at)
-                | (
-                    (Message.created_at == message.created_at)
-                    & (Message.id != message.id)
-                ),
+                | ((Message.created_at == message.created_at) & (Message.id != message.id)),
             )
             victims = (await self.session.exec(victims_stmt)).all()
             # The same FK-ordering rules as ``delete_message`` apply here: a

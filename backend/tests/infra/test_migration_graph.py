@@ -14,6 +14,7 @@ be reached by naming them explicitly, which is not a step anyone takes.
 The checks here are cheap and structural on purpose: they read the revision
 graph, not a database, so they run in the unit suite with no Postgres.
 """
+
 from __future__ import annotations
 
 import ast
@@ -60,9 +61,7 @@ def _graph() -> dict[str, str | None]:
             value = node.value
             if isinstance(value, ast.Constant):
                 found[target.id] = value.value
-            elif value is None or (
-                isinstance(value, ast.Constant) and value.value is None
-            ):
+            elif value is None or (isinstance(value, ast.Constant) and value.value is None):
                 found[target.id] = None
         assert "revision" in found, f"{path.name} has no `revision` annotation"
         assert "down_revision" in found, (
@@ -79,9 +78,7 @@ def test_the_revision_graph_has_exactly_one_head() -> None:
     parents = {parent for parent in graph.values() if parent is not None}
 
     unknown = parents - graph.keys()
-    assert not unknown, (
-        f"revisions point at down_revisions that do not exist: {sorted(unknown)}"
-    )
+    assert not unknown, f"revisions point at down_revisions that do not exist: {sorted(unknown)}"
 
     heads = sorted(set(graph) - parents)
     assert len(heads) == 1, (
@@ -111,8 +108,7 @@ def test_the_revision_graph_is_fully_connected() -> None:
 
     orphans = sorted(set(graph) - reached)
     assert not orphans, (
-        f"revisions unreachable from head {heads[0]}: {orphans}. They would "
-        "never be applied by `upgrade head`."
+        f"revisions unreachable from head {heads[0]}: {orphans}. They would never be applied by `upgrade head`."
     )
 
 
@@ -141,18 +137,12 @@ def test_alembic_ini_paths(key: str, expected: str) -> None:
     from `backend/`.
     """
     text = ALEMBIC_INI.read_text(encoding="utf-8")
-    lines = [
-        line.strip()
-        for line in text.splitlines()
-        if line.strip().startswith(f"{key}")
-    ]
+    lines = [line.strip() for line in text.splitlines() if line.strip().startswith(f"{key}")]
     assert lines, f"alembic.ini declares no {key}"
     for line in lines:
         name, _, value = line.partition("=")
         assert name.strip() == key, f"unexpected line while reading {key}: {line}"
-        assert value.strip() == expected, (
-            f"alembic.ini {key} is {value.strip()!r}, expected {expected!r}"
-        )
+        assert value.strip() == expected, f"alembic.ini {key} is {value.strip()!r}, expected {expected!r}"
 
 
 def test_rls_revision_is_reachable_from_head() -> None:
@@ -205,11 +195,7 @@ def _declared_unique_constraints() -> dict[str, str]:
             if not called.endswith("UniqueConstraint"):
                 continue
             for kw in node.keywords:
-                if (
-                    kw.arg == "name"
-                    and isinstance(kw.value, ast.Constant)
-                    and isinstance(kw.value.value, str)
-                ):
+                if kw.arg == "name" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
                     declared[kw.value.value] = str(path.relative_to(REPO))
     return declared
 
@@ -228,9 +214,7 @@ def _migration_string_constants() -> set[str]:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         docstrings: set[int] = set()
         for node in ast.walk(tree):
-            if isinstance(
-                node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-            ):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 body = getattr(node, "body", [])
                 if (
                     body
@@ -240,11 +224,7 @@ def _migration_string_constants() -> set[str]:
                 ):
                     docstrings.add(id(body[0].value))
         for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Constant)
-                and isinstance(node.value, str)
-                and id(node) not in docstrings
-            ):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
                 constants.add(node.value)
     return constants
 
@@ -264,9 +244,7 @@ def test_every_declared_unique_constraint_is_created_by_a_migration() -> None:
     assert declared, "no named UniqueConstraint found under app/**/models.py"
 
     constants = _migration_string_constants()
-    missing = {
-        name: origin for name, origin in declared.items() if name not in constants
-    }
+    missing = {name: origin for name, origin in declared.items() if name not in constants}
     assert not missing, (
         f"UniqueConstraint(s) declared in models but created by no revision: "
         f"{missing}. `create_all` does not alter existing tables, so these would "
@@ -278,9 +256,7 @@ def test_every_declared_unique_constraint_is_created_by_a_migration() -> None:
 # ─── downgrades must never destroy data ───────────────────────────────────────
 
 
-_DESTRUCTIVE_CALLS = frozenset(
-    {"drop_all", "drop_column", "drop_constraint", "drop_index", "drop_table"}
-)
+_DESTRUCTIVE_CALLS = frozenset({"drop_all", "drop_column", "drop_constraint", "drop_index", "drop_table"})
 _DESTRUCTIVE_SQL = re.compile(
     r"\bDROP\s+(?:TABLE|COLUMN|CONSTRAINT|INDEX|FUNCTION|TRIGGER|SCHEMA)\b",
     re.IGNORECASE,
@@ -304,19 +280,13 @@ def _module_string_constants(tree: ast.Module) -> dict[str, str]:
 def _downgrade_violations(path: Path) -> set[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     fn = next(
-        (
-            node
-            for node in tree.body
-            if isinstance(node, ast.FunctionDef) and node.name == "downgrade"
-        ),
+        (node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "downgrade"),
         None,
     )
     assert fn is not None, f"{path.name} has no downgrade() function"
     constants = _module_string_constants(tree)
     module_functions = {
-        node.name: node
-        for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        node.name: node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
 
     def _inspect(node: ast.AST, visited: set[str]) -> set[str]:
@@ -329,11 +299,7 @@ def _downgrade_violations(path: Path) -> set[str]:
         found: set[str] = set()
         for child in ast.walk(node):
             if isinstance(child, ast.Call):
-                called = (
-                    child.func.attr
-                    if isinstance(child.func, ast.Attribute)
-                    else getattr(child.func, "id", "")
-                )
+                called = child.func.attr if isinstance(child.func, ast.Attribute) else getattr(child.func, "id", "")
                 if called in _DESTRUCTIVE_CALLS:
                     found.add(f"{called}() call")
                 # Follow module-level helpers: `_drop_fk()` is just as
@@ -372,11 +338,7 @@ def test_bitemporal_migration_adds_columns_only_when_absent() -> None:
     """
     path = VERSIONS / "i2j3k4l5m6n7_bitemporal_memory_fields.py"
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    upgrade = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "upgrade"
-    )
+    upgrade = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "upgrade")
 
     parents: dict[ast.AST, ast.AST] = {}
     for parent in ast.walk(upgrade):
@@ -388,11 +350,7 @@ def test_bitemporal_migration_adds_columns_only_when_absent() -> None:
         while cursor in parents:
             cursor = parents[cursor]
             if isinstance(cursor, ast.If):
-                return {
-                    name.id
-                    for name in ast.walk(cursor.test)
-                    if isinstance(name, ast.Name)
-                }
+                return {name.id for name in ast.walk(cursor.test) if isinstance(name, ast.Name)}
         return set()
 
     expected_guard = {
@@ -409,11 +367,7 @@ def test_bitemporal_migration_adds_columns_only_when_absent() -> None:
         and node.func.attr in expected_guard
     ]
     assert calls, "the revision no longer creates the bitemporal schema"
-    unguarded = [
-        call.func.attr
-        for call in calls
-        if expected_guard[call.func.attr] not in enclosing_if_names(call)
-    ]
+    unguarded = [call.func.attr for call in calls if expected_guard[call.func.attr] not in enclosing_if_names(call)]
     assert not unguarded, (
         f"{unguarded} in {path.name} run without first checking the live "
         "schema; on a fresh database `0001` has already created the columns "
@@ -430,9 +384,7 @@ def test_no_migration_downgrade_destroys_schema_or_data() -> None:
     the later repair migrations already adopted the opposite policy. Keep every
     revision — old and new — on the same non-destructive side of that line.
     """
-    violations = {
-        path.name: sorted(_downgrade_violations(path)) for path in _revision_files()
-    }
+    violations = {path.name: sorted(_downgrade_violations(path)) for path in _revision_files()}
     violations = {name: items for name, items in violations.items() if items}
     assert not violations, (
         "destructive downgrade operations found; replace them with no-op "

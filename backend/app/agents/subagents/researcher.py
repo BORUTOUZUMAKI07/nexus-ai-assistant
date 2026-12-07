@@ -46,6 +46,7 @@ Cost discipline, in priority order:
   turn, and each optional stage checks that its call still fits *before*
   making it, so the cap can never be spent into an over-budget call.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -132,7 +133,52 @@ _PREFERRED_DOMAIN = re.compile(
 #: Labels too short/ordinary to be a domain in running prose ("e.g", file
 #: extensions like "str.py" still match, which is harmless -- the check is only
 #: whether results from that host should be ranked first).
-_DOMAIN_TLDS = frozenset({"com", "org", "net", "io", "gov", "edu", "co", "uk", "us", "dev", "app", "ai", "info", "ca", "de", "fr", "in", "jp", "au", "nl", "ru", "ch", "se", "no", "es", "it", "br", "mx", "za", "tv", "me", "cc", "news", "media", "blog", "fm", "sh", "xyz", "tech", "online", "site", "page"})
+_DOMAIN_TLDS = frozenset(
+    {
+        "com",
+        "org",
+        "net",
+        "io",
+        "gov",
+        "edu",
+        "co",
+        "uk",
+        "us",
+        "dev",
+        "app",
+        "ai",
+        "info",
+        "ca",
+        "de",
+        "fr",
+        "in",
+        "jp",
+        "au",
+        "nl",
+        "ru",
+        "ch",
+        "se",
+        "no",
+        "es",
+        "it",
+        "br",
+        "mx",
+        "za",
+        "tv",
+        "me",
+        "cc",
+        "news",
+        "media",
+        "blog",
+        "fm",
+        "sh",
+        "xyz",
+        "tech",
+        "online",
+        "site",
+        "page",
+    }
+)
 
 
 def _preferred_domain(topic: str) -> str | None:
@@ -347,9 +393,7 @@ class ResearcherSubagent:
         try:
             return await web_search_service.search(query, max_results=max(per_query, 1))
         except Exception as exc:
-            logger.warning(
-                "researcher_search_failed", error_type=type(exc).__name__, query_length=len(query)
-            )
+            logger.warning("researcher_search_failed", error_type=type(exc).__name__, query_length=len(query))
             return []
 
     async def _gather_evidence(
@@ -520,9 +564,7 @@ class ResearcherSubagent:
         # provider never returned a single URL from it -- which is exactly how
         # "what is the top story on reuters.com" ended up with YouTube sources.
         preferred = _preferred_domain(topic)
-        if preferred and not any(
-            _host_matches(q, preferred) or preferred in q.lower() for q in subqueries
-        ):
+        if preferred and not any(_host_matches(q, preferred) or preferred in q.lower() for q in subqueries):
             scoped = _clean_query(f"site:{preferred} {topic}")
             if scoped:
                 subqueries = [*subqueries, scoped]
@@ -555,9 +597,7 @@ class ResearcherSubagent:
             f"Synthesize findings on the following query based on these retrieved sources:\n\n"
             f"Topic: {topic}\n\nSources:\n{context}"
         )
-        response = await self._ask(
-            RESEARCHER_SYSTEM_PROMPT, synthesis_prompt, settings.RESEARCH_SYNTHESIS_MAX_TOKENS
-        )
+        response = await self._ask(RESEARCHER_SYSTEM_PROMPT, synthesis_prompt, settings.RESEARCH_SYNTHESIS_MAX_TOKENS)
 
         logger.info(
             "researcher_completed",

@@ -10,6 +10,7 @@ Each outcome is forced without touching the network or a database:
 ``_dispatch`` is stubbed for the success/error cases, and lifecycle-hook
 verdicts come from a seeded registry snapshot (same technique as test_hooks).
 """
+
 import uuid
 
 import pytest
@@ -82,9 +83,7 @@ async def test_blocked_pre_envelope_contract(monkeypatch):
 
     monkeypatch.setattr(tool_gateway, "_dispatch", spy_dispatch)
 
-    result = await tool_gateway.execute_tool(
-        "web_search", {"query": "x"}, user_id=uuid.uuid4(), is_user_approved=True
-    )
+    result = await tool_gateway.execute_tool("web_search", {"query": "x"}, user_id=uuid.uuid4(), is_user_approved=True)
     assert result["status"] == "blocked"
     assert set(result) == BLOCKED_KEYS
     assert result["message"] == "denied by policy"
@@ -137,6 +136,7 @@ async def test_blocked_post_envelope_contract(monkeypatch):
 @pytest.mark.asyncio
 async def test_error_envelope_contract(monkeypatch):
     """A failing dispatch is surfaced as an error envelope, never a hang."""
+
     async def boom(tool_name, arguments):
         raise RuntimeError("simulated dispatch failure")
 

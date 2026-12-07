@@ -24,6 +24,7 @@ without the mechanism. It is kept as the `template` mode and as the fail-open
 fallback, because "cheap, no model call, and definitely returns text" is the
 right answer when generation is unavailable.
 """
+
 import asyncio
 import re
 from typing import cast
@@ -41,8 +42,21 @@ MAX_VARIANTS = 3
 MAX_HYDE_CHARS = 600
 
 _CODE_TOKENS = {
-    "code", "function", "def", "import", "class", "return", "api", "endpoint",
-    "json", "http", "sql", "query", "regex", "cli", "flag",
+    "code",
+    "function",
+    "def",
+    "import",
+    "class",
+    "return",
+    "api",
+    "endpoint",
+    "json",
+    "http",
+    "sql",
+    "query",
+    "regex",
+    "cli",
+    "flag",
 }
 _CODE_PATTERN = re.compile(r"[{}();=\[\]<>`]|\\[\\/]|\.\w{1,5}(?=\s|$)")
 _QUESTION_WORDS = {"what", "how", "why", "which", "explain", "define", "when", "where", "who"}
@@ -90,11 +104,7 @@ class QueryRewriterService(IRewriter):
         self._mode = (mode or settings.RAG_HYDE_MODE or "template").strip().lower()
         self._model = model or settings.RAG_HYDE_MODEL
         self._max_tokens = max_tokens if max_tokens is not None else settings.RAG_HYDE_MAX_TOKENS
-        self._timeout = (
-            timeout_seconds
-            if timeout_seconds is not None
-            else settings.RAG_HYDE_TIMEOUT_SECONDS
-        )
+        self._timeout = timeout_seconds if timeout_seconds is not None else settings.RAG_HYDE_TIMEOUT_SECONDS
 
     async def rewrite(self, query: str) -> list[str]:
         """Return 2-4 retrieval variants for the user query, HyDE included if earned."""
@@ -243,12 +253,15 @@ class QueryRewriterService(IRewriter):
         completion = getattr(self._llm, "completion", None)
         if completion is None:
             raise TypeError("injected llm client exposes no completion()")
-        return cast(str, await completion(
-            messages=messages,
-            model=self._model,
-            temperature=0.3,
-            max_tokens=self._max_tokens,
-        ))
+        return cast(
+            str,
+            await completion(
+                messages=messages,
+                model=self._model,
+                temperature=0.3,
+                max_tokens=self._max_tokens,
+            ),
+        )
 
     def _clean(self, raw: object) -> str:
         """Normalise model output to a single searchable paragraph.

@@ -9,6 +9,7 @@ succeeded or failed.
 These tests use fakes so they run without Postgres or Docker; the state-machine
 tests in ``test_post_answer_outbox.py`` own the database behaviour.
 """
+
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -170,9 +171,7 @@ async def test_final_failure_records_dead_letter_not_retried(monkeypatch):
     async def _handler(_session, _payload):
         raise RuntimeError("permanent failure")
 
-    worker, _task, succeeded, failed = _prepare(
-        monkeypatch, metrics, _handler, attempts=5, max_attempts=5
-    )
+    worker, _task, succeeded, failed = _prepare(monkeypatch, metrics, _handler, attempts=5, max_attempts=5)
 
     assert await worker.process_one(None) is True
 

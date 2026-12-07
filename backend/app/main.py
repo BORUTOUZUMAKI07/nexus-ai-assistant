@@ -2,6 +2,7 @@
 Main FastAPI Application Entrypoint for Nexus AI Assistant.
 Configures Lifespan, CORS, Middleware, FastMCP SSE Mount, and API v1 Routes.
 """
+
 import asyncio
 import os
 import sys
@@ -247,9 +248,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             pong = await redis_client.ping()
             logger.info("redis_connection_verified", pong=pong)
         except Exception as exc:
-            logger.warning(
-                "redis_offline_continuing_in_degraded_mode", error_type=type(exc).__name__
-            )
+            logger.warning("redis_offline_continuing_in_degraded_mode", error_type=type(exc).__name__)
 
     async def _ensure_qdrant_collection() -> None:
         try:
@@ -298,9 +297,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                         count = await UserRepository(session).decay_stale_memories(batch_limit=500)
                         from backend.app.domain.memory.repository import MemoryRepository
 
-                        canonical_count = await MemoryRepository(session).decay_and_archive(
-                            batch_limit=500
-                        )
+                        canonical_count = await MemoryRepository(session).decay_and_archive(batch_limit=500)
                         if count or canonical_count:
                             logger.info(
                                 "periodic_memory_decay_run",
@@ -348,9 +345,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 except asyncio.CancelledError:
                     break
                 except Exception as exc:  # pragma: no cover - service is fail-open
-                    logger.warning(
-                        "run_reaper_loop_failed", error_type=type(exc).__name__
-                    )
+                    logger.warning("run_reaper_loop_failed", error_type=type(exc).__name__)
                 await asyncio.sleep(settings.RUN_REAPER_INTERVAL_SECONDS)
 
         reaper_task = asyncio.create_task(_run_periodic_run_reaper())
@@ -364,9 +359,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
             while True:
                 try:
-                    reaped = await reconcile_purge_tasks(
-                        session_factory=async_session_factory
-                    )
+                    reaped = await reconcile_purge_tasks(session_factory=async_session_factory)
                     if reaped:
                         logger.info("erasure_purge_sweep_run", attempted=reaped)
                 except asyncio.CancelledError:
@@ -706,7 +699,7 @@ async def nexus_exception_handler(request: Request, exc: NexusException):
 # internal server error occurred": three endpoints down, the operator told to
 # contact support, and no way to tell drift from a code bug without the logs.
 _SCHEMA_ERROR_PATTERNS = (
-    "does not exist",              # missing column / relation
+    "does not exist",  # missing column / relation
     "UndefinedColumnError",
     "UndefinedTableError",
 )
@@ -798,6 +791,7 @@ async def health_check():
             return ensure_embedding_backend_available()
         except EmbeddingsUnavailableError:
             return "unavailable"
+
     from backend.app.infrastructure.database.schema_sync import RECONCILE_STATE
     from backend.app.services.runs.executor import PERSIST_STATE
 

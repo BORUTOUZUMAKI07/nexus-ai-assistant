@@ -3,6 +3,7 @@ Context Compiler and Attention Budget Compactor.
 Implements sliding-window conversation compaction, token budgeting,
 and summary preservation to prevent context overflow.
 """
+
 import re
 from typing import Any
 
@@ -149,9 +150,7 @@ class ContextCompiler:
         """
         Compress older messages into a concise factual summary.
         """
-        conversation_transcript = "\n".join(
-            [f"{m.role.upper()}: {m.content}" for m in messages_to_compress]
-        )
+        conversation_transcript = "\n".join([f"{m.role.upper()}: {m.content}" for m in messages_to_compress])
 
         prompt = (
             "Summarize the key facts, user preferences, decisions, and outcomes from this conversation snippet. "
@@ -171,9 +170,7 @@ class ContextCompiler:
         # Prose for the gist, extracted state for the facts a summary drops.
         # `pairs` rather than the raw rows: the tail is role-aware, and a deleted
         # message must not reappear in it.
-        tail = _state_tail(
-            [(m.role, m.content or "") for m in messages_to_compress]
-        )
+        tail = _state_tail([(m.role, m.content or "") for m in messages_to_compress])
         return f"{summary.strip()}{tail}"
 
     async def compile_context(
@@ -213,12 +210,18 @@ class ContextCompiler:
 
         # If we have older messages that overflowed the budget, generate an episodic summary
         if messages_to_compress:
-            logger.info("compacting_conversation_context", compressed_count=len(messages_to_compress), kept_count=len(kept_messages))
+            logger.info(
+                "compacting_conversation_context",
+                compressed_count=len(messages_to_compress),
+                kept_count=len(kept_messages),
+            )
             summary = await self.summarize_messages(messages_to_compress, model=model)
-            formatted_messages.append({
-                "role": "system",
-                "content": f"[Previous Conversation Summary]: {summary}",
-            })
+            formatted_messages.append(
+                {
+                    "role": "system",
+                    "content": f"[Previous Conversation Summary]: {summary}",
+                }
+            )
 
         for msg in kept_messages:
             formatted_messages.append({"role": msg.role, "content": msg.content})
@@ -239,9 +242,7 @@ class ContextCompiler:
         if isinstance(msg, dict):
             return str(msg.get("role", "user")), str(msg.get("content", ""))
         msg_type = getattr(msg, "type", None)
-        role = {"human": "user", "ai": "assistant"}.get(
-            msg_type if isinstance(msg_type, str) else "", "user"
-        )
+        role = {"human": "user", "ai": "assistant"}.get(msg_type if isinstance(msg_type, str) else "", "user")
         return role, str(getattr(msg, "content", "") or "")
 
     def _usable_tokens(self, system_prompt: str, model: str) -> int:
@@ -350,9 +351,7 @@ class ContextCompiler:
                 compress.insert(0, msg)
         return keep, compress, used
 
-    async def summarize_agent_history(
-        self, messages: list[Any], model: str = "llama-3.3-70b-versatile"
-    ) -> str:
+    async def summarize_agent_history(self, messages: list[Any], model: str = "llama-3.3-70b-versatile") -> str:
         """Summarise graph history into a dense episodic block.
 
         Overload-safe: summarisation is an optimisation, so any provider failure

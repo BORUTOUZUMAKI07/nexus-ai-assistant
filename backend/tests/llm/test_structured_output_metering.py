@@ -5,6 +5,7 @@ never calls ``charge_tokens`` (that lives in ``LiteLLMService.complete``), so
 every structured call -- including the artifact classifier -- was invisible to
 ``AGENT_LOOP_TOKEN_BUDGET``.
 """
+
 import ast
 from pathlib import Path
 
@@ -62,9 +63,7 @@ def test_the_production_client_is_built_on_the_metered_wrapper():
     calls = [
         n
         for n in ast.walk(ast.parse(src))
-        if isinstance(n, ast.Call)
-        and isinstance(n.func, ast.Attribute)
-        and n.func.attr == "from_litellm"
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "from_litellm"
     ]
     assert calls, "structured output must build an instructor client"
     arg = calls[0].args[0]

@@ -2,6 +2,7 @@
 Unit tests for the response cache (exact-normalized query replay).
 Uses a fake cache service so no Redis connection is required.
 """
+
 import json
 
 import pytest
@@ -60,8 +61,14 @@ async def test_cache_key_scoped_by_prompt_variant():
 @pytest.mark.asyncio
 async def test_variant_flip_never_reuses_previous_variant_answer(cache):
     await cache.set(
-        "u1", "model-a", "What is 2+2", "4 (default).",
-        tokens_input=1, tokens_output=1, cost_usd=0.0, prompt_variant="default",
+        "u1",
+        "model-a",
+        "What is 2+2",
+        "4 (default).",
+        tokens_input=1,
+        tokens_output=1,
+        cost_usd=0.0,
+        prompt_variant="default",
     )
     # Different variant → cache miss even though user+model+query match.
     assert await cache.get("u1", "model-a", "What is 2+2", prompt_variant="concise") is None
@@ -83,7 +90,9 @@ async def test_get_returns_none_when_disabled(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_set_get_roundtrip(cache):
-    await cache.set("u1", "model-a", "What is the capital of France?", "Paris.", tokens_input=5, tokens_output=1, cost_usd=0.0001)
+    await cache.set(
+        "u1", "model-a", "What is the capital of France?", "Paris.", tokens_input=5, tokens_output=1, cost_usd=0.0001
+    )
     payload = await cache.get("u1", "model-a", "what IS the capital of france ?")
     assert payload is not None
     assert payload["content"] == "Paris."

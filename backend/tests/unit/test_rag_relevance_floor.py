@@ -9,6 +9,7 @@ an unrelated chunk in the same knowledge base. `top_n=5` was treated as a
 promise of five chunks rather than a budget, so after reranking nothing removed
 a passage the cross-encoder had scored at effectively zero.
 """
+
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -30,10 +31,7 @@ class _FakeRanker:
 
     def rerank(self, request):  # noqa: ANN001 - mirrors FlashRank's signature
         passages = request.passages if hasattr(request, "passages") else []
-        results = [
-            {"meta": p["meta"], "score": self._scores.get(p["text"], 0.0)}
-            for p in passages
-        ]
+        results = [{"meta": p["meta"], "score": self._scores.get(p["text"], 0.0)} for p in passages]
         return sorted(results, key=lambda r: r["score"], reverse=True)
 
 
@@ -61,9 +59,7 @@ async def test_rerank_drops_chunks_below_the_relevance_floor(monkeypatch):
 async def test_relevance_floor_is_configurable_and_can_be_disabled(monkeypatch):
     """RAG_MIN_RERANK_SCORE=0 restores keep-everything, which is the escape hatch."""
     candidates = [_chunk("good"), _chunk("bad")]
-    monkeypatch.setattr(
-        reranking, "_get_ranker", lambda _model: _FakeRanker({"good": 0.9, "bad": 0.01})
-    )
+    monkeypatch.setattr(reranking, "_get_ranker", lambda _model: _FakeRanker({"good": 0.9, "bad": 0.01}))
     monkeypatch.setattr(settings, "RAG_MIN_RERANK_SCORE", 0.0)
 
     out = await RerankingService().rerank(query="q", candidates=candidates, top_n=5)
@@ -116,8 +112,14 @@ async def test_dense_threshold_is_applied_before_fusion(monkeypatch):
 
 def _cites() -> list[RAGCitation]:
     return [
-        RAGCitation(file_id=uuid4(), filename="live-verify.md", chunk_index=0, score=1.0,
-                    content_snippet="The launch code for Project Halcyon is ORBIT-77.", metadata={})
+        RAGCitation(
+            file_id=uuid4(),
+            filename="live-verify.md",
+            chunk_index=0,
+            score=1.0,
+            content_snippet="The launch code for Project Halcyon is ORBIT-77.",
+            metadata={},
+        )
     ]
 
 

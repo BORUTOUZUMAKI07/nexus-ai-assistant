@@ -7,6 +7,7 @@ parameter. The spend meter then falls back to a chars/4 estimate while the logs
 claim usage was reported. Gate the parameter on LiteLLM's own capability table
 and fail closed when that table cannot be read.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -64,9 +65,7 @@ def _isolate_spend(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.asyncio
 async def test_supported_provider_gets_include_usage(monkeypatch):
-    monkeypatch.setattr(
-        lc.litellm, "get_supported_openai_params", lambda **_kwargs: ["stream", "stream_options"]
-    )
+    monkeypatch.setattr(lc.litellm, "get_supported_openai_params", lambda **_kwargs: ["stream", "stream_options"])
     _isolate_spend(monkeypatch)
     router = _CapturingRouter()
 
@@ -77,9 +76,7 @@ async def test_supported_provider_gets_include_usage(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_unsupported_provider_does_not_get_include_usage(monkeypatch):
-    monkeypatch.setattr(
-        lc.litellm, "get_supported_openai_params", lambda **_kwargs: ["stream", "temperature"]
-    )
+    monkeypatch.setattr(lc.litellm, "get_supported_openai_params", lambda **_kwargs: ["stream", "temperature"])
     _isolate_spend(monkeypatch)
     router = _CapturingRouter()
 
@@ -91,9 +88,7 @@ async def test_unsupported_provider_does_not_get_include_usage(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("probe_result", [None, [], RuntimeError("capability table down")])
 @pytest.mark.parametrize("model", ["fast_chat", "vision_analysis"])
-async def test_unknown_or_failed_capability_probe_fails_closed(
-    monkeypatch, probe_result, model
-):
+async def test_unknown_or_failed_capability_probe_fails_closed(monkeypatch, probe_result, model):
     def _probe(**_kwargs):
         if isinstance(probe_result, Exception):
             raise probe_result
@@ -126,8 +121,5 @@ async def test_capability_probe_reads_the_group_primary_model(monkeypatch):
 
 
 async def _stream(service: lc.LiteLLMService, model: str) -> None:
-    chunks = [
-        chunk
-        async for chunk in service.astream(messages=[{"role": "user", "content": "hi"}], model=model)
-    ]
+    chunks = [chunk async for chunk in service.astream(messages=[{"role": "user", "content": "hi"}], model=model)]
     assert chunks == ["hi"]

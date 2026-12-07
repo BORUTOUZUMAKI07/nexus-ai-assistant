@@ -88,6 +88,7 @@ async def reset_redis(redis_url: str):
     print(f"\n[Reset] Flushing Redis keys: {redis_url.split('@')[-1] if '@' in redis_url else redis_url}")
     try:
         import redis.asyncio as aioredis
+
         r = aioredis.from_url(redis_url)
         # Flush DB or scan keys
         await r.flushdb()

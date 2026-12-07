@@ -12,6 +12,7 @@ and model + provider error parity) with a documented limitations block.
 All aggregation is column-select + in-Python grouping so it runs identically
 against the fake session in tests and Postgres in production.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -26,9 +27,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 logger = structlog.get_logger(__name__)
 
 _HELPFUL_FEEDBACK = {"thumbs_up", "thumbs_down"}
-_POPULAR_TOP_FRACTION = 0.4          # top 40% by volume counts as "popular"
-_HELPFUL_GAP = 0.10                  # flag when popular slice lags overall helpful rate by >10pp
-_ERROR_RATE_FLOOR = 0.15             # provider error-rate parity flag threshold
+_POPULAR_TOP_FRACTION = 0.4  # top 40% by volume counts as "popular"
+_HELPFUL_GAP = 0.10  # flag when popular slice lags overall helpful rate by >10pp
+_ERROR_RATE_FLOOR = 0.15  # provider error-rate parity flag threshold
 
 
 @dataclass
@@ -109,9 +110,7 @@ class SliceService:
         for rank, sl in enumerate(ranked):
             popularity_bucket = _popularity_bucket(rank, len(ranked))
             helpful_rate = (
-                round(sum(helpful.get(sl.model, [])) / len(helpful[sl.model]), 4)
-                if helpful.get(sl.model)
-                else None
+                round(sum(helpful.get(sl.model, [])) / len(helpful[sl.model]), 4) if helpful.get(sl.model) else None
             )
             flags: list[str] = []
             if (
@@ -155,7 +154,9 @@ class SliceService:
                 "requests": total_volume,
                 "error_rate": round(total_errors / total_volume, 4) if total_volume else 0.0,
                 "helpful_rate": round(overall_helpful, 4) if overall_helpful is not None else None,
-                "avg_latency_ms": round(sum(sl.avg_latency_ms for sl in slices.values()) / len(slices), 1) if slices else 0.0,
+                "avg_latency_ms": round(sum(sl.avg_latency_ms for sl in slices.values()) / len(slices), 1)
+                if slices
+                else 0.0,
                 "combined_cost_usd": round(sum(sl.cost for sl in slices.values()), 4),
                 "cache_hit_rate": (
                     round(

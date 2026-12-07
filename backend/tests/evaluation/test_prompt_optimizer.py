@@ -1,6 +1,7 @@
 """
 Unit tests for the automated prompt-optimization loop (propose → score → promote).
 """
+
 import pytest
 from backend.app.domain.optimization.models import PromptOptimizationRun
 from backend.app.services.prompts.optimizer import (
@@ -60,9 +61,7 @@ async def test_promoted_candidate_is_not_truncated():
         judge=await _judge_with({BASELINE: 0.5, long_candidate: 0.9}),
     )
 
-    run = await svc.run(
-        fake, prompt_key="chat_system_prompt", baseline_prompt=BASELINE, cases=CASES
-    )
+    run = await svc.run(fake, prompt_key="chat_system_prompt", baseline_prompt=BASELINE, cases=CASES)
 
     assert run.accepted_variant == long_candidate
     assert len(run.accepted_variant) > 500
@@ -136,7 +135,7 @@ async def test_empty_proposal_still_completes_with_baseline():
 def test_parse_candidates_json_and_fallback():
     assert _parse_candidates('{"candidates": ["one", "two"]}') == ["one", "two"]
     assert _parse_candidates('["a", "b"]') == ["a", "b"]
-    assert _parse_candidates("```json\n[\"x\"]\n```") == ["x"]
+    assert _parse_candidates('```json\n["x"]\n```') == ["x"]
     assert _parse_candidates("") == []
 
 

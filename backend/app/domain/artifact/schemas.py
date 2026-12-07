@@ -1,6 +1,7 @@
 """
 Pydantic Schemas for Artifact Domain (Pydantic V2 Standard).
 """
+
 from datetime import datetime
 from uuid import UUID
 

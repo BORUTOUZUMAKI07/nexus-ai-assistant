@@ -10,6 +10,7 @@ Fail-open policy, per the app-wide convention: an unavailable support service
 singleton task lock, where a store outage *skips* this cycle — double-running a
 periodic job is worse than skipping one beat, and the next beat retries anyway.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -183,9 +184,7 @@ class IdempotencyGuard:
         if not client_key.strip():
             return True
         try:
-            return bool(
-                await self._cache.set_if_absent(self._key(scope, user_id, client_key), "1", ttl_seconds)
-            )
+            return bool(await self._cache.set_if_absent(self._key(scope, user_id, client_key), "1", ttl_seconds))
         except Exception as exc:
             logger.warning("idempotency_check_failed_fail_open", scope=scope, error=str(exc))
             return True

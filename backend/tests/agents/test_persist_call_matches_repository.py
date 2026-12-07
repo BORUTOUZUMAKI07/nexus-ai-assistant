@@ -20,6 +20,7 @@ This test closes that seam by reading the call the executor actually makes, so
 adding a keyword on one side without the other fails here rather than in
 production.
 """
+
 from __future__ import annotations
 
 import ast

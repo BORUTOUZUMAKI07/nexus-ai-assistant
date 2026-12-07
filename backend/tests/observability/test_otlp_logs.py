@@ -7,6 +7,7 @@ the New Relic ingest key). Tests are hermetic: the OTLP HTTP exporter class is
 replaced with an in-memory fake, so no network ever happens and the rest of
 the SDK pipeline (handler → provider → batch processor) still runs for real.
 """
+
 import importlib.util
 import logging
 

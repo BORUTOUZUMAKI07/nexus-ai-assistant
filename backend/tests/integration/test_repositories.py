@@ -3,6 +3,7 @@
 These cover JSONB and ARRAY column round-trips plus the aggregate/rollup
 code paths that the pure unit mock-suite cannot exercise against a real DB.
 """
+
 import uuid
 
 import pytest
@@ -180,9 +181,7 @@ async def test_conversation_update_clears_a_nullable_column(db_session, test_use
 @pytest.mark.asyncio
 async def test_tool_repo_schema_and_call_roundtrip(db_session, test_user):
     repo = ToolRepository(db_session)
-    conv = await ConversationRepository(db_session).create(
-        user_id=test_user.id, title="Tool Repo Chat"
-    )
+    conv = await ConversationRepository(db_session).create(user_id=test_user.id, title="Tool Repo Chat")
     tool = await repo.register_tool(
         name="web_search",
         description="Search the web",

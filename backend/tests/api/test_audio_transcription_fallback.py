@@ -9,6 +9,7 @@ symptom recorded for the chat providers under some VPNs — took STT down on its
 own while chat survived. These tests pin the fallback to Gemini, and pin that
 it does not fire when it should not.
 """
+
 from __future__ import annotations
 
 import base64
@@ -128,9 +129,7 @@ async def test_the_fallback_reads_the_audio_the_primary_already_consumed(monkeyp
     raw = b"\x1aE\xdf\xa3the-actual-audio"
     await litellm_client.ai_client.transcribe_audio(_audio(data=raw))
 
-    file_data = next(
-        p for p in captured["messages"][0]["content"] if p["type"] == "file"
-    )["file"]["file_data"]
+    file_data = next(p for p in captured["messages"][0]["content"] if p["type"] == "file")["file"]["file_data"]
     assert base64.b64decode(file_data.split(";base64,")[1]) == raw
 
 

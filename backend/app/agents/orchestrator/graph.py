@@ -8,6 +8,7 @@ Assembles the complete state graph with:
 
 Reference: https://langchain-ai.github.io/langgraph/how-tos/persistence_postgres/
 """
+
 from __future__ import annotations
 
 import os
@@ -95,9 +96,7 @@ async def model_router_node(state: ExecutionState) -> dict:
         "model_reason": decision.reason,
         "model_estimated_cost_usd": decision.estimated_cost_usd,
         "execution_mode": (
-            EXECUTION_MODE_SIMPLE_CHAT
-            if should_take_simple_chat_fast_path(state)
-            else EXECUTION_MODE_FULL
+            EXECUTION_MODE_SIMPLE_CHAT if should_take_simple_chat_fast_path(state) else EXECUTION_MODE_FULL
         ),
     }
 
@@ -126,14 +125,10 @@ async def _maybe_compact(messages: list) -> dict | None:
     older = messages[:-_COMPACT_KEEP_LAST]
     recent = messages[-_COMPACT_KEEP_LAST:]
 
-    older_text = "\n".join(
-        f"{m.type}: {getattr(m, 'content', '')[:200]}"
-        for m in older
-    )
+    older_text = "\n".join(f"{m.type}: {getattr(m, 'content', '')[:200]}" for m in older)
     summary_prompt = (
         "Summarize this conversation history into a compact paragraph (max 200 words). "
-        "Preserve key facts, decisions, and unresolved questions:\n\n"
-        + older_text[:4000]
+        "Preserve key facts, decisions, and unresolved questions:\n\n" + older_text[:4000]
     )
 
     # Build the summary using a fast model call. If it fails, skip compaction
@@ -154,12 +149,11 @@ async def _maybe_compact(messages: list) -> dict | None:
         )
         return None
 
-    summary_msg = (
-        f"[Conversation summary of {len(older)} earlier turns: {summary}]"
-    )
+    summary_msg = f"[Conversation summary of {len(older)} earlier turns: {summary}]"
 
     # Replace older messages with the summary, keep recent window
     from langchain_core.messages import SystemMessage
+
     new_messages = [
         SystemMessage(content=summary_msg),
         *recent,
@@ -724,10 +718,7 @@ def get_graph() -> Any:
     Prefer importing `orchestrator_graph` at module level for convenience.
     """
     if _compiled_graph is None:
-        raise RuntimeError(
-            "orchestrator_graph not initialised. "
-            "Ensure lifespan_graph() is used in FastAPI lifespan."
-        )
+        raise RuntimeError("orchestrator_graph not initialised. Ensure lifespan_graph() is used in FastAPI lifespan.")
     return _compiled_graph
 
 

@@ -74,7 +74,7 @@ class ConsumerWebhookVerifier:
             raise ContractViolationError(f"signature header not in sha256=<hex> form: {sig_header!r}")
 
         expected = hmac.new(self._secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(sig_header[len("sha256="):], expected):
+        if not hmac.compare_digest(sig_header[len("sha256=") :], expected):
             raise ContractViolationError("signature does not match raw body")
 
         try:
@@ -130,7 +130,11 @@ def _deliver_one(secret: str = "s3cret", payload: dict | None = None) -> tuple[t
     fake = FakeSession()
     fake.seed(
         WebhookEndpoint,
-        [WebhookEndpoint(user_id=user, url="https://hook.example/cb", secret=secret, events=["message.completed"], is_active=True)],
+        [
+            WebhookEndpoint(
+                user_id=user, url="https://hook.example/cb", secret=secret, events=["message.completed"], is_active=True
+            )
+        ],
     )
     recorder = RawRecordingSender()
     svc = WebhookService(fake, http_sender=recorder)

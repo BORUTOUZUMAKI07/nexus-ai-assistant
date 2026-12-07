@@ -8,6 +8,7 @@ Endpoint surface (all owner-scoped):
   POST   /artifacts/{artifact_id}/versions   write a new version (keeps prior)
   DELETE /artifacts/{artifact_id}            delete artifact + all versions
 """
+
 from uuid import UUID
 
 from backend.app.api.deps import (

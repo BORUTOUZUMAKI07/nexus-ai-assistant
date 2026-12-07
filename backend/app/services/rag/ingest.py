@@ -4,6 +4,7 @@ Handles text extraction across multiple formats (text, markdown, PDF, code, JSON
 semantic chunking, dual-vector generation (dense + sparse BM25),
 Qdrant vector indexing, and relational chunk persistence.
 """
+
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -106,9 +107,7 @@ class IngestionService:
         # Sanitize control bytes that would fail a UTF-8 DB column / JSONB.
         return text.replace("\x00", "")
 
-    async def extract_text_with_vision(
-        self, file_path: Path, mime_type: str | None = None
-    ) -> str:
+    async def extract_text_with_vision(self, file_path: Path, mime_type: str | None = None) -> str:
         """Text extraction, with a vision fallback for image-only PDFs.
 
         ``extract_text`` reads a PDF's text layer; a scanned/image-only PDF has
@@ -131,9 +130,7 @@ class IngestionService:
         try:
             vision_text = await pdf_vision.extract_text_from_pdf(file_path)
         except Exception as exc:
-            logger.warning(
-                "pdf_vision_fallback_failed", path=str(file_path), error=str(exc)
-            )
+            logger.warning("pdf_vision_fallback_failed", path=str(file_path), error=str(exc))
             return text
         if len(vision_text.strip()) > len(text.strip()):
             logger.info(
@@ -180,7 +177,9 @@ class IngestionService:
         try:
             text_content = await self.extract_text_with_vision(file_path)
             if not text_content.strip():
-                await repo.update_status(file_id, status="failed", error_message="Empty file or no readable text extracted")
+                await repo.update_status(
+                    file_id, status="failed", error_message="Empty file or no readable text extracted"
+                )
                 return {"status": "failed", "reason": "empty_content", "chunks": 0}
 
             # A single document must not be able to decide this process's memory
@@ -244,29 +243,33 @@ class IngestionService:
                 sparse_dict = self._retriever.generate_sparse_vector(c.content)
                 point_id = str(uuid4())
 
-                points.append({
-                    "id": point_id,
-                    "vector": {
-                        "dense": dense_vec,
-                        "sparse": sparse_dict,
-                    },
-                    "payload": {
-                        "content": c.content,
-                        "chunk_index": c.chunk_index,
-                        "file_id": str(file_id),
-                        "filename": filename,
-                        "user_id": str(user_id),
-                        **c.metadata,
-                    },
-                })
+                points.append(
+                    {
+                        "id": point_id,
+                        "vector": {
+                            "dense": dense_vec,
+                            "sparse": sparse_dict,
+                        },
+                        "payload": {
+                            "content": c.content,
+                            "chunk_index": c.chunk_index,
+                            "file_id": str(file_id),
+                            "filename": filename,
+                            "user_id": str(user_id),
+                            **c.metadata,
+                        },
+                    }
+                )
 
-                chunks_data.append({
-                    "chunk_index": c.chunk_index,
-                    "content": c.content,
-                    "token_count": c.token_count,
-                    "metadata": c.metadata,
-                    "qdrant_point_id": point_id,
-                })
+                chunks_data.append(
+                    {
+                        "chunk_index": c.chunk_index,
+                        "content": c.content,
+                        "token_count": c.token_count,
+                        "metadata": c.metadata,
+                        "qdrant_point_id": point_id,
+                    }
+                )
 
             # 1. Save chunks to relational database
             await repo.add_chunks(file_id, chunks_data)
@@ -321,7 +324,9 @@ class IngestionService:
         try:
             text_content = await self.extract_text_with_vision(file_path)
             if not text_content.strip():
-                await repo.update_status(file_id, status="failed", error_message="Empty file or no readable text extracted")
+                await repo.update_status(
+                    file_id, status="failed", error_message="Empty file or no readable text extracted"
+                )
                 return {"status": "failed", "reason": "empty_content", "chunks": 0}
 
             # Idempotent retry: drop any partial chunks/vectors from an earlier run.
@@ -366,9 +371,7 @@ class IngestionService:
                 parent_row = parent_row_by_index.get(parent.chunk_index)
                 for child in group["children"]:
                     embedded_text = (
-                        f"{child.contextual_prefix}\n{child.content}"
-                        if child.contextual_prefix
-                        else child.content
+                        f"{child.contextual_prefix}\n{child.content}" if child.contextual_prefix else child.content
                     )
                     child_items.append((parent, parent_row, child, embedded_text))
 
@@ -387,37 +390,41 @@ class IngestionService:
                 sparse_dict = self._retriever.generate_sparse_vector(embedded_text)
                 point_id = str(uuid4())
 
-                points.append({
-                    "id": point_id,
-                    "vector": {
-                        "dense": dense_vec,
-                        "sparse": sparse_dict,
-                    },
-                    "payload": {
-                        "content": child.content,
-                        "contextual_prefix": child.contextual_prefix,
-                        "embedded_text": embedded_text,
-                        "chunk_index": child.chunk_index + child_offset,
-                        "file_id": str(file_id),
-                        "filename": filename,
-                        "user_id": str(user_id),
-                        "is_parent": False,
-                        "parent_chunk_id": str(parent_row.id) if parent_row else None,
-                        "parent_chunk_content": parent.content,
-                        **child.metadata,
-                    },
-                })
+                points.append(
+                    {
+                        "id": point_id,
+                        "vector": {
+                            "dense": dense_vec,
+                            "sparse": sparse_dict,
+                        },
+                        "payload": {
+                            "content": child.content,
+                            "contextual_prefix": child.contextual_prefix,
+                            "embedded_text": embedded_text,
+                            "chunk_index": child.chunk_index + child_offset,
+                            "file_id": str(file_id),
+                            "filename": filename,
+                            "user_id": str(user_id),
+                            "is_parent": False,
+                            "parent_chunk_id": str(parent_row.id) if parent_row else None,
+                            "parent_chunk_content": parent.content,
+                            **child.metadata,
+                        },
+                    }
+                )
 
-                chunks_data.append({
-                    "chunk_index": child.chunk_index + child_offset,
-                    "content": child.content,
-                    "token_count": child.token_count,
-                    "metadata": child.metadata,
-                    "qdrant_point_id": point_id,
-                    "parent_chunk_id": parent_row.id if parent_row else None,
-                    "is_parent": False,
-                    "contextual_prefix": child.contextual_prefix,
-                })
+                chunks_data.append(
+                    {
+                        "chunk_index": child.chunk_index + child_offset,
+                        "content": child.content,
+                        "token_count": child.token_count,
+                        "metadata": child.metadata,
+                        "qdrant_point_id": point_id,
+                        "parent_chunk_id": parent_row.id if parent_row else None,
+                        "is_parent": False,
+                        "contextual_prefix": child.contextual_prefix,
+                    }
+                )
                 child_count += 1
 
             await repo.add_chunks(file_id, chunks_data)
@@ -449,7 +456,9 @@ class IngestionService:
             try:
                 await self._vector_store.delete_by_filter(filter_conditions={"file_id": str(file_id)})
             except Exception as cleanup_exc:
-                logger.warning("parent_child_ingestion_failed_cleanup_error", file_id=str(file_id), error=str(cleanup_exc))
+                logger.warning(
+                    "parent_child_ingestion_failed_cleanup_error", file_id=str(file_id), error=str(cleanup_exc)
+                )
             await repo.update_status(file_id, status="failed", error_message=str(exc))
             return {"status": "failed", "error": str(exc), "chunks": 0}
 

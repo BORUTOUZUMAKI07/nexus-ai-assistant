@@ -26,6 +26,7 @@ Deliberately no new dependency. Every signal here is a string heuristic over
 text we already hold, so this costs microseconds and cannot itself fail the
 hot path.
 """
+
 from __future__ import annotations
 
 import re
@@ -85,30 +86,30 @@ _SHELL_ONLY = re.compile(
 #: surrogates, the private use area, and unassigned code points. Those only
 #: appear when bytes were decoded as text when they were never text.
 _TEXT_ALLOWED = (
-    "\x09\x0a\x0d"          # tab, newline, carriage return
-    "\x20-\x7e"             # printable ASCII
-    "\xa0-\xff"             # Latin-1 supplement: e-acute, u-umlaut, n-tilde
-    "\u0100-\u024f"         # Latin extended-A/B
-    "\u0370-\u03ff"         # Greek
-    "\u0400-\u04ff"         # Cyrillic
-    "\u0590-\u05ff"         # Hebrew
-    "\u0600-\u06ff"         # Arabic
-    "\u0900-\u097f"         # Devanagari
-    "\u0e00-\u0e7f"         # Thai
-    "\u0300-\u036f"         # combining diacritical marks
-    "\u2000-\u206f"         # general punctuation: em dash, curly quotes
-    "\u20a0-\u20bf"         # currency symbols
-    "\u2190-\u21ff"         # arrows
-    "\u2200-\u22ff"         # mathematical operators
-    "\u2460-\u24ff"         # enclosed alphanumerics
-    "\u3000-\u303f"         # CJK symbols and punctuation
-    "\u3040-\u30ff"         # Japanese kana
-    "\u3400-\u4dbf"         # CJK extension A
-    "\u4e00-\u9fff"         # CJK unified ideographs
-    "\uac00-\ud7af"         # Hangul syllables
-    "\ufb00-\ufdff"         # Hebrew/Arabic presentation forms
-    "\ufeff"                # byte-order mark
-    "\uff00-\uffef"         # halfwidth and fullwidth forms
+    "\x09\x0a\x0d"  # tab, newline, carriage return
+    "\x20-\x7e"  # printable ASCII
+    "\xa0-\xff"  # Latin-1 supplement: e-acute, u-umlaut, n-tilde
+    "\u0100-\u024f"  # Latin extended-A/B
+    "\u0370-\u03ff"  # Greek
+    "\u0400-\u04ff"  # Cyrillic
+    "\u0590-\u05ff"  # Hebrew
+    "\u0600-\u06ff"  # Arabic
+    "\u0900-\u097f"  # Devanagari
+    "\u0e00-\u0e7f"  # Thai
+    "\u0300-\u036f"  # combining diacritical marks
+    "\u2000-\u206f"  # general punctuation: em dash, curly quotes
+    "\u20a0-\u20bf"  # currency symbols
+    "\u2190-\u21ff"  # arrows
+    "\u2200-\u22ff"  # mathematical operators
+    "\u2460-\u24ff"  # enclosed alphanumerics
+    "\u3000-\u303f"  # CJK symbols and punctuation
+    "\u3040-\u30ff"  # Japanese kana
+    "\u3400-\u4dbf"  # CJK extension A
+    "\u4e00-\u9fff"  # CJK unified ideographs
+    "\uac00-\ud7af"  # Hangul syllables
+    "\ufb00-\ufdff"  # Hebrew/Arabic presentation forms
+    "\ufeff"  # byte-order mark
+    "\uff00-\uffef"  # halfwidth and fullwidth forms
 )
 _MOJIBAKE = re.compile("[^" + _TEXT_ALLOWED + "]")
 
@@ -233,18 +234,14 @@ def classify_content(
     # because a raw PDF fails every one of them anyway, and naming it
     # precisely is more actionable than "looks like noise".
     if _PDF_SIGNATURE in raw[:1024] or "application/pdf" in content_type.lower():
-        return ContentVerdict(
-            False, "unprocessed_pdf", "PDF was not converted to text"
-        )
+        return ContentVerdict(False, "unprocessed_pdf", "PDF was not converted to text")
     if "\x00" in raw[:2048]:
         return ContentVerdict(False, "binary_content", "body contains null bytes")
 
     visible = _visible_text(raw)
     lowered = visible.lower()
     if not lowered.strip():
-        return ContentVerdict(
-            False, "no_visible_text", "markup only, no readable text"
-        )
+        return ContentVerdict(False, "no_visible_text", "markup only, no readable text")
 
     # Block / challenge pages. The whole document must be short, otherwise a
     # legitimate article that happens to quote "403 Forbidden" in a body
@@ -252,9 +249,7 @@ def classify_content(
     if len(visible) < 2000:
         for marker in _BLOCK_MARKERS:
             if marker in lowered:
-                return ContentVerdict(
-                    False, "block_page", f"interstitial marker: {marker!r}"
-                )
+                return ContentVerdict(False, "block_page", f"interstitial marker: {marker!r}")
 
     # Mojibake: mostly non-ASCII with no sentence structure.
     mojibake_ratio = len(_MOJIBAKE.findall(visible)) / max(1, len(visible))
@@ -269,9 +264,7 @@ def classify_content(
         return ContentVerdict(False, "navigation_shell", "only chrome text")
 
     if len(visible) < min_chars:
-        return ContentVerdict(
-            False, "too_short", f"{len(visible)} chars < {min_chars}"
-        )
+        return ContentVerdict(False, "too_short", f"{len(visible)} chars < {min_chars}")
 
     return ContentVerdict(True)
 

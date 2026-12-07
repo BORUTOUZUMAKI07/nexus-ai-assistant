@@ -1,6 +1,7 @@
 """
 Account lifecycle API — GDPR data export + right-to-erasure.
 """
+
 from datetime import UTC, datetime
 
 import structlog

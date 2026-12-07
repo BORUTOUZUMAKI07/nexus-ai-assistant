@@ -1,4 +1,5 @@
 """Prompt templates and skills endpoints integration tests."""
+
 import uuid
 
 import pytest
@@ -70,9 +71,7 @@ async def test_create_and_list_own_template(client, user_auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_public_templates_are_shared_private_are_not(
-    client, user_auth_headers
-):
+async def test_public_templates_are_shared_private_are_not(client, user_auth_headers):
     own = await client.post(
         "/api/v1/prompts/templates",
         json={"title": "Mine", "system_prompt": "My private boilerplate."},
@@ -182,16 +181,12 @@ async def test_parallel_first_loads_do_not_duplicate_starters(session_factory, t
 
     async def load():
         async with session_factory() as session:
-            return await PromptService(session).list_templates(
-                test_user.id, include_public=False
-            )
+            return await PromptService(session).list_templates(test_user.id, include_public=False)
 
     results = await asyncio.gather(load(), load(), load(), load())
 
     async with session_factory() as session:
-        rows = await PromptRepository(session).get_templates(
-            test_user.id, include_public=False
-        )
+        rows = await PromptRepository(session).get_templates(test_user.id, include_public=False)
 
     titles = [r.title for r in rows]
     assert len(titles) == 4, f"expected the four starters once, got {titles}"

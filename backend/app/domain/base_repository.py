@@ -7,6 +7,7 @@ Adheres strictly to SOLID principles:
 - Interface Segregation Principle (ISP): Focused interfaces for read, write, and lifecycle
 - Dependency Inversion Principle (DIP): High-level domain services depend on IBaseRepository abstractions
 """
+
 from abc import ABC, abstractmethod
 from typing import Any, Generic, TypeVar
 from uuid import UUID
@@ -43,9 +44,7 @@ class IBaseRepository(ABC, Generic[ModelType]):
         raise NotImplementedError
 
     @abstractmethod
-    async def update(
-        self, entity: ModelType, update_data: dict[str, Any], *, commit: bool = True
-    ) -> ModelType:
+    async def update(self, entity: ModelType, update_data: dict[str, Any], *, commit: bool = True) -> ModelType:
         """Update fields on an existing entity (``commit=False`` leaves the tx open)."""
         raise NotImplementedError
 
@@ -87,9 +86,7 @@ class BaseRepository(IBaseRepository[ModelType]):
             await self.session.flush()
         return entity
 
-    async def update(
-        self, entity: ModelType, update_data: dict[str, Any], *, commit: bool = True
-    ) -> ModelType:
+    async def update(self, entity: ModelType, update_data: dict[str, Any], *, commit: bool = True) -> ModelType:
         for key, value in update_data.items():
             if value is not None and hasattr(entity, key):
                 setattr(entity, key, value)

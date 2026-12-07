@@ -3,6 +3,7 @@ Graph Nodes for LangGraph Orchestration.
 Includes Bootstrap, Planner, Orchestrator, Subagent Dispatcher, Tool Execution (with HITL), and Synthesizer.
 Long-term memories from mem0 are injected into every prompt and saved after each response.
 """
+
 import asyncio
 import hashlib
 from typing import Any
@@ -68,10 +69,33 @@ logger = structlog.get_logger(__name__)
 # Short, instructional/conversational messages skip the planner LLM round-trip.
 # The orchestrator still routes research/code requests via a structured call.
 _STEP_TRIGGER_KEYWORDS = (
-    "write ", "search", "code", "analy", "summar", "compare", "generate",
-    "create", "build", "list ", "run ", "execute", "debug", "deploy",
-    "install", "what files", "read ", "show me", "update ", "web",
-    "research", "fetch", "lookup", "translat", "email", "draft", "fix",
+    "write ",
+    "search",
+    "code",
+    "analy",
+    "summar",
+    "compare",
+    "generate",
+    "create",
+    "build",
+    "list ",
+    "run ",
+    "execute",
+    "debug",
+    "deploy",
+    "install",
+    "what files",
+    "read ",
+    "show me",
+    "update ",
+    "web",
+    "research",
+    "fetch",
+    "lookup",
+    "translat",
+    "email",
+    "draft",
+    "fix",
 )
 
 
@@ -171,13 +195,11 @@ async def _mirror_memories_to_table(
         logger.warning("memory_mirror_failed_non_blocking", user_id=str(user_id), error=str(exc))
         return 0
 
+
 def _has_image_content(content: Any) -> bool:
     """Checks if message content has any image_url or image components."""
     if isinstance(content, list):
-        return any(
-            isinstance(part, dict) and part.get("type") in ("image_url", "image")
-            for part in content
-        )
+        return any(isinstance(part, dict) and part.get("type") in ("image_url", "image") for part in content)
     return False
 
 
@@ -488,10 +510,7 @@ async def _emit_answer_stream(response_text: str) -> None:
         # error, and swallowing it is the whole fail-open contract here.
         return
 
-    chunks = [
-        response_text[i : i + _STREAM_CHUNK_CHARS]
-        for i in range(0, len(response_text), _STREAM_CHUNK_CHARS)
-    ]
+    chunks = [response_text[i : i + _STREAM_CHUNK_CHARS] for i in range(0, len(response_text), _STREAM_CHUNK_CHARS)]
     pause = min(0.02, _STREAM_MAX_SECONDS / len(chunks))
     for piece in chunks:
         writer({"type": "text_delta", "content": piece})
@@ -560,9 +579,7 @@ async def bootstrap_node(state: AgentState) -> dict[str, Any]:
     conf = (config or {}).get("configurable", {})
     plan_preamble = str(conf.get("plan_preamble") or "").strip()
     _bind_run_spend_meter(state)
-    base_system_prompt = state.get("system_prompt") or (
-        _DEFAULT_SYSTEM_PROMPT
-    )
+    base_system_prompt = state.get("system_prompt") or (_DEFAULT_SYSTEM_PROMPT)
     if plan_preamble:
         # Plan mode: an approved plan was committed â€” the run must follow its
         # approved steps rather than plan from scratch (the preamble is the
@@ -595,9 +612,7 @@ async def bootstrap_node(state: AgentState) -> dict[str, Any]:
             # `bool(None)` is False, which would manufacture a failed verdict
             # for a run that never reaches the gate (an error or budget stop
             # ends right after this node) and show "LOW EVIDENCE" to the user.
-            None
-            if state.get("evidence_gate_passed") is None
-            else bool(state.get("evidence_gate_passed"))
+            None if state.get("evidence_gate_passed") is None else bool(state.get("evidence_gate_passed"))
         ),
         "revision_count": _coerce_int(state.get("revision_count"), 0),
         "critique": state.get("critique"),
@@ -691,9 +706,7 @@ async def planner_node(state: ExecutionState) -> dict[str, Any]:
                 include_semantic=not bool(memory_block),
             )
             if canonical_block:
-                memory_block = memory_integration.merge_blocks(
-                    memory_block, canonical_block
-                )
+                memory_block = memory_integration.merge_blocks(memory_block, canonical_block)
                 logger.info(
                     "canonical_memories_loaded_for_planner",
                     user_id=user_id,
@@ -710,19 +723,30 @@ async def planner_node(state: ExecutionState) -> dict[str, Any]:
     # dropped. The memory block loaded above is kept, so both still personalise;
     # only the multi-step machinery is skipped.
     if state.get("mode") == "fast" or should_bypass_agent_graph(state):
-        return {"plan": None, "current_step": 0, "user_memories": [memory_block] if memory_block else [], "recalled_memories": recalled_items, "memory_enabled": memory_enabled}
+        return {
+            "plan": None,
+            "current_step": 0,
+            "user_memories": [memory_block] if memory_block else [],
+            "recalled_memories": recalled_items,
+            "memory_enabled": memory_enabled,
+        }
 
     # Determine if planning is needed
     # Cheap pre-check: skip the planner LLM round-trip entirely for short,
     # instructional/conversational messages (the orchestrator still routes
     # research/code via a structured call). Prevents a redundant model call
     # (~5-25s on free-tier) for every ordinary chat turn.
-    _short_instruction = (
-        len(last_user_msg) <= 400
-        and not any(tok in last_user_msg.lower() for tok in _STEP_TRIGGER_KEYWORDS)
+    _short_instruction = len(last_user_msg) <= 400 and not any(
+        tok in last_user_msg.lower() for tok in _STEP_TRIGGER_KEYWORDS
     )
     if _short_instruction:
-        return {"plan": None, "current_step": 0, "user_memories": [memory_block] if memory_block else [], "recalled_memories": recalled_items, "memory_enabled": memory_enabled}
+        return {
+            "plan": None,
+            "current_step": 0,
+            "user_memories": [memory_block] if memory_block else [],
+            "recalled_memories": recalled_items,
+            "memory_enabled": memory_enabled,
+        }
 
     plan_prompt = (
         f"Analyze this user request:\n'{last_user_msg}'\n\n"
@@ -737,11 +761,23 @@ async def planner_node(state: ExecutionState) -> dict[str, Any]:
     )
 
     if "DIRECT" in plan_response.upper():
-        return {"plan": None, "current_step": 0, "user_memories": [memory_block] if memory_block else [], "recalled_memories": recalled_items, "memory_enabled": memory_enabled}
+        return {
+            "plan": None,
+            "current_step": 0,
+            "user_memories": [memory_block] if memory_block else [],
+            "recalled_memories": recalled_items,
+            "memory_enabled": memory_enabled,
+        }
 
     steps = [line.strip() for line in plan_response.split("\n") if line.strip()]
     logger.info("planner_generated_steps", step_count=len(steps))
-    return {"plan": steps, "current_step": 0, "user_memories": [memory_block] if memory_block else [], "recalled_memories": recalled_items, "memory_enabled": memory_enabled}
+    return {
+        "plan": steps,
+        "current_step": 0,
+        "user_memories": [memory_block] if memory_block else [],
+        "recalled_memories": recalled_items,
+        "memory_enabled": memory_enabled,
+    }
 
 
 # â”€â”€ ARQ: Attentive Reasoning Query flags â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -768,7 +804,6 @@ User request: {query}
 
 Respond with ONLY the JSON object and nothing else.
 """
-
 
 
 class _ArqFlags(BaseModel):
@@ -954,15 +989,19 @@ async def subagent_dispatcher_node(state: AgentState) -> dict[str, Any]:
             # did NOT run it. Queue it so ``tool_node`` raises the HITL interrupt;
             # it executes only after a human approves. This is what makes the
             # approval card reachable from ordinary chat, not just mode="code".
-            pending.append({
-                "name": "execute_python",
-                "arguments": {"code": code[:20000]},
-            })
+            pending.append(
+                {
+                    "name": "execute_python",
+                    "arguments": {"code": code[:20000]},
+                }
+            )
         elif mode == "code" and code:
-            pending.append({
-                "name": "execute_python",
-                "arguments": {"code": code[:20000]},
-            })
+            pending.append(
+                {
+                    "name": "execute_python",
+                    "arguments": {"code": code[:20000]},
+                }
+            )
 
     return {"subagent_outputs": outputs, "pending_tool_calls": pending}
 
@@ -989,10 +1028,7 @@ async def tool_node(state: AgentState) -> dict[str, Any]:
                 {
                     "tool_name": str(call.get("name") or ""),
                     "status": "denied",
-                    "error": (
-                        "Tool execution denied: this run has no authenticated "
-                        "user identity."
-                    ),
+                    "error": ("Tool execution denied: this run has no authenticated user identity."),
                 }
                 for call in pending
             ],
@@ -1020,8 +1056,7 @@ async def tool_node(state: AgentState) -> dict[str, Any]:
             decision_raw = request_human_approval(
                 tool_name=tool_name,
                 arguments=args,
-                reason=approval_reason
-                or "This tool call requires explicit user confirmation before proceeding.",
+                reason=approval_reason or "This tool call requires explicit user confirmation before proceeding.",
             )
             decision: dict[str, Any] = decision_raw or {}
             approved = bool(
@@ -1202,9 +1237,7 @@ async def critic_grader_node(state: AgentState) -> dict[str, Any]:
 
     # 3. CRAG routing: queue web search for the tool node on weak grounding
     if needs_web_search:
-        update["pending_tool_calls"] = [
-            {"name": "web_search", "arguments": {"query": query, "max_results": 5}}
-        ]
+        update["pending_tool_calls"] = [{"name": "web_search", "arguments": {"query": query, "max_results": 5}}]
     else:
         update["pending_tool_calls"] = []
 
@@ -1216,7 +1249,6 @@ async def critic_grader_node(state: AgentState) -> dict[str, Any]:
         needs_web_search=needs_web_search,
     )
     return update
-
 
 
 # How much of one prompt assembly is persisted into the checkpoint. The transcript
@@ -1291,9 +1323,7 @@ def _build_assembly_trace(
         return {"error": str(exc)[:200], "selected_count": 0, "dropped_count": 0}
 
 
-def _build_prompt_snapshot(
-    messages: list[dict[str, Any]], model: str
-) -> dict[str, Any]:
+def _build_prompt_snapshot(messages: list[dict[str, Any]], model: str) -> dict[str, Any]:
     """Record what the model will actually be shown on this turn.
 
     "Model-visible means logged": anything the model can see must be
@@ -1308,9 +1338,7 @@ def _build_prompt_snapshot(
     that this happened, so a reader never mistakes the snapshot for the whole
     prompt.
     """
-    entries = [
-        (str(m.get("role", "user")), str(m.get("content") or "")) for m in messages
-    ]
+    entries = [(str(m.get("role", "user")), str(m.get("content") or "")) for m in messages]
     total_chars = sum(len(content) for _, content in entries)
     system_text = entries[0][1] if entries and entries[0][0] == "system" else ""
 
@@ -1384,11 +1412,7 @@ def _rewrite_evidence_blocks(
     rebuilt: list[str] = []
     for entry in context_additions:
         block = next(
-            (
-                name
-                for heading, name in _EVIDENCE_BLOCK_HEADINGS.items()
-                if entry.startswith(heading)
-            ),
+            (name for heading, name in _EVIDENCE_BLOCK_HEADINGS.items() if entry.startswith(heading)),
             None,
         )
         if block is None:
@@ -1409,14 +1433,7 @@ def _rewrite_evidence_blocks(
         if tag_end == -1 or tag_end > close:
             rebuilt.append(entry)
             continue
-        rebuilt.append(
-            entry[: tag_end + 1]
-            + "\n"
-            + payload
-            + "\n"
-            + close_tag
-            + entry[close + len(close_tag):]
-        )
+        rebuilt.append(entry[: tag_end + 1] + "\n" + payload + "\n" + close_tag + entry[close + len(close_tag) :])
     return "\n\n".join(rebuilt)
 
 
@@ -1454,9 +1471,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
     # exists on one branch is a latent NameError waiting for a refactor.
     _research_synthesis = ""
     if "researcher" in subagent_outputs:
-        _research_synthesis = str(
-            (subagent_outputs.get("researcher") or {}).get("synthesis") or ""
-        ).strip()
+        _research_synthesis = str((subagent_outputs.get("researcher") or {}).get("synthesis") or "").strip()
         if _research_synthesis:
             # The directive travels WITH the evidence rather than only at the
             # tail of the system prompt. A model that reads "you cannot access
@@ -1483,9 +1498,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
     # user's turn stays the prompt.
     tot_synthesis = str(state.get("tot_synthesis") or "").strip()
     if tot_synthesis:
-        context_additions.append(
-            "### Reasoning Plan (Tree of Thoughts):\n" + tot_synthesis
-        )
+        context_additions.append("### Reasoning Plan (Tree of Thoughts):\n" + tot_synthesis)
 
     if "coder" in subagent_outputs:
         coder_res = subagent_outputs["coder"]
@@ -1501,9 +1514,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
             body = f"```python\n{coder_res.get('code')}\n```"
             if stdout:
                 body += f"\nStdout: {stdout}"
-            context_additions.append(
-                "### Executed Code & Output:\n" + _wrap_untrusted("coder", body)
-            )
+            context_additions.append("### Executed Code & Output:\n" + _wrap_untrusted("coder", body))
 
     # Blended grounding: local RAG citations + any CRAG web-search tool results.
     # All text pulled from stored/scraped documents is untrusted reference data.
@@ -1542,9 +1553,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
             # A HITL rejection is a fact about the turn the answer has to
             # acknowledge; without this the model would answer as if nothing
             # happened and the user would see an answer that ignored their "no".
-            approval_notes.append(
-                f"- The user rejected '{tool_name}': {r.get('error') or 'no reason given'}."
-            )
+            approval_notes.append(f"- The user rejected '{tool_name}': {r.get('error') or 'no reason given'}.")
             continue
         if tool_name in ("execute_python", "execute_python_code"):
             # Sandbox execution (often the HITL-approved path). Its stdout/error
@@ -1553,12 +1562,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
             result = r.get("result")
             result = result if isinstance(result, dict) else {}
             out = result.get("stdout") or ""
-            err = (
-                result.get("error")
-                or result.get("stderr")
-                or (r.get("error") if status == "error" else "")
-                or ""
-            )
+            err = result.get("error") or result.get("stderr") or (r.get("error") if status == "error" else "") or ""
             if out:
                 sandbox_blocks.append(f"Stdout:\n{str(out)[:1500]}")
             if err:
@@ -1581,7 +1585,9 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
             "### Sandbox Execution Result:\n" + _wrap_untrusted("sandbox", "\n".join(sandbox_blocks))
         )
     if web_blocks:
-        context_additions.append("### Web Search Results (CRAG supplement):\n" + _wrap_untrusted("web_search", "\n".join(web_blocks)))
+        context_additions.append(
+            "### Web Search Results (CRAG supplement):\n" + _wrap_untrusted("web_search", "\n".join(web_blocks))
+        )
     if approval_notes:
         context_additions.append("### Tool Approvals:\n" + "\n".join(approval_notes))
 
@@ -1642,7 +1648,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                     f"score={float(c.get('score') or 0.0):.2f}) "
                     f"{str(c.get('content_snippet') or '')[:600]}"
                 ),
-                item_id=str(c.get("chunk_id") or c.get("id") or f"rag-{i+1}"),
+                item_id=str(c.get("chunk_id") or c.get("id") or f"rag-{i + 1}"),
                 metadata={"ref": f"[{i + 1}]", "filename": c.get("filename")},
             )
         _evidence(
@@ -1661,7 +1667,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 source="web_search",
                 content=block[:1200],
                 status="unverified",
-                item_id=f"web-{idx+1}",
+                item_id=f"web-{idx + 1}",
                 metadata={"kind": "web_result"},
             )
         for idx, block in enumerate(sandbox_blocks):
@@ -1670,7 +1676,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 section="tool_results",
                 source="tool_result",
                 content=block[:1200],
-                item_id=f"sandbox-{idx+1}",
+                item_id=f"sandbox-{idx + 1}",
                 metadata={"kind": "sandbox"},
             )
         for idx, note in enumerate(approval_notes):
@@ -1679,7 +1685,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 section="tool_results",
                 source="tool_result",
                 content=note[:500],
-                item_id=f"approval-{idx+1}",
+                item_id=f"approval-{idx + 1}",
                 metadata={"kind": "approval"},
             )
         for idx, mem in enumerate(user_memories or []):
@@ -1688,7 +1694,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 section="current_facts",
                 source="memory",
                 content=str(mem)[:1500],
-                item_id=f"memory-{idx+1}",
+                item_id=f"memory-{idx + 1}",
                 metadata={"kind": "memory_block"},
             )
         if _evidence_items:
@@ -1697,23 +1703,13 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 max_tokens=context_compiler.get_max_context(settings.DEFAULT_MODEL),
                 reserve_tokens=context_compiler.reserve_completion_tokens,
             )
-            _assembled = _asm.assemble(
-                _evidence_items, system_prompt="", user_request=""
-            )
+            _assembled = _asm.assemble(_evidence_items, system_prompt="", user_request="")
             # Only rewrite when a duplicate/conflict was actually resolved. A
             # plain turn stays byte-for-byte stable, and a token-budget trim
             # alone must not silently remove evidence from the prompt blocks.
-            _drop_reasons = {
-                str(d.get("reason") or "")
-                for d in (_assembled.trace.get("dropped") or [])
-            }
-            if (
-                _drop_reasons & {"duplicate", "duplicate_conflict"}
-                or _assembled.trace.get("conflicts")
-            ):
-                extra_context = _rewrite_evidence_blocks(
-                    context_additions, _assembled
-                )
+            _drop_reasons = {str(d.get("reason") or "") for d in (_assembled.trace.get("dropped") or [])}
+            if _drop_reasons & {"duplicate", "duplicate_conflict"} or _assembled.trace.get("conflicts"):
+                extra_context = _rewrite_evidence_blocks(context_additions, _assembled)
     except Exception as _asm_exc:
         logger.warning("synthesizer_evidence_assembly_failed", error=str(_asm_exc))
 
@@ -1801,9 +1797,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                             user_id,
                             _episodic,
                             conversation_id=state.get("conversation_id"),
-                            source_message_ids=(
-                                _message_id_of(m) for m in _funnel["summary_input"]
-                            ),
+                            source_message_ids=(_message_id_of(m) for m in _funnel["summary_input"]),
                             carried_state={
                                 "task_type": state.get("task_type"),
                                 "mode": state.get("mode"),
@@ -1819,9 +1813,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                         # Say what was omitted. A silent drop reads to the model as
                         # "this is the whole conversation", which is how a summarised
                         # turn confidently contradicts an earlier one.
-                        _episodic = (
-                            f"({_funnel['dropped']} earlier message(s) omitted) " + _episodic
-                        )
+                        _episodic = f"({_funnel['dropped']} earlier message(s) omitted) " + _episodic
                     final_messages.append(
                         {
                             "role": "system",
@@ -1872,15 +1864,15 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 content=str(c.get("content_snippet") or "")[:1200],
                 status="current",
                 created_at=None,
-                item_id=str(c.get("chunk_id") or c.get("id") or f"rag-{i+1}"),
+                item_id=str(c.get("chunk_id") or c.get("id") or f"rag-{i + 1}"),
                 metadata={
-                    "ref": f"[{i+1}]",
+                    "ref": f"[{i + 1}]",
                     "filename": c.get("filename"),
                     "score": c.get("score"),
                 },
                 # Key on the chunk, not the filename: two chunks from one
                 # document are complementary, not conflicting.
-                conflict_key=str(c.get("chunk_id") or c.get("id") or f"rag-{i+1}"),
+                conflict_key=str(c.get("chunk_id") or c.get("id") or f"rag-{i + 1}"),
             )
         )
     if _research_synthesis:
@@ -1902,7 +1894,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 source="web_search",
                 content=block[:1200],
                 status="unverified",
-                item_id=f"web-{idx+1}",
+                item_id=f"web-{idx + 1}",
                 metadata={"kind": "web_result"},
             )
         )
@@ -1913,7 +1905,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 source="tool_result",
                 content=block[:1200],
                 status="current",
-                item_id=f"sandbox-{idx+1}",
+                item_id=f"sandbox-{idx + 1}",
                 metadata={"kind": "sandbox"},
             )
         )
@@ -1924,7 +1916,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 source="tool_result",
                 content=note[:500],
                 status="current",
-                item_id=f"approval-{idx+1}",
+                item_id=f"approval-{idx + 1}",
                 metadata={"kind": "approval"},
             )
         )
@@ -1937,7 +1929,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 source="memory",
                 content=str(mem)[:1500],
                 status="current",
-                item_id=f"memory-{idx+1}",
+                item_id=f"memory-{idx + 1}",
                 metadata={"kind": "memory_block"},
             )
         )
@@ -1979,10 +1971,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
         if _research_synthesis:
             return _research_synthesis
         if citations:
-            usable = [
-                c for c in citations
-                if isinstance(c, dict) and c.get("content_snippet")
-            ]
+            usable = [c for c in citations if isinstance(c, dict) and c.get("content_snippet")]
             best = max(usable, key=lambda c: float(c.get("score") or 0.0), default=None)
             if best is not None:
                 try:
@@ -2174,9 +2163,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                         "will be rejected."
                     )
                 else:
-                    names = ", ".join(
-                        str(c.get("filename")) for c in citations[:3] if isinstance(c, dict)
-                    )
+                    names = ", ".join(str(c.get("filename")) for c in citations[:3] if isinstance(c, dict))
                     correction = (
                         f"{draft_prompt}\n\n"
                         "[Correction \u2014 quote the retrieved documents, do not refuse]: the "
@@ -2211,9 +2198,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
             if max_revisions == 0:
                 response_text = draft
                 break
-            critique = await critic_subagent.evaluate(
-                user_request=last_user_content, candidate_response=draft
-            )
+            critique = await critic_subagent.evaluate(user_request=last_user_content, candidate_response=draft)
             if critique.get("error"):
                 # An unreviewed draft is better than a lost turn. Never feed the
                 # outage text into the revision loop as if it were feedback.
@@ -2306,9 +2291,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
         from backend.app.domain.file.schemas import RAGCitation
 
         try:
-            citations_models = [
-                RAGCitation(**c) if not isinstance(c, RAGCitation) else c for c in raw_citations
-            ]
+            citations_models = [RAGCitation(**c) if not isinstance(c, RAGCitation) else c for c in raw_citations]
             evidence_contexts.extend(c.content_snippet for c in citations_models)
         except Exception as exc:
             logger.warning("grounding_verification_skipped", error=str(exc))
@@ -2345,12 +2328,9 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
         from backend.app.services.confidence.service import confidence_service
 
         conf_citations = [
-            RAGCitation(**c) if not isinstance(c, RAGCitation) else c
-            for c in (state.get("citations") or [])
+            RAGCitation(**c) if not isinstance(c, RAGCitation) else c for c in (state.get("citations") or [])
         ]
-        confidence_decision = confidence_service.decide(
-            response_text, citations=conf_citations
-        )
+        confidence_decision = confidence_service.decide(response_text, citations=conf_citations)
         logger.info(
             "confidence_gate_evaluated_on_synthesis",
             confidence=confidence_decision["confidence"],
@@ -2417,8 +2397,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
     # content is None or empty string.  Provide a safe fallback instead.
     if not response_text or not response_text.strip():
         response_text = (
-            "I'm sorry, I wasn't able to generate a response at this moment. "
-            "Please try again or rephrase your request."
+            "I'm sorry, I wasn't able to generate a response at this moment. Please try again or rephrase your request."
         )
         logger.warning("synthesizer_empty_response_replaced_with_fallback")
 
@@ -2476,9 +2455,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
                 "plan": state.get("plan") or [],
                 "current_step": _coerce_int(state.get("current_step"), 0),
                 "tool_names": [
-                    str(r.get("tool_name") or "")
-                    for r in tool_results
-                    if isinstance(r, dict) and r.get("tool_name")
+                    str(r.get("tool_name") or "") for r in tool_results if isinstance(r, dict) and r.get("tool_name")
                 ],
                 "citation_count": len(citations),
                 "answer_model": answer_model,
@@ -2511,8 +2488,7 @@ async def synthesizer_node(state: AgentState) -> dict[str, Any]:
         # What actually answered (or the group's primary when the provider did
         # not report a model). The stream route reads this off the checkpoint to
         # tell the transcript which model produced the reply.
-        "answer_model": answer_model
-        or group_primary_model("vision_analysis" if is_vision else synthesis_group),
+        "answer_model": answer_model or group_primary_model("vision_analysis" if is_vision else synthesis_group),
         # The exact assembly this turn sent, so a later reader can explain the
         # answer instead of re-deriving it. See _build_prompt_snapshot.
         "prompt_snapshot": prompt_snapshot,

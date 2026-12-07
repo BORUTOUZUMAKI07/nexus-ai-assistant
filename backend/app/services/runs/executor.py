@@ -26,6 +26,7 @@ Two behaviours changed, both deliberately:
 imported the graph itself, that seam would silently stop intercepting and every
 such test would exercise the real graph instead (project guidelines §9.14).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -304,36 +305,30 @@ async def execute_run(
     # Independent of frame production: a long model call writes no frames, so
     # the writer's flush-based heartbeat cannot cover the case this exists for.
     heartbeat_task = asyncio.create_task(
-        _heartbeat_run(
-            run_id, session_factory, settings.RUN_HEARTBEAT_INTERVAL_SECONDS
-        ),
+        _heartbeat_run(run_id, session_factory, settings.RUN_HEARTBEAT_INTERVAL_SECONDS),
         name=f"nexus-run-heartbeat-{run_id}",
     )
     try:
         try:
             async with session_factory() as _byok_session:
-                _byok_token = bind_byok_keys(
-                    await load_user_byok_keys(_byok_session, user_id)
-                )
+                _byok_token = bind_byok_keys(await load_user_byok_keys(_byok_session, user_id))
         except Exception as exc:
-            logger.warning(
-                "byok_bind_failed", run_id=str(run_id), error_type=type(exc).__name__
-            )
+            logger.warning("byok_bind_failed", run_id=str(run_id), error_type=type(exc).__name__)
         async with trace_span(
             "agentic_stream",
             {"thread_id": config["configurable"]["thread_id"], "mode": mode, "user_id": str(user_id)},
         ):
             try:
-                async for frame, is_text in iter_graph_frames(
-                    graph, config=config, graph_input=graph_input
-                ):
+                async for frame, is_text in iter_graph_frames(graph, config=config, graph_input=graph_input):
                     await writer.emit(frame)
                     if is_text:
                         now = time.time()
                         if first_token_at is None and str(frame.get("content", "")):
                             first_token_at = now
                             metrics_collector.record_latency("run_ttft_ms", (now - start_time) * 1000.0)
-                            logger.info("answer_first_token", run_id=str(run_id), ttft_ms=round((now - start_time) * 1000.0, 2))
+                            logger.info(
+                                "answer_first_token", run_id=str(run_id), ttft_ms=round((now - start_time) * 1000.0, 2)
+                            )
                         if str(frame.get("content", "")):
                             pause_ms = (now - last_text_at) * 1000.0
                             if pause_ms > max_stream_pause_ms:
@@ -457,20 +452,14 @@ async def execute_run(
             # for round-trips per token.
             # The checkpoint round-trip is its own span; the frames it produced
             # are emitted later, under the same name with phase="emit".
-            async with trace_span(
-                "chat.post_run_frames", {"run_id": str(run_id), "phase": "read"}
-            ):
+            async with trace_span("chat.post_run_frames", {"run_id": str(run_id), "phase": "read"}):
                 post_run = await _post_run_frames(graph, config)
             citations = [f for f in post_run if f.get("type") == "citation"]
             # The model that actually answered, from the same checkpoint read.
             # The `model_info` frame is built from the graph's `answer_model`,
             # so the persisted row and the transcript's label cannot disagree.
             answer_model = next(
-                (
-                    str(f["model"])
-                    for f in post_run
-                    if f.get("type") == "model_info" and f.get("model")
-                ),
+                (str(f["model"]) for f in post_run if f.get("type") == "model_info" and f.get("model")),
                 None,
             )
 
@@ -479,22 +468,17 @@ async def execute_run(
             # emitted `done` with empty content, so the turn ended with no answer
             # and no error on screen. A run parked for HITL legitimately has no
             # text yet, so the interrupt frame excuses it.
-            parked_for_approval = any(
-                f.get("type") == "hitl_request" for f in post_run
-            )
+            parked_for_approval = any(f.get("type") == "hitl_request" for f in post_run)
             if not emitted_text.strip() and not parked_for_approval:
                 logger.warning("run_completed_without_answer", run_id=str(run_id))
-                async with trace_span(
-                    "chat.post_run_frames", {"run_id": str(run_id), "phase": "emit"}
-                ):
+                async with trace_span("chat.post_run_frames", {"run_id": str(run_id), "phase": "emit"}):
                     for frame in post_run:
                         await writer.emit(frame)
                 await writer.emit(
                     {
                         "type": "error",
                         "message": (
-                            "The model returned an empty answer for this turn. "
-                            "Nothing was saved; please try again."
+                            "The model returned an empty answer for this turn. Nothing was saved; please try again."
                         ),
                     }
                 )
@@ -530,9 +514,7 @@ async def execute_run(
             # compatibility, and report the tail honestly in its own field.
             bookkeeping_ms = (time.perf_counter() - bookkeeping_started) * 1000.0
 
-            async with trace_span(
-                "chat.post_run_frames", {"run_id": str(run_id), "phase": "emit"}
-            ):
+            async with trace_span("chat.post_run_frames", {"run_id": str(run_id), "phase": "emit"}):
                 for frame in post_run:
                     await writer.emit(frame)
 
@@ -546,11 +528,7 @@ async def execute_run(
                     "latency_ms": latency_ms,
                     "bookkeeping_ms": bookkeeping_ms,
                     "tokens": spend_meter.tokens if spend_meter else 0,
-                    "cost_usd": round(
-                        spend_meter.estimated_cost_usd, 6
-                    )
-                    if spend_meter
-                    else 0.0,
+                    "cost_usd": round(spend_meter.estimated_cost_usd, 6) if spend_meter else 0.0,
                 }
             )
             await _terminate(
@@ -610,9 +588,7 @@ async def _terminate(
         # The frames are durable and the run really is over; failing to record
         # that leaves a row stuck on "running", which is worse than the row is
         # worth. Log it loudly and tell subscribers anyway.
-        logger.error(
-            "run_finish_record_failed", run_id=str(run_id), error_type=type(exc).__name__
-        )
+        logger.error("run_finish_record_failed", run_id=str(run_id), error_type=type(exc).__name__)
     if writer.dropped:
         logger.warning(
             "run_completed_with_dropped_frames",
@@ -816,22 +792,28 @@ async def iter_graph_frames(
             # BFF cannot translate it without pushing a second `tool_call`
             # annotation for the same invocation (the client has no dedup), so
             # the honest fix is to not emit it.
-            yield {
-                "type": "tool_call",
-                "tool_name": tool_name,
-                "tool_input": tool_input,
-                "tool_call_id": run_ref,
-            }, False
+            yield (
+                {
+                    "type": "tool_call",
+                    "tool_name": tool_name,
+                    "tool_input": tool_input,
+                    "tool_call_id": run_ref,
+                },
+                False,
+            )
 
         elif kind == "on_tool_end":
             output = event.get("data", {}).get("output")
             run_ref = event.get("run_id")
             trimmed = str(output)[:TOOL_OUTPUT_LIMIT] if output else None
-            yield {
-                "type": "tool_result",
-                "tool_call_id": run_ref,
-                "result": trimmed,
-            }, False
+            yield (
+                {
+                    "type": "tool_result",
+                    "tool_call_id": run_ref,
+                    "result": trimmed,
+                },
+                False,
+            )
 
         elif kind == "on_custom_event":
             name = event.get("name", "")
@@ -1110,9 +1092,7 @@ async def _persist_reply(
         # Nothing was accumulated from the stream, so there is no answer to
         # store. Recorded rather than silent: this is the state that made a
         # live defect look like "persistence was never called".
-        PERSIST_STATE.update(
-            status="skipped_empty_text", error=None, run_id=str(run_id)
-        )
+        PERSIST_STATE.update(status="skipped_empty_text", error=None, run_id=str(run_id))
         logger.info("bookkeeping_finished", run_id=str(run_id))
         return None
     response_model = model or settings.DEFAULT_MODEL
@@ -1123,14 +1103,10 @@ async def _persist_reply(
     # explicit caller values -> bound meter -> answer estimate.
     meter = current_spend_meter()
     observed_run_tokens = (
-        run_total_tokens
-        if run_total_tokens is not None
-        else (meter.tokens if meter is not None else 0)
+        run_total_tokens if run_total_tokens is not None else (meter.tokens if meter is not None else 0)
     )
     observed_run_cost = (
-        run_cost_usd
-        if run_cost_usd is not None
-        else (meter.estimated_cost_usd if meter is not None else 0.0)
+        run_cost_usd if run_cost_usd is not None else (meter.estimated_cost_usd if meter is not None else 0.0)
     )
     try:
         async with session_factory() as session:
@@ -1147,18 +1123,14 @@ async def _persist_reply(
             # prompt -- and a cached count larger than the prompt it belongs to
             # is not a number anyone can act on.
             cached_tok = min(cached_tokens_seen(), prompt_tok)
-            cost_usd = cost_tracking_service.calculate_cost(
-                response_model, prompt_tok, comp_tok
-            )
+            cost_usd = cost_tracking_service.calculate_cost(response_model, prompt_tok, comp_tok)
             # Answer-only estimates are kept for provenance; the persisted rows
             # carry the run-level totals the meter observed, falling back to the
             # answer estimate when no meter was bound (unit tests, non-agent
             # paths). A zero meter is "not measured", never "spent nothing".
             answer_total_tokens = prompt_tok + comp_tok
             effective_total_tokens = observed_run_tokens or answer_total_tokens
-            effective_cost_usd = (
-                observed_run_cost if observed_run_cost > 0 else cost_usd
-            )
+            effective_cost_usd = observed_run_cost if observed_run_cost > 0 else cost_usd
             last_user = ""
             if user_messages:
                 last_user = _message_text(user_messages[-1])
@@ -1166,9 +1138,7 @@ async def _persist_reply(
                 last_user, emitted_text, prompt_tok + comp_tok, latency_ms
             )
 
-            async with trace_span(
-                "chat.persist.assistant_message", {"run_id": str(run_id)}
-            ):
+            async with trace_span("chat.persist.assistant_message", {"run_id": str(run_id)}):
                 assistant_msg = await conv_svc.add_message(
                     conversation_id=conversation_id,
                     role="assistant",

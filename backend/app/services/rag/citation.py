@@ -3,6 +3,7 @@ Citation and Grounding Service.
 Generates verifiable markdown citations ([1], [2]) linking assertions
 directly to retrieved document chunks and computes grounding verification scores.
 """
+
 import re
 from typing import Any
 
@@ -42,9 +43,7 @@ class CitationService:
             content = chunk.get("content", "").strip()
             file_id = chunk.get("file_id") or metadata.get("file_id")
 
-            formatted_context_blocks.append(
-                f"[{idx}] Source: {filename} (Section/Chunk {chunk_idx})\n{content}"
-            )
+            formatted_context_blocks.append(f"[{idx}] Source: {filename} (Section/Chunk {chunk_idx})\n{content}")
 
             structured_citations.append(
                 RAGCitation(

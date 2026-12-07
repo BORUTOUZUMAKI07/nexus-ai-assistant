@@ -4,14 +4,15 @@ Revision ID: 4289b5262252
 Revises: d4e5f6a7b8c9
 Create Date: 2026-10-14 21:46:55.970920
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
 import sqlmodel
 from alembic import op
 
-revision: str = '4289b5262252'
-down_revision: Union[str, None] = 'd4e5f6a7b8c9'
+revision: str = "4289b5262252"
+down_revision: Union[str, None] = "d4e5f6a7b8c9"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -40,7 +41,10 @@ def upgrade() -> None:
             sa.Column("description", sqlmodel.sql.sqltypes.AutoString(length=1000), nullable=True),
             sa.Column("created_at", sa.DateTime(), nullable=False),
             sa.Column("updated_at", sa.DateTime(), nullable=False),
-            sa.ForeignKeyConstraint(["user_id"], ["users.id"],),
+            sa.ForeignKeyConstraint(
+                ["user_id"],
+                ["users.id"],
+            ),
             sa.PrimaryKeyConstraint("id"),
         )
         op.create_index(op.f("ix_projects_id"), "projects", ["id"], unique=False)

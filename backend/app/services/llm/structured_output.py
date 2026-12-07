@@ -3,6 +3,7 @@ Structured Output Service using Instructor + Pydantic.
 Provides guaranteed type-safe responses, automated validation error retries,
 and partial JSON streaming capabilities.
 """
+
 from collections.abc import AsyncGenerator
 from typing import Any, TypeVar
 
@@ -33,10 +34,7 @@ async def _metered_router_acompletion(*args: Any, **kwargs: Any) -> Any:
     try:
         usage = getattr(response, "usage", None)
         if usage:
-            charge_tokens(
-                (getattr(usage, "prompt_tokens", 0) or 0)
-                + (getattr(usage, "completion_tokens", 0) or 0)
-            )
+            charge_tokens((getattr(usage, "prompt_tokens", 0) or 0) + (getattr(usage, "completion_tokens", 0) or 0))
     except Exception as exc:
         logger.warning("structured_output_metering_failed", error=str(exc))
     return response

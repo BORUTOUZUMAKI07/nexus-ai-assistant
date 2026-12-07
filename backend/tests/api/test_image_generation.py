@@ -352,9 +352,7 @@ async def test_the_route_passes_the_requested_dimensions_through(monkeypatch):
     )
     monkeypatch.setattr(images_mod, "image_generation_service", service)
 
-    out = await _call_route(
-        images_mod.ImageGenerationRequest(prompt="wide", width=512, height=256)
-    )
+    out = await _call_route(images_mod.ImageGenerationRequest(prompt="wide", width=512, height=256))
 
     assert service.calls == [{"prompt": "wide", "width": 512, "height": 256}]
     assert out["width"] == 512 and out["height"] == 256

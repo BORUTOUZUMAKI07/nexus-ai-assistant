@@ -10,6 +10,7 @@ Hermetic: every test that would export replaces the OTLP HTTP exporter with an
 in-memory fake (or injects an in-memory reader/exporter), so no network happens
 while the real SDK pipeline (provider → processor/instruments) still runs.
 """
+
 import asyncio
 import base64
 import importlib.util
@@ -23,9 +24,7 @@ from backend.app.services.observability import tracing as tracing_mod
 
 OTEL_INSTALLED = importlib.util.find_spec("opentelemetry.sdk") is not None
 
-requires_otel = pytest.mark.skipif(
-    not OTEL_INSTALLED, reason="[observability] extras not installed"
-)
+requires_otel = pytest.mark.skipif(not OTEL_INSTALLED, reason="[observability] extras not installed")
 
 
 def _set(name: str, value) -> None:
@@ -559,9 +558,7 @@ def test_placeholder_credentials_on_public_collector_warn_once(monkeypatch):
         otel.warn_if_placeholder_otlp_credentials()
         otel.warn_if_placeholder_otlp_credentials()
 
-        assert [event for event, _ in calls] == [
-            "otlp_credentials_look_like_placeholder"
-        ]
+        assert [event for event, _ in calls] == ["otlp_credentials_look_like_placeholder"]
         assert calls[0][1]["host"] == "nexus-otel-collector.onrender.com"
         assert calls[0][1]["password_length"] == len("nexus")
     finally:
@@ -584,9 +581,7 @@ def test_placeholder_credentials_on_public_collector_warn_once(monkeypatch):
         ("http://otel-collector:4318", "", ""),
     ],
 )
-def test_credentials_check_is_quiet_when_nothing_is_wrong(
-    endpoint, user, password, monkeypatch
-):
+def test_credentials_check_is_quiet_when_nothing_is_wrong(endpoint, user, password, monkeypatch):
     calls: list[str] = []
 
     class _Capture:

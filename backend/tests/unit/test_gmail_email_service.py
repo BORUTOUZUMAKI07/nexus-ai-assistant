@@ -80,9 +80,7 @@ async def test_gmail_send_exchanges_refresh_token_and_posts_a_raw_message(monkey
     )
     _install_client(monkeypatch, client)
 
-    result = await email_mod.EmailService().send(
-        "recipient@example.com", "Hello", "<p>HTML body</p>", "Plain body"
-    )
+    result = await email_mod.EmailService().send("recipient@example.com", "Hello", "<p>HTML body</p>", "Plain body")
 
     assert result == {"sent": True, "channel": "gmail"}
     assert [url for url, _ in client.calls] == [

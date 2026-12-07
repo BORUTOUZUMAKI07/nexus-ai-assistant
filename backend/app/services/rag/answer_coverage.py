@@ -29,6 +29,7 @@ Two deliberate limits:
   nothing and answer from nothing", and losing all evidence is the worse of the
   two errors.
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable

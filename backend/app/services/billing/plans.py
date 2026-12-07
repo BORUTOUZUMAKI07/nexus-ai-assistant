@@ -6,6 +6,7 @@ Plan Application Service — the plan-then-approve use case.
 approval" contract lives here). ``approve``/``reject`` transition a pending
 plan; only approved plans are surfaced to the agent path as execution guidance.
 """
+
 import re
 from typing import Awaitable, Callable
 from uuid import UUID
@@ -87,9 +88,7 @@ async def _default_planner(task: str, history: list) -> tuple[str, str | None, l
     text, send a single repair pass feeding the validation error back before
     falling through to the offline heuristic. Never raises.
     """
-    messages: list[dict[str, str]] = [
-        {"role": "system", "content": _PLANNER_SYSTEM_PROMPT}
-    ]
+    messages: list[dict[str, str]] = [{"role": "system", "content": _PLANNER_SYSTEM_PROMPT}]
     for msg in history[-6:]:
         role = "assistant" if getattr(msg, "role", "") == "assistant" else "user"
         messages.append({"role": role, "content": getattr(msg, "content", "") or ""})
@@ -152,9 +151,7 @@ class PlanService:
         self._planner = planner
 
     async def prepare_plan(self, conversation_id: UUID, user_id: UUID, task: str) -> Plan:
-        history = await ConversationRepository(self._session).get_messages(
-            conversation_id, limit=8
-        )
+        history = await ConversationRepository(self._session).get_messages(conversation_id, limit=8)
         title, summary, steps = await self._planner(task, history)
         plan = await self._repo.create_plan(
             conversation_id=conversation_id,
@@ -171,9 +168,7 @@ class PlanService:
         )
         return plan
 
-    async def list_plans(
-        self, conversation_id: UUID, user_id: UUID, limit: int = 20
-    ) -> list[Plan]:
+    async def list_plans(self, conversation_id: UUID, user_id: UUID, limit: int = 20) -> list[Plan]:
         return await self._repo.list_for_conversation(conversation_id, user_id, limit=limit)
 
     async def approve(self, plan_id: UUID, user_id: UUID) -> Plan:
@@ -181,9 +176,7 @@ class PlanService:
         if not plan:
             raise ResourceNotFoundError("Plan", str(plan_id))
         if plan.status != "pending":
-            raise ApprovalConsumedError(
-                f"Plan '{plan_id}' is already resolved (status={plan.status})."
-            )
+            raise ApprovalConsumedError(f"Plan '{plan_id}' is already resolved (status={plan.status}).")
         plan = await self._repo.update_status(plan, "approved")
         logger.info("plan_approved", plan_id=str(plan.id))
         return plan
@@ -193,9 +186,7 @@ class PlanService:
         if not plan:
             raise ResourceNotFoundError("Plan", str(plan_id))
         if plan.status != "pending":
-            raise ApprovalConsumedError(
-                f"Plan '{plan_id}' is already resolved (status={plan.status})."
-            )
+            raise ApprovalConsumedError(f"Plan '{plan_id}' is already resolved (status={plan.status}).")
         plan = await self._repo.update_status(plan, "rejected", reason=reason)
         logger.info("plan_rejected", plan_id=str(plan.id))
         return plan

@@ -11,6 +11,7 @@ produced a green-looking run that measured nothing:
    This machine runs other projects on that port, so a run drove another app's
    UI and would have reported its result as Nexus's.
 """
+
 from pathlib import Path
 
 CONFIG = Path(__file__).resolve().parents[3] / "frontend" / "playwright.config.ts"
@@ -32,17 +33,13 @@ def test_production_server_is_pinned_to_port_3000():
     assert 'url: "http://localhost:3000"' in config, (
         "the readiness url must be the same port the standalone server uses"
     )
-    assert 'baseURL: "http://localhost:3000"' in config, (
-        "tests must navigate to the pinned port, not a stale one"
-    )
+    assert 'baseURL: "http://localhost:3000"' in config, "tests must navigate to the pinned port, not a stale one"
     assert "-p 3000" not in config, (
         "the checked-in server command is `npm run start`; a stray `-p 3000` "
         "assertion here is stale harness code, not extra safety"
     )
     serve = (CONFIG.parent / "scripts" / "serve.js").read_text(encoding="utf-8")
-    assert 'env.PORT = "3000"' in serve, (
-        "the standalone server must default to the same port Playwright polls"
-    )
+    assert 'env.PORT = "3000"' in serve, "the standalone server must default to the same port Playwright polls"
 
 
 def test_an_existing_server_is_never_adopted():

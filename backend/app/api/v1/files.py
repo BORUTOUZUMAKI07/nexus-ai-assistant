@@ -3,6 +3,7 @@ Files and RAG API Router.
 Pure HTTP transport layer — delegates all file operations to FileService
 and all RAG search operations to RAGService (SRP + DIP).
 """
+
 from uuid import UUID
 
 import structlog
@@ -106,6 +107,7 @@ async def upload_file(
     try:
         if conversation_id is not None:
             from backend.app.domain.conversation.repository import ConversationRepository
+
             convo = await ConversationRepository(session).get_by_id(conversation_id, user_id=current_user.id)
             if not convo:
                 raise HTTPException(status_code=404, detail="Conversation not found")

@@ -6,6 +6,7 @@ rewrites of a prompt key, score each candidate against a golden case set,
 promote the winner if it beats the baseline, and persist the evidence trail
 (candidate scores, accepted variant, score deltas) for audit.
 """
+
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -27,15 +28,9 @@ class PromptOptimizationRun(SQLModel, table=True):
     status: str = Field(default="running")  # running | completed | failed
     candidate_count: int = Field(default=0)
     # Either the winning prompt text, or the literal "baseline" if none won.
-    accepted_variant: str | None = Field(
-        default=None, sa_column=Column(Text, nullable=True)
-    )
+    accepted_variant: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     baseline_score: float = Field(default=0.0)
     best_score: float = Field(default=0.0)
     average_score: float = Field(default=0.0)
-    details: dict[str, Any] = Field(
-        default_factory=dict, sa_column=Column(JSONB, nullable=False)
-    )
-    created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC).replace(tzinfo=None), index=True
-    )
+    details: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSONB, nullable=False))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None), index=True)

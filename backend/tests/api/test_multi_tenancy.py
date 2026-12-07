@@ -3,6 +3,7 @@ Unit tests for the multi-tenant isolation layer (T-07): per-org rate-limit
 keys, org attribution of usage/cost telemetry, and per-org rollup responses —
 all against in-memory fakes (no database, no network).
 """
+
 from uuid import uuid4
 
 import pytest
@@ -42,6 +43,7 @@ def _user(email="member@example.com") -> User:
 
 # ── org resolution ───────────────────────────────────────────────────────────
 
+
 def test_resolve_org_id_returns_first_membership():
     user_id, org_id = uuid4(), uuid4()
     fake = FakeSession()
@@ -69,6 +71,7 @@ def test_resolve_org_id_seed_org_flow():
 
 # ── per-org rate-limit keys ──────────────────────────────────────────────────
 
+
 def test_org_scoped_key_org_members_share_org_bucket():
     org_id = uuid4()
     key = org_scoped_key("tool.execute", uuid4(), org_id)
@@ -85,9 +88,7 @@ class _RecordingLimiter:
     def __init__(self):
         self.calls = []
 
-    async def check_rate_limit(
-        self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs
-    ):
+    async def check_rate_limit(self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs):
         self.calls.append((identifier, limit, window_seconds))
         return True, 30
 
@@ -136,6 +137,7 @@ async def test_rate_limit_org_scope_falls_back_to_user_key_without_org(monkeypat
 
 
 # ── usage/cost org attribution ───────────────────────────────────────────────
+
 
 def test_log_usage_persists_org_id():
     user_id, org_id = uuid4(), uuid4()

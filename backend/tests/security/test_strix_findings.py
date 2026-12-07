@@ -13,6 +13,7 @@ Phase 1 (auth) covers:
   * #9  TOTP codes were replayable within their window
   * #13 the username reached an HTML email body unescaped
 """
+
 import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -97,6 +98,7 @@ def _seeded_service() -> tuple[FakeSession, AuthService, User]:
 
 # ─── #2 logout must revoke the session server-side ───────────────────────────
 
+
 def test_logout_with_only_access_token_revokes_the_refresh_family(cache):
     """A client that sends only an Authorization header still ends its session.
 
@@ -164,6 +166,7 @@ def test_logout_route_returns_401_when_nothing_is_revoked(monkeypatch):
 
 # ─── #3 settings mass-assignment ─────────────────────────────────────────────
 
+
 def test_settings_update_rejects_reserved_two_factor_keys():
     """A client write may not carry server-managed 2FA state."""
     for key in ("two_factor_enabled", "two_factor_last_counter"):
@@ -188,9 +191,7 @@ def test_upsert_settings_merges_custom_settings_instead_of_replacing():
     fake.seed(UserSettings, [existing])
     repo = UserRepository(fake)
 
-    updated = _await(
-        repo.upsert_settings(user_id, {"custom_settings": {"ui_density": "compact"}})
-    )
+    updated = _await(repo.upsert_settings(user_id, {"custom_settings": {"ui_density": "compact"}}))
 
     assert updated.custom_settings["ui_density"] == "compact"
     # The wholesale-replace bug erased both of these.
@@ -199,6 +200,7 @@ def test_upsert_settings_merges_custom_settings_instead_of_replacing():
 
 
 # ─── #4 spoofable rate-limit key ─────────────────────────────────────────────
+
 
 class _Req:
     def __init__(self, peer: str, xff: str | None = None) -> None:
@@ -211,10 +213,7 @@ def test_resolve_client_ip_ignores_xff_from_an_untrusted_peer():
 
 
 def test_resolve_client_ip_honours_xff_from_a_trusted_proxy():
-    assert (
-        resolve_client_ip(_Req("10.0.0.5", "198.51.100.7"), ["10.0.0.0/8"])
-        == "198.51.100.7"
-    )
+    assert resolve_client_ip(_Req("10.0.0.5", "198.51.100.7"), ["10.0.0.0/8"]) == "198.51.100.7"
 
 
 def test_resolve_client_ip_trusts_loopback_without_an_allowlist():
@@ -235,11 +234,7 @@ def test_spoofed_forwarded_header_does_not_change_the_rate_limit_key(monkeypatch
     monkeypatch.setattr(auth_api.redis_service, "check_rate_limit", _record)
     monkeypatch.setattr(auth_api.settings, "TRUSTED_PROXY_IPS", [])
 
-    _await(
-        auth_api._enforce_auth_rate_limit(
-            _Req("203.0.113.9", "1.2.3.4"), action="login", limit=5
-        )
-    )
+    _await(auth_api._enforce_auth_rate_limit(_Req("203.0.113.9", "1.2.3.4"), action="login", limit=5))
 
     assert seen == ["auth:login:203.0.113.9"]
 
@@ -274,6 +269,7 @@ def test_per_account_bucket_is_checked_so_ip_rotation_cannot_evade(monkeypatch):
 
 
 # ─── #5/#8 email channel: a failure is not a dev sink, and never leaks ───────
+
 
 def test_provider_failure_reports_failed_channel_not_dev(monkeypatch):
     """A configured-but-broken provider must not masquerade as the dev sink."""
@@ -364,6 +360,7 @@ def test_gmail_rejection_reports_failed_without_leaking_the_provider(monkeypatch
 
 # ─── #9 TOTP replay ──────────────────────────────────────────────────────────
 
+
 def _seeded_two_factor(secret: str, enabled: bool = True):
     user_id = uuid4()
     fake = FakeSession()
@@ -402,6 +399,7 @@ def test_enable_consumes_the_code_so_verify_cannot_reuse_it():
 
 # ─── #13 stored HTML injection through the username ──────────────────────────
 
+
 def test_username_allowlist_rejects_markup():
     with pytest.raises(ValidationError):
         UserCreate(
@@ -412,16 +410,12 @@ def test_username_allowlist_rejects_markup():
 
 
 def test_username_allowlist_accepts_ordinary_handles():
-    created = UserCreate(
-        email="a@b.com", username="Ada Lovelace_01", password="correct-horse-battery"
-    )
+    created = UserCreate(email="a@b.com", username="Ada Lovelace_01", password="correct-horse-battery")
     assert created.username == "Ada Lovelace_01"
 
 
 def test_escape_html_neutralises_markup():
     from backend.app.services.notifications.email import escape_html
 
-    assert escape_html("<img src=x onerror=alert(1)>") == (
-        "&lt;img src=x onerror=alert(1)&gt;"
-    )
+    assert escape_html("<img src=x onerror=alert(1)>") == ("&lt;img src=x onerror=alert(1)&gt;")
     assert escape_html(None) == ""

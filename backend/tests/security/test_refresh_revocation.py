@@ -17,6 +17,7 @@ fake, never a real Redis):
      one sign-in -- and nothing wider. A stolen token on one device must not end
      the user's session on another.
 """
+
 import asyncio
 from datetime import timedelta
 from uuid import uuid4
@@ -107,9 +108,7 @@ def _await(coro):
 def cache(monkeypatch):
     """Point AuthService at an in-memory cache for the duration of a test."""
     fake = MemoryCache()
-    monkeypatch.setattr(
-        "backend.app.services.auth.service.get_cache_service", lambda: fake
-    )
+    monkeypatch.setattr("backend.app.services.auth.service.get_cache_service", lambda: fake)
     return fake
 
 
@@ -226,9 +225,7 @@ def test_revocation_marker_is_written_with_a_refresh_lifetime(cache):
 
 def test_family_revocation_can_be_disabled(cache, monkeypatch):
     """REFRESH_REVOKE_ON_REUSE=False refuses the replay but revokes nothing."""
-    monkeypatch.setattr(
-        "backend.app.services.auth.service.settings.REFRESH_REVOKE_ON_REUSE", False
-    )
+    monkeypatch.setattr("backend.app.services.auth.service.settings.REFRESH_REVOKE_ON_REUSE", False)
     _fake, svc, user = _seeded_service()
     token = create_refresh_token(subject=user.id, family_id="fam-nocascade")
 
@@ -267,9 +264,7 @@ def test_family_check_fails_open_when_cache_is_unavailable(monkeypatch):
         async def get(self, key: str) -> str | None:
             raise ConnectionError("redis down")
 
-    monkeypatch.setattr(
-        "backend.app.services.auth.service.get_cache_service", lambda: BrokenCache()
-    )
+    monkeypatch.setattr("backend.app.services.auth.service.get_cache_service", lambda: BrokenCache())
     _fake, svc, user = _seeded_service()
 
     # Still able to refresh: the guard degrades, it does not deny.

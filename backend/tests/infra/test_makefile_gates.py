@@ -27,9 +27,7 @@ MAKEFILE = BACKEND.parent / "Makefile"
 MYPY_TARGETS = BACKEND / "scripts" / "mypy_targets.txt"
 CI_WORKFLOW = BACKEND.parent / ".github" / "workflows" / "ci.yml"
 
-pytestmark = pytest.mark.skipif(
-    not MAKEFILE.exists(), reason="Makefile not present in this checkout"
-)
+pytestmark = pytest.mark.skipif(not MAKEFILE.exists(), reason="Makefile not present in this checkout")
 
 
 def _text() -> str:
@@ -162,22 +160,17 @@ def test_type_check_uses_the_mypy_allowlist():
     # job run the same thing; the assertions below therefore check the SCRIPT,
     # not just the Makefile line. An allowlist that only the Makefile knew about
     # is what let local and CI disagree.
-    assert "scripts/typecheck.sh" in recipe, (
-        "type-check must run scripts/typecheck.sh (the same entry point CI uses)"
-    )
+    assert "scripts/typecheck.sh" in recipe, "type-check must run scripts/typecheck.sh (the same entry point CI uses)"
     runner = Path(__file__).resolve().parents[3] / "scripts" / "typecheck.sh"
     assert runner.exists(), f"typecheck runner is missing: {runner}"
     runner_text = runner.read_text(encoding="utf-8")
-    assert "mypy_targets.txt" in runner_text, (
-        "the runner never reads backend/scripts/mypy_targets.txt"
-    )
+    assert "mypy_targets.txt" in runner_text, "the runner never reads backend/scripts/mypy_targets.txt"
     assert "--follow-imports=silent" in runner_text, (
         "without it mypy follows the whole import graph out of the allowlist and "
         "reports the pre-existing debt the allowlist exists to exclude"
     )
     assert " mypy app" not in recipe + runner_text, (
-        "`mypy app` is the old target: it never passes, so it has trained "
-        "everyone to ignore it"
+        "`mypy app` is the old target: it never passes, so it has trained everyone to ignore it"
     )
 
 
@@ -201,7 +194,7 @@ def test_the_allowlist_file_still_lists_real_modules():
     # ./backend (modules that import `backend.app.*`). Strip the marker before
     # resolving the path, or the check itself would report a missing file.
     for entry in listed:
-        path = entry[len("root:"):] if entry.startswith("root:") else entry
+        path = entry[len("root:") :] if entry.startswith("root:") else entry
         at_root = (BACKEND.parent / path).exists()
         at_backend = (BACKEND / path).exists()
         assert at_root or at_backend, f"allowlist entry does not exist: {entry}"
@@ -219,8 +212,7 @@ def test_test_unit_is_not_pointed_at_an_almost_empty_directory():
     recipe = _recipe_for("test-unit")
     assert recipe, "no `test-unit:` target in the Makefile"
     assert "tests/unit" not in recipe, (
-        "tests/unit holds 3 of the 61 unit test files; deselect the markers "
-        "instead of naming that directory"
+        "tests/unit holds 3 of the 61 unit test files; deselect the markers instead of naming that directory"
     )
     assert "-m" in recipe, "test-unit must deselect the integration and e2e markers"
 
@@ -270,9 +262,7 @@ def test_check_depends_on_the_security_target():
     The old target ran lint, types and tests only, so a developer could report
     "full local verification passed" while CI's security job had never run.
     """
-    check_line = next(
-        (line for line in _text().splitlines() if line.startswith("check:")), ""
-    )
+    check_line = next((line for line in _text().splitlines() if line.startswith("check:")), "")
     assert re.match(r"^check\s*:.*\bsecurity\b", check_line), (
         "check: does not depend on security; local verification is not CI parity"
     )

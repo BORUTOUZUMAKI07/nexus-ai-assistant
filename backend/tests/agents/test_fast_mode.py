@@ -15,6 +15,7 @@ covered, plus a control proving the normal path is unchanged.
 
 Run: `cd backend && uv run pytest tests/agents/test_fast_mode.py`
 """
+
 from __future__ import annotations
 
 import pytest
@@ -34,8 +35,7 @@ def _state(mode: str, content: str = "hi") -> dict:
 # cheap pre-check) and carrying a step-trigger keyword, so the normal path is
 # guaranteed to reach the planning LLM call rather than returning early.
 _LONG_STEP_REQUEST = (
-    "search the web for the latest news and then compare it with the attached "
-    "document and summarize the differences. "
+    "search the web for the latest news and then compare it with the attached document and summarize the differences. "
 ) * 8
 
 
@@ -221,12 +221,7 @@ def test_latest_user_content_falls_back_to_the_final_message():
     """
     assert nodes._latest_user_content([]) == ""
     assert nodes._latest_user_content([{"role": "assistant", "content": "only"}]) == "only"
-    assert (
-        nodes._latest_user_content(
-            [{"role": "user", "content": "Q"}, {"role": "assistant", "content": "A"}]
-        )
-        == "Q"
-    )
+    assert nodes._latest_user_content([{"role": "user", "content": "Q"}, {"role": "assistant", "content": "A"}]) == "Q"
 
 
 async def test_the_synthesizer_asks_the_user_question_when_tot_ran(monkeypatch):
@@ -278,4 +273,3 @@ async def test_the_synthesizer_asks_the_user_question_when_tot_ran(monkeypatch):
     # The ToT synthesis still reaches the model -- as guidance, not as the ask.
     assert "Tree of Thoughts" in prompt
     assert "Proposed approach" in prompt
-

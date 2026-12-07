@@ -7,6 +7,7 @@ Implements SRP: this service owns the entire file lifecycle use case
 API route controllers depend only on this service abstraction, never on
 low-level infrastructure clients directly (DIP).
 """
+
 import tempfile
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -243,9 +244,7 @@ class FileService:
                 # Infrastructure outage: abort so the DB row + vector index stay
                 # consistent and the operator can retry the deletion.
                 logger.error("storage_delete_failed_aborting_delete", file_id=str(file_id), error=str(exc))
-                raise RuntimeError(
-                    f"Failed to delete file object from storage: {exc}"
-                ) from exc
+                raise RuntimeError(f"Failed to delete file object from storage: {exc}") from exc
 
         await repo.delete_file(file_id, user_id=user_id)
         await self._ingestion.delete_file_index(file_id)

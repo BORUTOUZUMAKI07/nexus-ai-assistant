@@ -21,6 +21,7 @@ looks like a tidiness change and is not: the previous query returned the
 `limit` turns showed its first turns and not the ones just asked about -- and the
 answer the user had just read was simply not in the payload.
 """
+
 from __future__ import annotations
 
 import sys
@@ -72,9 +73,7 @@ async def _header_for(session_factory, monkeypatch, *, message_id):
     me = uuid4()
     async with session_factory() as session:
         service = RunService(session)
-        run = await service.start_run(
-            conversation_id=uuid4(), user_id=me, thread_id="t", mode="normal"
-        )
+        run = await service.start_run(conversation_id=uuid4(), user_id=me, thread_id="t", mode="normal")
         await service.finish(run.id, status="completed", message_id=message_id)
 
     async def _override():
@@ -85,17 +84,13 @@ async def _header_for(session_factory, monkeypatch, *, message_id):
     try:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            resp = await client.get(
-                f"/api/v1/conversations/{run.conversation_id}/runs/{run.id}/stream"
-            )
+            resp = await client.get(f"/api/v1/conversations/{run.conversation_id}/runs/{run.id}/stream")
     finally:
         app.dependency_overrides.pop(get_current_user, None)
     return resp
 
 
-async def test_the_rejoin_response_names_the_message_the_run_persisted(
-    session_factory, monkeypatch
-):
+async def test_the_rejoin_response_names_the_message_the_run_persisted(session_factory, monkeypatch):
     row_id = uuid4()
     resp = await _header_for(session_factory, monkeypatch, message_id=row_id)
 
@@ -106,9 +101,7 @@ async def test_the_rejoin_response_names_the_message_the_run_persisted(
     assert resp.headers.get(MESSAGE_ID_HEADER) == str(row_id)
 
 
-async def test_a_run_that_wrote_no_row_advertises_no_message(
-    session_factory, monkeypatch
-):
+async def test_a_run_that_wrote_no_row_advertises_no_message(session_factory, monkeypatch):
     """A run still producing, or one that died before persisting, has no id.
 
     The header's *absence* is the instruction to render the replay -- so it must
@@ -128,9 +121,7 @@ def test_the_bff_forwards_the_same_message_id_header_name_the_backend_sets():
     A rename on either side leaves the duplicate answer permanently unfixed with
     no failing test anywhere -- the same shape as the run-id header this mirrors.
     """
-    bff = (REPO_ROOT / "frontend" / "src" / "app" / "api" / "chat" / "route.ts").read_text(
-        encoding="utf-8"
-    )
+    bff = (REPO_ROOT / "frontend" / "src" / "app" / "api" / "chat" / "route.ts").read_text(encoding="utf-8")
     assert MESSAGE_ID_HEADER == "X-Nexus-Message-Id"
     assert MESSAGE_ID_HEADER.lower() in bff.lower(), (
         f"{MESSAGE_ID_HEADER} is set by the backend but not forwarded by the BFF"

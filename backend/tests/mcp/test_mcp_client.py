@@ -5,6 +5,7 @@ The installed ``fastmcp`` exposes ``FastMCP.list_tools()`` (not the legacy
 JSON-schema dict. These tests pin the manager's translation + fallback contract
 so a provider API drift cannot silently degrade to the hardcoded fallback list.
 """
+
 from unittest.mock import AsyncMock
 
 import pytest

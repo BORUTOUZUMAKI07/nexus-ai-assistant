@@ -2,6 +2,7 @@
 Tool Application Service.
 Owns tool execution logging and HITL approval use cases (SRP).
 """
+
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -91,9 +92,7 @@ class ToolService:
                 status="blocked",
                 error_message=result.get("message"),
             )
-            raise ToolPermissionError(
-                message=result.get("message") or "Tool execution blocked by policy."
-            )
+            raise ToolPermissionError(message=result.get("message") or "Tool execution blocked by policy.")
 
         await self._repo.update_tool_call(
             tool_call_id=call_log.id,
@@ -145,9 +144,7 @@ class ToolService:
                 created_at = created_at.replace(tzinfo=UTC)
             timeout = getattr(settings, "HITL_APPROVAL_TIMEOUT_SECONDS", 900)
             if datetime.now(UTC) - created_at > timedelta(seconds=timeout):
-                raise ApprovalExpiredError(
-                    message=f"Approval for tool call {approval.tool_call_id} has expired."
-                )
+                raise ApprovalExpiredError(message=f"Approval for tool call {approval.tool_call_id} has expired.")
 
         # Atomic single-use resolution: only the first resolver transitions the
         # row (status -> approved/rejected). The orchestrator executes approved

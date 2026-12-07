@@ -1,6 +1,7 @@
 """
 Unit tests for the calibrated confidence gate (composite score + decision).
 """
+
 from dataclasses import dataclass
 
 from backend.app.core.config import settings

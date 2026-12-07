@@ -27,6 +27,7 @@ Safety notes:
     contains duplicate rows the constraint is the point -- it fails loudly here
     rather than leaving the duplicates silently unconstrained.
 """
+
 from typing import Sequence, Union
 
 from alembic import op

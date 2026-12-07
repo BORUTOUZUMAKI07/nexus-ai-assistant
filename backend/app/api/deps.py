@@ -2,6 +2,7 @@
 FastAPI Dependencies for Authentication, Database, Rate Limiting,
 Infrastructure Services, and Application Services.
 """
+
 from collections.abc import AsyncGenerator
 from uuid import UUID
 
@@ -163,6 +164,7 @@ def require_idempotency_key(scope: str):
 # Infrastructure Dependency Providers (DIP: depend on abstractions)
 # --------------------------------------------------------------------------- #
 
+
 def get_storage() -> IStorageService:
     """Inject the active IStorageService implementation."""
     return get_storage_service()
@@ -177,6 +179,7 @@ def get_cache() -> ICacheService:
 # Application Service Dependency Providers
 # --------------------------------------------------------------------------- #
 
+
 def get_file_service(
     storage: IStorageService = Depends(get_storage),
 ) -> "FileService":
@@ -186,12 +189,14 @@ def get_file_service(
     """
     from backend.app.services.files.service import FileService
     from backend.app.services.rag.ingest import ingestion_service
+
     return FileService(storage=storage, ingestion=ingestion_service)
 
 
 def get_auth_service(session: AsyncSession = Depends(get_db)) -> "AuthService":
     """Inject AuthService with database session."""
     from backend.app.services.auth.service import AuthService
+
     return AuthService(session)
 
 
@@ -204,6 +209,7 @@ def get_oauth_service(request: Request) -> "OAuthService":
     at a path.
     """
     from backend.app.services.auth.oauth import OAuthService
+
     provider = str(request.path_params.get("provider", ""))
     return OAuthService.for_provider(provider)
 
@@ -211,54 +217,63 @@ def get_oauth_service(request: Request) -> "OAuthService":
 def get_conversation_service(session: AsyncSession = Depends(get_db)) -> "ConversationService":
     """Inject ConversationService with database session."""
     from backend.app.services.conversations.service import ConversationService
+
     return ConversationService(session, session_factory=async_session_factory)
 
 
 def get_user_settings_service(session: AsyncSession = Depends(get_db)) -> "UserSettingsService":
     """Inject UserSettingsService with database session."""
     from backend.app.services.settings.service import UserSettingsService
+
     return UserSettingsService(session)
 
 
 def get_tool_service(session: AsyncSession = Depends(get_db)) -> "ToolService":
     """Inject ToolService with database session."""
     from backend.app.services.tools.service import ToolService
+
     return ToolService(session)
 
 
 def get_prompt_service(session: AsyncSession = Depends(get_db)) -> "PromptService":
     """Inject PromptService with database session."""
     from backend.app.services.prompts.service import PromptService
+
     return PromptService(session)
 
 
 def get_usage_service(session: AsyncSession = Depends(get_db)) -> "UsageService":
     """Inject UsageService with database session."""
     from backend.app.services.usage.service import UsageService
+
     return UsageService(session)
 
 
 def get_account_service(session: AsyncSession = Depends(get_db)) -> "AccountService":
     """Inject AccountService (GDPR export/erasure) with database session."""
     from backend.app.services.auth.account import AccountService
+
     return AccountService(session, session_factory=async_session_factory)
 
 
 def get_org_service(session: AsyncSession = Depends(get_db)) -> "OrganizationService":
     """Inject OrganizationService with database session."""
     from backend.app.services.orgs.service import OrganizationService
+
     return OrganizationService(session)
 
 
 def get_webhook_service(session: AsyncSession = Depends(get_db)) -> "WebhookService":
     """Inject WebhookService with database session."""
     from backend.app.services.webhooks.service import WebhookService
+
     return WebhookService(session)
 
 
 def get_share_service(session: AsyncSession = Depends(get_db)) -> "ShareService":
     """Inject ShareService with database session."""
     from backend.app.services.shares.service import ShareService
+
     return ShareService(session)
 
 
@@ -268,6 +283,7 @@ def get_rag_service() -> "RAGService":
     from backend.app.services.rag.reranking import reranker
     from backend.app.services.rag.retrieval import retrieval_service
     from backend.app.services.rag.service import RAGService
+
     return RAGService(
         retriever=retrieval_service,
         reranker=reranker,
@@ -278,11 +294,12 @@ def get_rag_service() -> "RAGService":
 def get_plan_service(session: AsyncSession = Depends(get_db)) -> "PlanService":
     """Inject PlanService (plan-then-approve) with database session."""
     from backend.app.services.billing.plans import PlanService
+
     return PlanService(session)
 
 
 def get_artifact_service(session: AsyncSession = Depends(get_db)) -> "ArtifactService":
     """Inject ArtifactService (persisted, versioned artifacts) with database session."""
     from backend.app.services.artifacts.service import ArtifactService
-    return ArtifactService(session)
 
+    return ArtifactService(session)

@@ -135,9 +135,7 @@ def test_the_breaker_is_shared_because_there_is_one_collector(breaker):
     """A failure seen on one signal must silence the other two as well."""
     _, _ = breaker
     logs = otel._CircuitBreakingExporter(RecordingExporter("FAILURE"), signal="logs", success="SUCCESS")
-    traces = otel._CircuitBreakingExporter(
-        RecordingExporter("FAILURE"), signal="traces", success="SUCCESS"
-    )
+    traces = otel._CircuitBreakingExporter(RecordingExporter("FAILURE"), signal="traces", success="SUCCESS")
 
     logs.export([])
     traces.export([])  # threshold reached across signals, not per signal
@@ -161,17 +159,13 @@ def test_production_defaults_tolerate_one_cold_start_batch(monkeypatch):
 
     # A whole cold-start batch (logs + metrics + traces) fails.
     for signal in ("logs", "metrics", "traces"):
-        wrapper = otel._CircuitBreakingExporter(
-            RecordingExporter("FAILURE"), signal=signal, success="SUCCESS"
-        )
+        wrapper = otel._CircuitBreakingExporter(RecordingExporter("FAILURE"), signal=signal, success="SUCCESS")
         assert wrapper.export([]) == "FAILURE"
     assert fresh.should_skip() is False, "one cold-start batch must not open the circuit"
 
     # The next batch, ~30 s later when the collector is awake, gets through and
     # resets the failure count.
     clock.advance(30.0)
-    ok = otel._CircuitBreakingExporter(
-        RecordingExporter("SUCCESS"), signal="logs", success="SUCCESS"
-    )
+    ok = otel._CircuitBreakingExporter(RecordingExporter("SUCCESS"), signal="logs", success="SUCCESS")
     assert ok.export([]) == "SUCCESS"
     assert fresh.should_skip() is False

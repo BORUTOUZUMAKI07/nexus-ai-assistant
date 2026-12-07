@@ -60,6 +60,7 @@ the wrapper directly and never ask LangGraph whether it accepts it. Subclassing
 is not the fix for a hypothetical; it is the difference between a checkpointer
 and an object that looks like one.
 """
+
 from __future__ import annotations
 
 import asyncio

@@ -18,6 +18,7 @@ Every purge is idempotent. Qdrant deletes by filter, Supabase storage delete
 treats a missing object as gone, and Mem0's delete-all is a namespace wipe, so a
 task attempted twice by the inline path and the sweep is harmless.
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
@@ -137,9 +138,7 @@ class ErasurePurger:
             return False, f"{type(exc).__name__}: {exc}"
 
 
-async def enqueue_purge_tasks(
-    session: Any, specs: Iterable[PurgeSpec]
-) -> dict[str, UUID]:
+async def enqueue_purge_tasks(session: Any, specs: Iterable[PurgeSpec]) -> dict[str, UUID]:
     """Record the purges owed by an erasure, in the caller's transaction.
 
     Returns ``{idempotency_key: task_id}`` for the rows actually added. Writes
@@ -153,11 +152,7 @@ async def enqueue_purge_tasks(
     keys = [spec.idempotency_key for spec in specs]
     try:
         existing_rows = (
-            await session.exec(
-                select(ErasurePurgeTask).where(
-                    ErasurePurgeTask.idempotency_key.in_(keys)
-                )
-            )
+            await session.exec(select(ErasurePurgeTask).where(ErasurePurgeTask.idempotency_key.in_(keys)))
         ).all()
     except Exception as exc:
         logger.warning(
@@ -184,9 +179,7 @@ async def enqueue_purge_tasks(
     return task_ids
 
 
-def record_attempt(
-    task: ErasurePurgeTask, *, ok: bool, detail: str | None
-) -> None:
+def record_attempt(task: ErasurePurgeTask, *, ok: bool, detail: str | None) -> None:
     """Apply one attempt's outcome to a task row (no commit)."""
     now = _now()
     task.attempts += 1
@@ -294,16 +287,12 @@ async def reconcile_purge_tasks(
             if not rows:
                 return 0
             for row in rows:
-                spec = PurgeSpec(
-                    kind=row.kind, user_id=row.user_id, target=row.target
-                )
+                spec = PurgeSpec(kind=row.kind, user_id=row.user_id, target=row.target)
                 ok, detail = await purger.run(spec)
                 record_attempt(row, ok=ok, detail=detail)
                 session.add(row)
             await session.commit()
             return len(rows)
     except Exception as exc:
-        logger.warning(
-            "erasure_purge_sweep_failed", error_type=type(exc).__name__
-        )
+        logger.warning("erasure_purge_sweep_failed", error_type=type(exc).__name__)
         return 0

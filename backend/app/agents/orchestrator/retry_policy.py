@@ -122,6 +122,7 @@ retrying the base class would retry them too. The list below names the three
 retryable subclasses instead of excluding the permanent ones, which keeps the
 intent legible and does not depend on ordering.
 """
+
 from __future__ import annotations
 
 from typing import Final
@@ -363,9 +364,7 @@ TIMEOUTS: Final[dict[str, TimeoutPolicy]] = {
 #:   the single most expensive thing in the graph.
 #: * `bootstrap` seeds state that every later node reads. Re-running it against
 #:   a partially-populated state risks doubling an append.
-NO_RETRY_NODES: Final[frozenset[str]] = frozenset(
-    {"artifact", "synthesizer", "bootstrap"}
-)
+NO_RETRY_NODES: Final[frozenset[str]] = frozenset({"artifact", "synthesizer", "bootstrap"})
 
 
 def policy_for(node: str) -> RetryPolicy:

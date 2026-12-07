@@ -2,6 +2,7 @@
 Conversation Application Service.
 Owns all conversation CRUD, forking, and message retrieval use cases (SRP).
 """
+
 from collections.abc import Callable
 from typing import Any, NamedTuple
 from uuid import UUID
@@ -77,9 +78,7 @@ class ConversationService:
         """Owner-scoped search across the user's conversation titles + message bodies."""
         return await self._repo.search_user_conversations(user_id=user_id, query=query, limit=limit)
 
-    async def create_conversation(
-        self, user_id: UUID, conv_in: ConversationCreate
-    ) -> Conversation:
+    async def create_conversation(self, user_id: UUID, conv_in: ConversationCreate) -> Conversation:
         conv = await self._repo.create(
             user_id=user_id,
             title=conv_in.title or "New Chat",
@@ -104,18 +103,14 @@ class ConversationService:
         # Fetch one extra row so we know whether an older page exists without a
         # second COUNT(*) query. The extra row is dropped from the response.
         page_size = max(1, min(limit, 200))
-        rows = await self._repo.get_messages(
-            conversation_id, limit=page_size + 1, before=before_cursor
-        )
+        rows = await self._repo.get_messages(conversation_id, limit=page_size + 1, before=before_cursor)
         has_more_before = len(rows) > page_size
         if has_more_before:
             rows = rows[-page_size:]
         detail = ConversationDetailResponse.model_validate(conv)
         detail.messages = rows
         detail.has_more_before = has_more_before
-        detail.before_cursor = (
-            self._repo.encode_message_cursor(rows[0]) if has_more_before and rows else None
-        )
+        detail.before_cursor = self._repo.encode_message_cursor(rows[0]) if has_more_before and rows else None
         return detail
 
     async def update_conversation(
@@ -129,9 +124,7 @@ class ConversationService:
             raise ResourceNotFoundError("Conversation", str(conversation_id))
         return await self._repo.update(conv, update_data)
 
-    async def delete_conversation(
-        self, conversation_id: UUID, user_id: UUID
-    ) -> None:
+    async def delete_conversation(self, conversation_id: UUID, user_id: UUID) -> None:
         conv = await self._repo.get_by_id(conversation_id, user_id=user_id)
         if not conv:
             raise ResourceNotFoundError("Conversation", str(conversation_id))
@@ -141,20 +134,14 @@ class ConversationService:
         # purged after the rows are gone — otherwise deleting a conversation
         # leaks its indexed content into future retrievals.
         file_ids = [
-            f.id
-            for f in (await self._session.exec(
-                select(File).where(File.conversation_id == conversation_id)
-            )).all()
+            f.id for f in (await self._session.exec(select(File).where(File.conversation_id == conversation_id))).all()
         ]
 
         # The purge rows and the cascade are one transaction: a crash before the
         # commit must not leave a purge task for a conversation that still
         # exists, and a commit without the task would leak the vectors with
         # nothing that remembers to remove them.
-        purge_specs = [
-            PurgeSpec(kind="vector_file", user_id=conv.user_id, target=str(fid))
-            for fid in file_ids
-        ]
+        purge_specs = [PurgeSpec(kind="vector_file", user_id=conv.user_id, target=str(fid)) for fid in file_ids]
         task_ids = await enqueue_purge_tasks(self._session, purge_specs)
         await self._repo.delete(conv, commit=False)
         await self._session.commit()
@@ -191,12 +178,19 @@ class ConversationService:
         return await self._repo.get_messages(conversation_id)
 
     async def record_feedback(
-        self, message_id: UUID, feedback: str, note: str | None = None,
-        conversation_id: UUID | None = None, user_id: UUID | None = None,
+        self,
+        message_id: UUID,
+        feedback: str,
+        note: str | None = None,
+        conversation_id: UUID | None = None,
+        user_id: UUID | None = None,
     ) -> Message:
         msg = await self._repo.record_feedback(
-            message_id, feedback=feedback, note=note,
-            conversation_id=conversation_id, user_id=user_id,
+            message_id,
+            feedback=feedback,
+            note=note,
+            conversation_id=conversation_id,
+            user_id=user_id,
         )
         if not msg:
             raise ResourceNotFoundError("Message", str(message_id))
@@ -213,9 +207,7 @@ class ConversationService:
         user_id: UUID | None = None,
     ) -> int:
         """Delete a turn (and, by default, everything after it). See the repo."""
-        deleted = await self._repo.delete_message(
-            message_id, conversation_id, user_id=user_id
-        )
+        deleted = await self._repo.delete_message(message_id, conversation_id, user_id=user_id)
         if deleted == 0:
             raise ResourceNotFoundError("Message", str(message_id))
         logger.info(
@@ -234,9 +226,7 @@ class ConversationService:
         user_id: UUID | None = None,
     ) -> Message:
         """Rewrite a user turn and drop the turns it invalidated (time-travel edit)."""
-        msg = await self._repo.update_message_content(
-            message_id, content, conversation_id, user_id=user_id
-        )
+        msg = await self._repo.update_message_content(message_id, content, conversation_id, user_id=user_id)
         if msg is None:
             raise ResourceNotFoundError("Message", str(message_id))
         logger.info(
@@ -270,9 +260,7 @@ class ConversationService:
         prevent. The caller turns these into 404/409 rather than swallowing them
         into the stream route's fail-open persistence guard.
         """
-        target = await self._repo.get_message_by_id(
-            reuse_message_id, conversation_id=conversation_id, user_id=user_id
-        )
+        target = await self._repo.get_message_by_id(reuse_message_id, conversation_id=conversation_id, user_id=user_id)
         if target is None:
             raise ResourceNotFoundError("Message", str(reuse_message_id))
         if target.role != "user":
@@ -312,9 +300,7 @@ class ConversationService:
         and the stream route must reuse that row rather than append a second
         copy of the question.
         """
-        message = await self._repo.get_message_by_id(
-            message_id, conversation_id=conversation_id, user_id=user_id
-        )
+        message = await self._repo.get_message_by_id(message_id, conversation_id=conversation_id, user_id=user_id)
         if message is None:
             raise ResourceNotFoundError("Message", str(message_id))
 
@@ -337,9 +323,7 @@ class ConversationService:
 
         # Delete the reply; cascade is harmless here because an assistant reply is
         # terminal within its turn, but it keeps one rule for every caller.
-        await self._repo.delete_message(
-            message_id, conversation_id, user_id=user_id, cascade=True
-        )
+        await self._repo.delete_message(message_id, conversation_id, user_id=user_id, cascade=True)
         logger.info(
             "message_regenerated",
             conversation_id=str(conversation_id),
@@ -348,9 +332,7 @@ class ConversationService:
         )
         return RegenerationTarget(prompt=prompt, user_message_id=prompt_id)
 
-    async def _record_bandit_reward(
-        self, msg: Message, feedback: str, user_id: UUID | None
-    ) -> None:
+    async def _record_bandit_reward(self, msg: Message, feedback: str, user_id: UUID | None) -> None:
         try:
             metadata = msg.metadata_json or {}
             variant = metadata.get("prompt_variant")

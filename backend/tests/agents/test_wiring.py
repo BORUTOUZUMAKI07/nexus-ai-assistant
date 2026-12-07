@@ -8,6 +8,7 @@ Tests for wiring of the previously-dead service modules:
   - static-context prompt caching in the prompt compiler
   - Admin evaluation router handlers
 """
+
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 
@@ -301,9 +302,7 @@ async def test_prompt_compiler_static_context_cache_hit(monkeypatch):
         "static_context_cache",
         MagicMock(get_static_context=AsyncMock(return_value="CACHED PROMPT 123")),
     )
-    result = await prompt_compiler.compile_system_prompt_cached(
-        custom_instructions="Be helpful", active_skills=None
-    )
+    result = await prompt_compiler.compile_system_prompt_cached(custom_instructions="Be helpful", active_skills=None)
     assert result == "CACHED PROMPT 123"
 
 
@@ -320,14 +319,16 @@ async def test_prompt_compiler_static_context_miss_compiles_and_falls_back_when_
         written[key] = content
         return True
 
-    monkeypatch.setattr(pc_module, "static_context_cache", MagicMock(
-        get_static_context=raise_get,
-        set_static_context=fake_set,
-    ))
-
-    result = await prompt_compiler.compile_system_prompt_cached(
-        custom_instructions="Be concise"
+    monkeypatch.setattr(
+        pc_module,
+        "static_context_cache",
+        MagicMock(
+            get_static_context=raise_get,
+            set_static_context=fake_set,
+        ),
     )
+
+    result = await prompt_compiler.compile_system_prompt_cached(custom_instructions="Be concise")
     assert isinstance(result, str)
     assert "Be concise" in result
     assert written  # compiled prompt cached for the next run
@@ -342,10 +343,14 @@ async def test_prompt_compiler_static_context_skips_caching_for_dynamic_inputs(m
 
     never_set = MagicMock(side_effect=AssertionError("should not call set for dynamic input"))
 
-    monkeypatch.setattr(pc_module, "static_context_cache", MagicMock(
-        get_static_context=raise_get,
-        set_static_context=never_set,
-    ))
+    monkeypatch.setattr(
+        pc_module,
+        "static_context_cache",
+        MagicMock(
+            get_static_context=raise_get,
+            set_static_context=never_set,
+        ),
+    )
 
     result = await prompt_compiler.compile_system_prompt_cached(
         custom_instructions=None, user_memories=[MagicMock()], retrieved_context="[1] File data"

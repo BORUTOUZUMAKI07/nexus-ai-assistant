@@ -1,6 +1,7 @@
 """
 Repository for Tool domain operations.
 """
+
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -119,9 +120,7 @@ class ToolRepository(BaseRepository[Tool]):
             .where(
                 ToolCall.id == tool_call_id,
                 ToolCall.status == "requires_approval",
-                ToolCall.conversation_id.in_(
-                    select(Conversation.id).where(Conversation.user_id == user_id)
-                ),
+                ToolCall.conversation_id.in_(select(Conversation.id).where(Conversation.user_id == user_id)),
             )
             .values(
                 status="approved" if approved else "rejected",
@@ -136,15 +135,13 @@ class ToolRepository(BaseRepository[Tool]):
         statement = select(ToolCall).where(ToolCall.id == tool_call_id)
         if user_id:
             # Scope approval lookups through the conversation the caller owns.
-            statement = statement.join(
-                Conversation, Conversation.id == ToolCall.conversation_id
-            ).where(Conversation.user_id == user_id)
+            statement = statement.join(Conversation, Conversation.id == ToolCall.conversation_id).where(
+                Conversation.user_id == user_id
+            )
         result = await self.session.exec(statement)
         return result.first()
 
-    async def claim_tool_call_for_approval(
-        self, tool_call_id: UUID, user_id: UUID, approved: bool
-    ) -> ToolCall | None:
+    async def claim_tool_call_for_approval(self, tool_call_id: UUID, user_id: UUID, approved: bool) -> ToolCall | None:
         """
         Atomically resolve a pending tool call (SEC-06 single-use consumption).
 
@@ -158,9 +155,7 @@ class ToolRepository(BaseRepository[Tool]):
             .where(
                 ToolCall.id == tool_call_id,
                 ToolCall.is_approved.is_(None),
-                ToolCall.conversation_id.in_(
-                    select(Conversation.id).where(Conversation.user_id == user_id)
-                ),
+                ToolCall.conversation_id.in_(select(Conversation.id).where(Conversation.user_id == user_id)),
             )
             .values(status="running" if approved else "rejected", is_approved=approved)
             .returning(ToolCall)

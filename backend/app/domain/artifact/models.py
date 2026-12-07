@@ -6,6 +6,7 @@ slides source). The current content lives on the row; every prior revision is
 snapshotted into ``artifact_versions`` when a new version is written, so a chat
 regenerating a document never destroys the previous revision.
 """
+
 import uuid
 from datetime import UTC, datetime
 
@@ -19,12 +20,8 @@ class Artifact(SQLModel, table=True):
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
     user_id: uuid.UUID = Field(foreign_key="users.id", index=True, nullable=False)
-    conversation_id: uuid.UUID | None = Field(
-        default=None, foreign_key="conversations.id", index=True
-    )
-    message_id: uuid.UUID | None = Field(
-        default=None, foreign_key="messages.id", index=True
-    )
+    conversation_id: uuid.UUID | None = Field(default=None, foreign_key="conversations.id", index=True)
+    message_id: uuid.UUID | None = Field(default=None, foreign_key="messages.id", index=True)
     title: str = Field(nullable=False)
     language: str = Field(default="markdown", description="python | markdown | typescript | …")
     mime_type: str = Field(default="text/plain")

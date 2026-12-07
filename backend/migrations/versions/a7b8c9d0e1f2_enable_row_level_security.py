@@ -43,6 +43,7 @@ and the test suite runs against a plain Postgres container, so the revokes are
 guarded by a role-existence check. ``ddl_command_end`` exists in every
 supported PostgreSQL version.
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -138,6 +139,7 @@ BEGIN
 END
 $$;
 """
+
 
 def upgrade() -> None:
     op.execute(_ENABLE_RLS_LOOP)

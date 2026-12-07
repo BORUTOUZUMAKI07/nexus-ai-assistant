@@ -5,6 +5,7 @@ a replacement for it. This file pins the ordering (persist -> commit -> enqueue
 -> done), the existing spans/events, and the fail-open behaviour when the outbox
 table is not available yet.
 """
+
 from __future__ import annotations
 
 import sys
@@ -76,9 +77,7 @@ class _Graph:
         }
 
     async def aget_state(self, config):
-        return SimpleNamespace(
-            values={"answer_model": "gpt-x"}, next=(), tasks=[], created_at="now"
-        )
+        return SimpleNamespace(values={"answer_model": "gpt-x"}, next=(), tasks=[], created_at="now")
 
 
 class _OrderingSession(FakeRunSession):
@@ -94,9 +93,7 @@ class _OrderingSession(FakeRunSession):
             self.order.append("persist_commit")
 
 
-def _install_collaborators(
-    monkeypatch, order: list[str], spans, logs, usage_commits: list[bool] | None = None
-):
+def _install_collaborators(monkeypatch, order: list[str], spans, logs, usage_commits: list[bool] | None = None):
     class _ConversationService:
         def __init__(self, session) -> None:
             pass

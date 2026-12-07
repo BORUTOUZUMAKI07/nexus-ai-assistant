@@ -2,6 +2,7 @@
 Admin Management Endpoints.
 Provides user management, system health overview, audit logs, and global configuration.
 """
+
 from typing import Any
 from uuid import UUID
 
@@ -112,9 +113,7 @@ async def delete_user(
       count of one is exactly the situation where this matters.
     """
     if user_id == admin.id:
-        raise HTTPException(
-            status_code=400, detail="Cannot delete your own admin account"
-        )
+        raise HTTPException(status_code=400, detail="Cannot delete your own admin account")
 
     target = await session.get(User, user_id)
     if not target:
@@ -153,9 +152,7 @@ async def delete_user(
         )
         await session.commit()
     except Exception as exc:
-        logger.warning(
-            "admin_user_erasure_audit_failed", target=str(target.id), error=str(exc)
-        )
+        logger.warning("admin_user_erasure_audit_failed", target=str(target.id), error=str(exc))
 
     logger.info("admin_user_deleted", target_user_id=str(target.id), admin_id=str(admin.id))
     return {"status": "deleted", "user_id": str(target.id)}
@@ -246,11 +243,7 @@ async def get_observability_status(
 
     cost = {"total_usd": 0.0, "period_count": 0}
     try:
-        row = (
-            await session.exec(
-                select(func.sum(CostLog.total_cost), func.count(CostLog.id))
-            )
-        ).one()
+        row = (await session.exec(select(func.sum(CostLog.total_cost), func.count(CostLog.id)))).one()
         cost = {"total_usd": float(row[0] or 0.0), "period_count": int(row[1] or 0)}
     except Exception as exc:
         logger.warning("cost_rollup_query_failed", error=str(exc))
@@ -288,6 +281,7 @@ async def get_observability_viewer(
 # --------------------------------------------------------------------------- #
 # Lifecycle hook policies (block / redact / log at the tool gateway choke point)
 # --------------------------------------------------------------------------- #
+
 
 def _serialize_hook(policy) -> dict[str, Any]:
     return {
@@ -335,6 +329,7 @@ async def update_hook_policy(
 ) -> dict[str, Any]:
     """Update a hook policy and hot-reload the gateway registry."""
     from backend.app.core.exceptions import ResourceNotFoundError
+
     try:
         policy = await HookService(session).update_policy(policy_id, body)
     except ResourceNotFoundError:
@@ -350,6 +345,7 @@ async def delete_hook_policy(
 ) -> None:
     """Delete a hook policy and hot-reload the gateway registry."""
     from backend.app.core.exceptions import ResourceNotFoundError
+
     try:
         await HookService(session).delete_policy(policy_id)
     except ResourceNotFoundError:
@@ -369,6 +365,7 @@ async def reload_hook_policies(
 # --------------------------------------------------------------------------- #
 # Candidate feature sweep — admin surfaces
 # --------------------------------------------------------------------------- #
+
 
 @router.get("/monitoring/slices")
 async def get_slice_report(
@@ -404,7 +401,13 @@ async def get_fairness_report(
         return await SliceService(session).fairness_report()
     except Exception as exc:
         logger.warning("fairness_report_query_failed", error=str(exc))
-        return {"evaluator_parity": [], "model_parity": [], "provider_error_parity": [], "limitations": "", "error": str(exc)}
+        return {
+            "evaluator_parity": [],
+            "model_parity": [],
+            "provider_error_parity": [],
+            "limitations": "",
+            "error": str(exc),
+        }
 
 
 @router.get("/monitoring/bandits")

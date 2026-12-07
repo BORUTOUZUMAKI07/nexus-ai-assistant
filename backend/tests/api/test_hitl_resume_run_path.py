@@ -9,6 +9,7 @@ These tests pin the transport contract: validate the parked interrupt, then
 hand the resume to ``execute_run`` as a durable background run and return its
 id so the client can rejoin the stream.
 """
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -67,9 +68,7 @@ def harness(monkeypatch):
         "tool_name": "execute_python",
         "arguments": {"code": "print(1)"},
     }
-    snapshot = SimpleNamespace(
-        tasks=[SimpleNamespace(interrupts=[SimpleNamespace(value=interrupt_payload)])]
-    )
+    snapshot = SimpleNamespace(tasks=[SimpleNamespace(interrupts=[SimpleNamespace(value=interrupt_payload)])])
 
     async def _aget_state(_config):
         return snapshot

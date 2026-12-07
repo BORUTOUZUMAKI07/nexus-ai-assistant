@@ -47,6 +47,7 @@ meter itself, and a silent swallow would hide that bug from the test that
 introduced it. Bad *values* are handled inside the meter, which coerces them
 to no-ops.
 """
+
 from __future__ import annotations
 
 import threading
@@ -71,13 +72,8 @@ class BudgetExhaustedError(RuntimeError):
 
     def __init__(self, reason: str = "token_budget") -> None:
         self.reason = reason
-        detail = (
-            "step limit reached" if reason == "step_limit" else "token budget reached"
-        )
-        super().__init__(
-            f"This run reached its spending limit ({detail}); no further model "
-            "calls are allowed."
-        )
+        detail = "step limit reached" if reason == "step_limit" else "token budget reached"
+        super().__init__(f"This run reached its spending limit ({detail}); no further model calls are allowed.")
 
 
 @dataclass
@@ -268,6 +264,7 @@ def bind_spend_meter(
     meter = SpendMeter(limit_tokens=int(limit_tokens), limit_steps=int(limit_steps))
     meter.merge_from(seed_tokens, seed_steps)
     return _meter.set(meter)
+
 
 def reset_spend_meter(token: Token[SpendMeter | None]) -> None:
     """Restore the previous meter.

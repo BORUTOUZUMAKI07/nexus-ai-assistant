@@ -1,4 +1,5 @@
 """User settings, memories, and BYOK API key endpoints integration tests."""
+
 import uuid
 
 import pytest
@@ -17,9 +18,7 @@ async def test_get_default_settings(client, user_auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_update_settings_round_trip_custom_settings(
-    client, user_auth_headers
-):
+async def test_update_settings_round_trip_custom_settings(client, user_auth_headers):
     update = await client.put(
         "/api/v1/settings",
         json={
@@ -53,9 +52,7 @@ async def test_memory_lifecycle(client, user_auth_headers):
     listing = await client.get("/api/v1/settings/memories", headers=user_auth_headers)
     assert [m["id"] for m in listing.json()] == [memory_id]
 
-    deleted = await client.delete(
-        f"/api/v1/settings/memories/{memory_id}", headers=user_auth_headers
-    )
+    deleted = await client.delete(f"/api/v1/settings/memories/{memory_id}", headers=user_auth_headers)
     assert deleted.status_code == 204
 
     after = await client.get("/api/v1/settings/memories", headers=user_auth_headers)
@@ -64,9 +61,7 @@ async def test_memory_lifecycle(client, user_auth_headers):
 
 @pytest.mark.asyncio
 async def test_delete_unknown_memory_404(client, user_auth_headers):
-    resp = await client.delete(
-        f"/api/v1/settings/memories/{uuid.uuid4()}", headers=user_auth_headers
-    )
+    resp = await client.delete(f"/api/v1/settings/memories/{uuid.uuid4()}", headers=user_auth_headers)
     assert resp.status_code == 404
 
 
@@ -123,25 +118,15 @@ async def test_memory_listing_pagination_and_bounds(client, user_auth_headers):
         )
         assert created.status_code == 201
 
-    first_page = await client.get(
-        "/api/v1/settings/memories?limit=1&offset=0", headers=user_auth_headers
-    )
-    second_page = await client.get(
-        "/api/v1/settings/memories?limit=1&offset=1", headers=user_auth_headers
-    )
+    first_page = await client.get("/api/v1/settings/memories?limit=1&offset=0", headers=user_auth_headers)
+    second_page = await client.get("/api/v1/settings/memories?limit=1&offset=1", headers=user_auth_headers)
     assert first_page.status_code == second_page.status_code == 200
     assert len(first_page.json()) == len(second_page.json()) == 1
     assert first_page.json()[0]["id"] != second_page.json()[0]["id"]
 
-    assert (await client.get(
-        "/api/v1/settings/memories?limit=0", headers=user_auth_headers
-    )).status_code == 422
-    assert (await client.get(
-        "/api/v1/settings/memories?limit=101", headers=user_auth_headers
-    )).status_code == 422
-    assert (await client.get(
-        "/api/v1/settings/memories?offset=-1", headers=user_auth_headers
-    )).status_code == 422
+    assert (await client.get("/api/v1/settings/memories?limit=0", headers=user_auth_headers)).status_code == 422
+    assert (await client.get("/api/v1/settings/memories?limit=101", headers=user_auth_headers)).status_code == 422
+    assert (await client.get("/api/v1/settings/memories?offset=-1", headers=user_auth_headers)).status_code == 422
 
 
 @pytest.mark.asyncio
@@ -154,9 +139,7 @@ async def test_api_key_delete_round_trip_and_can_readd(client, user_auth_headers
     assert saved.status_code == 201
     key_id = saved.json()["id"]
 
-    deleted = await client.delete(
-        f"/api/v1/settings/keys/{key_id}", headers=user_auth_headers
-    )
+    deleted = await client.delete(f"/api/v1/settings/keys/{key_id}", headers=user_auth_headers)
     assert deleted.status_code == 204
 
     listing = await client.get("/api/v1/settings/keys", headers=user_auth_headers)
@@ -176,9 +159,7 @@ async def test_api_key_delete_round_trip_and_can_readd(client, user_auth_headers
 
 @pytest.mark.asyncio
 async def test_delete_unknown_api_key_404(client, user_auth_headers):
-    resp = await client.delete(
-        f"/api/v1/settings/keys/{uuid.uuid4()}", headers=user_auth_headers
-    )
+    resp = await client.delete(f"/api/v1/settings/keys/{uuid.uuid4()}", headers=user_auth_headers)
     assert resp.status_code == 404
 
 
@@ -208,17 +189,13 @@ async def test_cannot_delete_another_users_api_key(client, user_auth_headers, db
     await db_session.refresh(foreign)
     foreign_id = foreign.id
 
-    resp = await client.delete(
-        f"/api/v1/settings/keys/{foreign_id}", headers=user_auth_headers
-    )
+    resp = await client.delete(f"/api/v1/settings/keys/{foreign_id}", headers=user_auth_headers)
     assert resp.status_code == 404
 
     # The 404 must be a refusal, not a silently-successful deletion. Read past
     # this session's identity map so the assertion reflects the database.
     db_session.expire_all()
-    survivor = (
-        await db_session.exec(select(APIKey).where(APIKey.id == foreign_id))
-    ).first()
+    survivor = (await db_session.exec(select(APIKey).where(APIKey.id == foreign_id))).first()
     assert survivor is not None
 
 
@@ -232,22 +209,12 @@ async def test_api_key_listing_pagination_and_bounds(client, user_auth_headers):
         )
         assert created.status_code == 201
 
-    first_page = await client.get(
-        "/api/v1/settings/keys?limit=1&offset=0", headers=user_auth_headers
-    )
-    second_page = await client.get(
-        "/api/v1/settings/keys?limit=1&offset=1", headers=user_auth_headers
-    )
+    first_page = await client.get("/api/v1/settings/keys?limit=1&offset=0", headers=user_auth_headers)
+    second_page = await client.get("/api/v1/settings/keys?limit=1&offset=1", headers=user_auth_headers)
     assert first_page.status_code == second_page.status_code == 200
     assert len(first_page.json()) == len(second_page.json()) == 1
     assert first_page.json()[0]["provider"] != second_page.json()[0]["provider"]
 
-    assert (await client.get(
-        "/api/v1/settings/keys?limit=0", headers=user_auth_headers
-    )).status_code == 422
-    assert (await client.get(
-        "/api/v1/settings/keys?limit=101", headers=user_auth_headers
-    )).status_code == 422
-    assert (await client.get(
-        "/api/v1/settings/keys?offset=-1", headers=user_auth_headers
-    )).status_code == 422
+    assert (await client.get("/api/v1/settings/keys?limit=0", headers=user_auth_headers)).status_code == 422
+    assert (await client.get("/api/v1/settings/keys?limit=101", headers=user_auth_headers)).status_code == 422
+    assert (await client.get("/api/v1/settings/keys?offset=-1", headers=user_auth_headers)).status_code == 422

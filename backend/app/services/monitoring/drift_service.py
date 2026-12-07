@@ -2,6 +2,7 @@
 Drift Service — pulls LLM-era signals from usage/evaluation telemetry and
 produces sliding-window drift reports (pure math lives in drift_monitor).
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -37,9 +38,7 @@ class DriftService:
         latency_ms, cost_usd, error_rate (1.0/0.0 per row).
         """
         since = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=recent_hours + baseline_hours)
-        stmt = select(UsageLog.latency_ms, UsageLog.cost_usd, UsageLog.status).where(
-            UsageLog.created_at >= since
-        )
+        stmt = select(UsageLog.latency_ms, UsageLog.cost_usd, UsageLog.status).where(UsageLog.created_at >= since)
         result = await self._session.exec(stmt)
         signals: dict[str, list[float]] = {
             "latency_ms": [],
@@ -62,9 +61,7 @@ class DriftService:
         from evaluation_logs over [now-(recent+baseline), now].
         """
         since = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=recent_days + baseline_days)
-        stmt = select(EvaluationLog.metric_name, EvaluationLog.passed).where(
-            EvaluationLog.created_at >= since
-        )
+        stmt = select(EvaluationLog.metric_name, EvaluationLog.passed).where(EvaluationLog.created_at >= since)
         result = await self._session.exec(stmt)
         signals: dict[str, list[float]] = {"faithfulness_pass_rate": [], "hallucination_rate": []}
         for metric_name, passed in result.all():  # type: ignore[misc]

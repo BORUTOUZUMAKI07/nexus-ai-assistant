@@ -10,6 +10,7 @@ static checker (ruff's F821 on the undefined ``c``/``dense_vec``) noticed.
 This pins the loop behaviourally: one point and one persisted chunk row per
 chunk, each carrying a Qdrant point id.
 """
+
 from pathlib import Path
 from uuid import uuid4
 
@@ -80,10 +81,7 @@ async def test_every_chunk_is_indexed_and_persisted(tmp_path: Path) -> None:
     # One distinct point per chunk, each carrying both vectors and its text.
     assert len(store.upserted) == result["chunks"]
     assert len({p["id"] for p in store.upserted}) == result["chunks"]
-    assert all(
-        p["vector"]["dense"] and p["vector"]["sparse"] and p["payload"]["content"]
-        for p in store.upserted
-    )
+    assert all(p["vector"]["dense"] and p["vector"]["sparse"] and p["payload"]["content"] for p in store.upserted)
 
     # The relational side must agree with the vector side: every point id has a
     # matching persisted chunk row.

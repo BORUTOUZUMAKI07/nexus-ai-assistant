@@ -23,6 +23,7 @@ DATABASE_URL, and applied a revision to the live database. Nothing in the tool
 chain objected, because nothing in the tool chain looked. The command that
 changed a database was allowed to pick its own target silently.
 """
+
 from __future__ import annotations
 
 import os

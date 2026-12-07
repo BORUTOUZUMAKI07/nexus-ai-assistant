@@ -28,6 +28,7 @@ corresponding part of the fix makes it fail:
 The durable store is faked (``FakeRunStore``) because SQLAlchemy's ability to
 filter is not what is under test; group A is where the query itself is verified.
 """
+
 import asyncio
 import json
 import operator
@@ -232,9 +233,7 @@ async def test_the_latest_run_for_a_conversation_is_the_newest_one(session_facto
 
     async with session_factory() as session:
         latest = await RunService(session).latest_for_conversation(conversation_id, user_id)
-        other_users = await RunService(session).latest_for_conversation(
-            conversation_id, uuid4()
-        )
+        other_users = await RunService(session).latest_for_conversation(conversation_id, uuid4())
 
     assert latest.id == created[0].id, "day 3 is the newest despite being inserted first"
     assert other_users is None, "a conversation with no runs of the caller's is not someone else's"
@@ -252,8 +251,11 @@ async def test_a_frame_reaches_a_subscriber_before_any_row_is_written(session_fa
     """
     run_id = uuid4()
     writer = RunWriter(
-        run_id=run_id, broker=broker, session_factory=session_factory,
-        flush_interval=3600.0, batch_size=100_000,
+        run_id=run_id,
+        broker=broker,
+        session_factory=session_factory,
+        flush_interval=3600.0,
+        batch_size=100_000,
     )
     queue = broker.subscribe(run_id)
 
@@ -272,8 +274,11 @@ async def test_sequence_numbers_are_one_based_and_gap_free(session_factory, brok
 
 async def test_the_batch_size_forces_a_flush(session_factory, broker):
     writer = RunWriter(
-        run_id=uuid4(), broker=broker, session_factory=session_factory,
-        flush_interval=3600.0, batch_size=4,
+        run_id=uuid4(),
+        broker=broker,
+        session_factory=session_factory,
+        flush_interval=3600.0,
+        batch_size=4,
     )
     for i in range(3):
         await writer.emit({"type": "text_delta", "content": str(i)})
@@ -286,8 +291,11 @@ async def test_the_batch_size_forces_a_flush(session_factory, broker):
 async def test_the_interval_forces_a_flush(session_factory, broker):
     """Time, not only count, must flush — a slow answer is still a stream."""
     writer = RunWriter(
-        run_id=uuid4(), broker=broker, session_factory=session_factory,
-        flush_interval=0.05, batch_size=100_000,
+        run_id=uuid4(),
+        broker=broker,
+        session_factory=session_factory,
+        flush_interval=0.05,
+        batch_size=100_000,
     )
     await writer.emit({"type": "text_delta", "content": "a"})
     assert writer.persisted == 0
@@ -316,8 +324,11 @@ async def test_a_broken_database_is_retried_then_dropped_rather_than_forever(bro
         raise RuntimeError("database is on fire")
 
     writer = RunWriter(
-        run_id=uuid4(), broker=broker, session_factory=exploding_session_factory,
-        flush_interval=0.0, batch_size=10,
+        run_id=uuid4(),
+        broker=broker,
+        session_factory=exploding_session_factory,
+        flush_interval=0.0,
+        batch_size=10,
     )
     await writer.emit({"type": "text_delta", "content": "a"})
 
@@ -345,8 +356,11 @@ async def test_a_transient_flush_failure_recovers_without_dropping(broker, store
         return real_factory()
 
     writer = RunWriter(
-        run_id=uuid4(), broker=broker, session_factory=flaky_session_factory,
-        flush_interval=0.0, batch_size=10,
+        run_id=uuid4(),
+        broker=broker,
+        session_factory=flaky_session_factory,
+        flush_interval=0.0,
+        batch_size=10,
     )
     await writer.emit({"type": "text_delta", "content": "recovered"})
 
@@ -368,8 +382,11 @@ async def test_a_frame_still_reaches_subscribers_when_the_database_is_down(broke
     run_id = uuid4()
     queue = broker.subscribe(run_id)
     writer = RunWriter(
-        run_id=run_id, broker=broker, session_factory=dead_session_factory,
-        flush_interval=0.0, batch_size=1,
+        run_id=run_id,
+        broker=broker,
+        session_factory=dead_session_factory,
+        flush_interval=0.0,
+        batch_size=1,
     )
     await writer.emit({"type": "text_delta", "content": "still streamed"})
 
@@ -414,14 +431,10 @@ async def test_a_client_joining_a_finished_run_gets_the_whole_answer(session_fac
         {"type": "done", "content": "Hello, world"},
     ]
     async with session_factory() as session:
-        await RunRepository(session).add_events(
-            run.id, [(i + 1, f) for i, f in enumerate(frames)]
-        )
+        await RunRepository(session).add_events(run.id, [(i + 1, f) for i, f in enumerate(frames)])
         await RunService(session).finish(run.id, status="completed", event_count=3)
 
-    replayed = await _collect(
-        tail_run(run.id, session_factory=session_factory, broker=broker)
-    )
+    replayed = await _collect(tail_run(run.id, session_factory=session_factory, broker=broker))
     assert replayed == frames
 
 
@@ -430,20 +443,14 @@ async def test_after_seq_resumes_without_duplicating_or_skipping(session_factory
     run = await _new_run(session_factory)
     frames = [{"type": "text_delta", "content": str(i)} for i in range(5)]
     async with session_factory() as session:
-        await RunRepository(session).add_events(
-            run.id, [(i + 1, f) for i, f in enumerate(frames)]
-        )
+        await RunRepository(session).add_events(run.id, [(i + 1, f) for i, f in enumerate(frames)])
         await RunService(session).finish(run.id, status="completed")
 
-    resumed = await _collect(
-        tail_run(run.id, after_seq=2, session_factory=session_factory, broker=broker)
-    )
+    resumed = await _collect(tail_run(run.id, after_seq=2, session_factory=session_factory, broker=broker))
     assert [f["content"] for f in resumed] == ["2", "3", "4"]
 
 
-async def test_a_dropped_live_frame_is_recovered_from_the_log_before_its_successors(
-    session_factory, broker
-):
+async def test_a_dropped_live_frame_is_recovered_from_the_log_before_its_successors(session_factory, broker):
     """Contiguous-only delivery, and what happens when a frame never arrives live.
 
     Frames 1-4 arrive live. Frames 5 and 6 are written durably but not published
@@ -453,8 +460,11 @@ async def test_a_dropped_live_frame_is_recovered_from_the_log_before_its_success
     """
     run = await _new_run(session_factory)
     writer = RunWriter(
-        run_id=run.id, broker=broker, session_factory=session_factory,
-        flush_interval=0.0, batch_size=1,
+        run_id=run.id,
+        broker=broker,
+        session_factory=session_factory,
+        flush_interval=0.0,
+        batch_size=1,
     )
     # The reader attaches *first*, so frames 1-4 arrive live while it is reading.
     #
@@ -503,8 +513,11 @@ async def test_the_reader_replays_first_then_follows_live(session_factory, broke
     """
     run = await _new_run(session_factory)
     writer = RunWriter(
-        run_id=run.id, broker=broker, session_factory=session_factory,
-        flush_interval=0.0, batch_size=1,
+        run_id=run.id,
+        broker=broker,
+        session_factory=session_factory,
+        flush_interval=0.0,
+        batch_size=1,
     )
     await writer.emit({"type": "text_delta", "content": "past"})
 
@@ -547,9 +560,7 @@ async def test_a_quiet_stream_does_not_end_the_read_only_status_does(session_fac
     assert await asyncio.wait_for(task, timeout=5.0) == []
 
 
-async def test_the_final_frames_are_read_even_when_status_flipped_first(
-    session_factory, broker
-):
+async def test_the_final_frames_are_read_even_when_status_flipped_first(session_factory, broker):
     """The ordering guarantee, read from the tailer's side.
 
     A run marked complete with its last frames still unflushed would make a
@@ -559,16 +570,12 @@ async def test_the_final_frames_are_read_even_when_status_flipped_first(
     """
     run = await _new_run(session_factory)
     async with session_factory() as session:
-        await RunRepository(session).add_events(
-            run.id, [(1, {"type": "text_delta", "content": "hi"})]
-        )
+        await RunRepository(session).add_events(run.id, [(1, {"type": "text_delta", "content": "hi"})])
     # Terminal status first, tail written after: exactly the ordering bug.
     async with session_factory() as session:
         await RunService(session).finish(run.id, status="completed")
     async with session_factory() as session:
-        await RunRepository(session).add_events(
-            run.id, [(2, {"type": "done", "content": "hi"})]
-        )
+        await RunRepository(session).add_events(run.id, [(2, {"type": "done", "content": "hi"})])
 
     replayed = await asyncio.wait_for(
         _collect(tail_run(run.id, session_factory=session_factory, broker=broker, poll_seconds=0.05)),
@@ -686,17 +693,12 @@ async def test_the_frame_sequence_is_unchanged_by_the_refactor():
     emits only finished text and an agent-mode run would otherwise be silent for
     close to a minute.
     """
-    frames = [
-        frame
-        async for frame, _ in iter_graph_frames(
-            FakeGraph(GOLDEN_EVENTS), config=CONFIG, graph_input={}
-        )
-    ]
+    frames = [frame async for frame, _ in iter_graph_frames(FakeGraph(GOLDEN_EVENTS), config=CONFIG, graph_input={})]
 
     assert [f["type"] for f in frames] == [
-        "status",                # bootstrap starting
-        "text_delta",            # "Hello"
-        "text_delta",            # " there"
+        "status",  # bootstrap starting
+        "text_delta",  # "Hello"
+        "text_delta",  # " there"
         "tool_call",
         "tool_result",
         "citation",
@@ -743,10 +745,7 @@ async def test_a_node_start_announces_a_status_frame_exactly_once():
         {"event": "on_chain_start", "name": "RunnableSequence", "data": {}},
         {"event": "on_chain_start", "name": "synthesizer", "data": {}},
     ]
-    pairs = [
-        pair
-        async for pair in iter_graph_frames(FakeGraph(events), config=CONFIG, graph_input={})
-    ]
+    pairs = [pair async for pair in iter_graph_frames(FakeGraph(events), config=CONFIG, graph_input={})]
 
     assert [frame for frame, _ in pairs] == [
         {"type": "status", "stage": "planner", "label": "Planning the answer"},
@@ -780,10 +779,7 @@ async def test_a_custom_text_delta_event_is_marked_as_text():
     """``is_text_delta`` decides whether the reply is accumulated, so getting it
     wrong loses the answer while still showing it on screen."""
     event = {"event": "on_custom_event", "name": "text_delta", "data": {"content": "typed"}}
-    pairs = [
-        pair
-        async for pair in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})
-    ]
+    pairs = [pair async for pair in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})]
     assert pairs == [({"type": "text_delta", "content": "typed"}, True)]
 
 
@@ -791,10 +787,7 @@ async def test_tool_output_is_truncated_before_it_reaches_the_log():
     """The log replays this frame to every reconnecting client, for as long as
     the run row exists."""
     event = {"event": "on_tool_end", "name": "t", "run_id": "r", "data": {"output": "x" * 9000}}
-    frames = [
-        frame
-        async for frame, _ in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})
-    ]
+    frames = [frame async for frame, _ in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})]
     assert frames[0]["result"] == "x" * 2000
 
 
@@ -838,10 +831,7 @@ async def test_a_user_message_in_a_state_delta_is_not_streamed_as_the_answer():
         "name": "bootstrap",
         "data": {"output": {"messages": [HumanMessage(content="run os.system")]}},
     }
-    pairs = [
-        pair
-        async for pair in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})
-    ]
+    pairs = [pair async for pair in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})]
     assert pairs == []
 
 
@@ -852,10 +842,7 @@ async def test_a_real_ai_message_in_a_state_delta_is_still_the_answer():
         "name": "tree_of_thoughts",
         "data": {"output": {"messages": [AIMessage(content="the answer")]}},
     }
-    pairs = [
-        pair
-        async for pair in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})
-    ]
+    pairs = [pair async for pair in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})]
     assert pairs == [({"type": "text_delta", "content": "the answer"}, True)]
 
 
@@ -875,10 +862,7 @@ async def test_a_synthesizer_token_stream_is_not_forwarded_twice():
         "metadata": {"langgraph_node": "synthesizer"},
         "data": {"chunk": AIMessageChunk(content="raw unredacted draft")},
     }
-    frames = [
-        frame
-        async for frame, _ in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})
-    ]
+    frames = [frame async for frame, _ in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})]
     assert frames == []
 
 
@@ -890,10 +874,7 @@ async def test_a_token_stream_from_another_node_is_still_forwarded():
         "metadata": {"langgraph_node": "tree_of_thoughts"},
         "data": {"chunk": AIMessageChunk(content="branch")},
     }
-    pairs = [
-        pair
-        async for pair in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})
-    ]
+    pairs = [pair async for pair in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})]
     assert pairs == [({"type": "text_delta", "content": "branch"}, True)]
 
 
@@ -914,10 +895,7 @@ async def test_a_root_custom_text_delta_is_delivered_and_marks_the_reply_streame
         "name": "LangGraph",
         "data": {"chunk": {"type": "text_delta", "content": "Hi"}},
     }
-    pairs = [
-        pair
-        async for pair in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})
-    ]
+    pairs = [pair async for pair in iter_graph_frames(FakeGraph([event]), config=CONFIG, graph_input={})]
     assert pairs == [({"type": "text_delta", "content": "Hi"}, True)]
 
 
@@ -936,10 +914,7 @@ async def test_a_streamed_custom_delta_suppresses_the_full_message_fallback():
             "data": {"output": {"messages": [_msg("Hello")]}},
         },
     ]
-    frames = [
-        frame
-        async for frame, _ in iter_graph_frames(FakeGraph(events), config=CONFIG, graph_input={})
-    ]
+    frames = [frame async for frame, _ in iter_graph_frames(FakeGraph(events), config=CONFIG, graph_input={})]
     assert frames == [{"type": "text_delta", "content": "Hello"}]
 
 
@@ -973,12 +948,7 @@ async def test_the_writer_owner_never_delivers_its_answer_twice():
         ("writer first", [writer_chunk, synthesizer_end]),
         ("on_chain_end first", [synthesizer_end, writer_chunk]),
     ):
-        frames = [
-            frame
-            async for frame, _ in iter_graph_frames(
-                FakeGraph(events), config=CONFIG, graph_input={}
-            )
-        ]
+        frames = [frame async for frame, _ in iter_graph_frames(FakeGraph(events), config=CONFIG, graph_input={})]
         assert frames == [{"type": "text_delta", "content": "del one"}], (
             f"{label}: expected one delivery of the answer, got {frames!r}"
         )
@@ -1004,10 +974,7 @@ async def test_a_non_text_custom_frame_does_not_suppress_the_answer():
             "data": {"output": {"messages": [_msg("Hello there")]}},
         },
     ]
-    pairs = [
-        pair
-        async for pair in iter_graph_frames(FakeGraph(events), config=CONFIG, graph_input={})
-    ]
+    pairs = [pair async for pair in iter_graph_frames(FakeGraph(events), config=CONFIG, graph_input={})]
     assert pairs == [
         ({"type": "thinking", "content": "composing"}, False),
         ({"type": "text_delta", "content": "Hello there"}, True),
@@ -1088,9 +1055,7 @@ async def _run_executor(session_factory, broker, *, run, graph, user_messages=No
     )
 
 
-async def test_the_run_completes_and_persists_the_reply_with_nobody_attached(
-    session_factory, executor_env, broker
-):
+async def test_the_run_completes_and_persists_the_reply_with_nobody_attached(session_factory, executor_env, broker):
     """The point of the whole change, as a test.
 
     Nothing is subscribed to this run — the closest a unit test gets to a browser
@@ -1098,17 +1063,13 @@ async def test_the_run_completes_and_persists_the_reply_with_nobody_attached(
     what the old design lost whenever a client disconnected.
     """
     run = await _new_run(session_factory)
-    await _run_executor(
-        session_factory, broker, run=run, graph=FakeGraph(TWO_DELTAS)
-    )
+    await _run_executor(session_factory, broker, run=run, graph=FakeGraph(TWO_DELTAS))
 
     assert [m["content"] for m in executor_env["messages"]] == ["Hello there"]
     assert broker.listener_count(run.id) == 0
 
 
-async def test_a_finished_run_is_terminal_only_after_every_frame_is_durable(
-    session_factory, executor_env, broker
-):
+async def test_a_finished_run_is_terminal_only_after_every_frame_is_durable(session_factory, executor_env, broker):
     """The ordering that stops a reconnect ending mid-answer.
 
     A reader decides the run is over from ``status``. If the status flipped
@@ -1117,9 +1078,7 @@ async def test_a_finished_run_is_terminal_only_after_every_frame_is_durable(
     frames that had not been committed.
     """
     run = await _new_run(session_factory)
-    await _run_executor(
-        session_factory, broker, run=run, graph=FakeGraph(TWO_DELTAS)
-    )
+    await _run_executor(session_factory, broker, run=run, graph=FakeGraph(TWO_DELTAS))
 
     async with session_factory() as session:
         finished = await RunService(session).get_for_user(run.id, run.user_id)
@@ -1133,9 +1092,7 @@ async def test_a_finished_run_is_terminal_only_after_every_frame_is_durable(
     assert finished.message_id is not None
 
 
-async def test_a_graph_failure_becomes_an_error_frame_and_a_failed_run(
-    session_factory, executor_env, broker
-):
+async def test_a_graph_failure_becomes_an_error_frame_and_a_failed_run(session_factory, executor_env, broker):
     class Exploding:
         async def astream_events(self, **kw):
             yield {"event": "on_chat_model_stream", "data": {"chunk": _msg("partial")}}
@@ -1159,9 +1116,7 @@ async def test_a_graph_failure_becomes_an_error_frame_and_a_failed_run(
     assert [m["content"] for m in executor_env["messages"]] == ["partial"]
 
 
-async def test_an_empty_answer_fails_loudly_instead_of_completing_silently(
-    session_factory, executor_env, broker
-):
+async def test_an_empty_answer_fails_loudly_instead_of_completing_silently(session_factory, executor_env, broker):
     """An answerless run is a failure the client can see, not a quiet success.
 
     This asserted ``status == "completed"`` before, and that contract was the
@@ -1189,9 +1144,7 @@ async def test_an_empty_answer_fails_loudly_instead_of_completing_silently(
     assert "done" not in types, types
 
 
-async def test_execute_run_binds_the_users_byok_key_for_the_graph(
-    monkeypatch, store, executor_env, broker
-):
+async def test_execute_run_binds_the_users_byok_key_for_the_graph(monkeypatch, store, executor_env, broker):
     """A stored BYOK key is in context for the whole run, and gone after.
 
     The binding lives in the executor, not the request, because the run outlives
@@ -1281,14 +1234,10 @@ async def test_the_done_frame_carries_the_thread_and_the_latency(session_factory
 
 def test_the_encoder_matches_the_wire_format():
     """Replay and live share one encoder, so they cannot drift apart."""
-    assert run_executor.encode_frame({"type": "done", "content": "x"}) == (
-        'data: {"type": "done", "content": "x"}\n\n'
-    )
+    assert run_executor.encode_frame({"type": "done", "content": "x"}) == ('data: {"type": "done", "content": "x"}\n\n')
 
 
-async def test_an_unreadable_finished_state_does_not_lose_the_answer(
-    session_factory, executor_env, broker
-):
+async def test_an_unreadable_finished_state_does_not_lose_the_answer(session_factory, executor_env, broker):
     """``aget_state`` failing must not swallow a complete reply.
 
     The pre-refactor code let that read raise into the stream's own handler, which
@@ -1301,9 +1250,7 @@ async def test_an_unreadable_finished_state_does_not_lose_the_answer(
             raise RuntimeError("checkpointer unavailable")
 
     run = await _new_run(session_factory)
-    await _run_executor(
-        session_factory, broker, run=run, graph=StateUnreadable(TWO_DELTAS)
-    )
+    await _run_executor(session_factory, broker, run=run, graph=StateUnreadable(TWO_DELTAS))
 
     async with session_factory() as session:
         finished = await RunService(session).get_for_user(run.id, run.user_id)
@@ -1348,17 +1295,13 @@ class StateWithResults(FakeGraph):
 async def _post_run_frames_on_the_wire(session_factory, broker):
     """Run the executor over ``StateWithResults`` and return (run, logged frames)."""
     run = await _new_run(session_factory)
-    await _run_executor(
-        session_factory, broker, run=run, graph=StateWithResults(TWO_DELTAS)
-    )
+    await _run_executor(session_factory, broker, run=run, graph=StateWithResults(TWO_DELTAS))
     async with session_factory() as session:
         events = await RunService(session).events_after(run.id, 0)
     return run, events
 
 
-async def test_every_persisted_frame_is_an_object_and_not_a_pre_rendered_string(
-    session_factory, executor_env, broker
-):
+async def test_every_persisted_frame_is_an_object_and_not_a_pre_rendered_string(session_factory, executor_env, broker):
     """The regression: the run log stores frames, so it must store objects.
 
     ``finished_run_events`` returns ready-to-yield SSE *strings*
@@ -1383,15 +1326,12 @@ async def test_every_persisted_frame_is_an_object_and_not_a_pre_rendered_string(
     assert events, "the run persisted no frames at all; the fixture is wrong"
     for event in events:
         assert isinstance(event.payload, dict), (
-            f"frame {event.seq} is a {type(event.payload).__name__}, not an object: "
-            f"{event.payload!r}"
+            f"frame {event.seq} is a {type(event.payload).__name__}, not an object: {event.payload!r}"
         )
         assert isinstance(event.payload.get("type"), str)
 
 
-async def test_all_three_post_run_frames_survive_into_the_log(
-    session_factory, executor_env, broker
-):
+async def test_all_three_post_run_frames_survive_into_the_log(session_factory, executor_env, broker):
     """Each of critique, quality and artifact must be *present*, not merely typed.
 
     A separate assertion from the one above on purpose: that one says "no frame is
@@ -1448,9 +1388,7 @@ class StateWithAnswerModel(FakeGraph):
         )
 
 
-async def test_a_model_info_frame_reports_the_model_that_answered(
-    session_factory, executor_env, broker
-):
+async def test_a_model_info_frame_reports_the_model_that_answered(session_factory, executor_env, broker):
     """The transcript's model label comes from this frame and nowhere else.
 
     ``run_executor._post_run_frames`` reads ``answer_model`` off the finished
@@ -1460,9 +1398,7 @@ async def test_a_model_info_frame_reports_the_model_that_answered(
     pins that the executor surfaces it.
     """
     run = await _new_run(session_factory)
-    await _run_executor(
-        session_factory, broker, run=run, graph=StateWithAnswerModel(TWO_DELTAS)
-    )
+    await _run_executor(session_factory, broker, run=run, graph=StateWithAnswerModel(TWO_DELTAS))
 
     async with session_factory() as session:
         events = await RunService(session).events_after(run.id, 0)
@@ -1478,9 +1414,7 @@ async def test_a_model_info_frame_reports_the_model_that_answered(
     assert [e.payload["type"] for e in events][-1] == "done"
 
 
-async def test_no_model_info_frame_when_the_checkpoint_names_no_model(
-    session_factory, executor_env, broker
-):
+async def test_no_model_info_frame_when_the_checkpoint_names_no_model(session_factory, executor_env, broker):
     """The frame is emitted only when there is a model to report.
 
     ``POST_RUN_VALUES`` carries no ``answer_model`` -- a run whose state is
@@ -1521,9 +1455,7 @@ class StateInterrupted(FakeGraph):
         )
 
 
-async def test_an_interrupted_run_persists_a_hitl_request_frame(
-    session_factory, executor_env, broker
-):
+async def test_an_interrupted_run_persists_a_hitl_request_frame(session_factory, executor_env, broker):
     """The approval card exists only if this frame reaches the log.
 
     The BFF translates ``hitl_request`` into an annotation and the hook turns
@@ -1570,9 +1502,7 @@ async def test_a_replayed_post_run_frame_is_byte_identical_to_the_old_wire_forma
     old_wire = finished_run_events(POST_RUN_VALUES)
 
     for frame in old_wire:
-        assert frame in produced, (
-            f"the old wire format produced a frame the run log cannot reproduce: {frame!r}"
-        )
+        assert frame in produced, f"the old wire format produced a frame the run log cannot reproduce: {frame!r}"
 
     # And the two-frame shape the client would parse. Every line is checked the
     # way the BFF translator reads it: strip "data: ", JSON.parse, read .type.
@@ -1616,13 +1546,9 @@ def test_the_bff_forwards_the_same_run_id_header_name_the_backend_sets():
     """
     from backend.app.api.v1.conversations import RUN_ID_HEADER
 
-    bff = (REPO_ROOT / "frontend" / "src" / "app" / "api" / "chat" / "route.ts").read_text(
-        encoding="utf-8"
-    )
+    bff = (REPO_ROOT / "frontend" / "src" / "app" / "api" / "chat" / "route.ts").read_text(encoding="utf-8")
     assert RUN_ID_HEADER == "X-Nexus-Run-Id"
-    assert RUN_ID_HEADER.lower() in bff.lower(), (
-        f"{RUN_ID_HEADER} is set by the backend but not forwarded by the BFF"
-    )
+    assert RUN_ID_HEADER.lower() in bff.lower(), f"{RUN_ID_HEADER} is set by the backend but not forwarded by the BFF"
 
 
 async def test_another_users_run_is_a_404(session_factory, monkeypatch):
@@ -1643,9 +1569,7 @@ async def test_another_users_run_is_a_404(session_factory, monkeypatch):
     try:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            resp = await client.get(
-                f"/api/v1/conversations/{victim.conversation_id}/runs/{victim.id}/stream"
-            )
+            resp = await client.get(f"/api/v1/conversations/{victim.conversation_id}/runs/{victim.id}/stream")
     finally:
         app.dependency_overrides.pop(get_current_user, None)
 
@@ -1653,9 +1577,7 @@ async def test_another_users_run_is_a_404(session_factory, monkeypatch):
     assert "Run not found" in resp.text
 
 
-async def test_a_run_cannot_be_rejoined_through_the_wrong_conversation(
-    session_factory, monkeypatch
-):
+async def test_a_run_cannot_be_rejoined_through_the_wrong_conversation(session_factory, monkeypatch):
     """The path's conversation is checked too, not just ownership.
 
     Without it, a caller who owns conversation A could read the answer of a run
@@ -1706,18 +1628,13 @@ async def test_a_replay_is_byte_identical_to_a_live_stream(session_factory, monk
 
     monkeypatch.setattr(conv_mod, "async_session_factory", session_factory)
 
-    lines = [
-        line
-        async for line in conv_mod.frame_stream(run.id, after_seq=0)
-    ]
+    lines = [line async for line in conv_mod.frame_stream(run.id, after_seq=0)]
 
     assert lines[-1] == "data: [DONE]\n\n"
-    assert [json.loads(line[len("data: "):]) for line in lines[:-1]] == frames
+    assert [json.loads(line[len("data: ") :]) for line in lines[:-1]] == frames
 
 
-async def test_the_stream_reader_turns_an_internal_failure_into_one_error_frame(
-    session_factory, monkeypatch
-):
+async def test_the_stream_reader_turns_an_internal_failure_into_one_error_frame(session_factory, monkeypatch):
     """A broken read must end the response, not hang the browser forever.
 
     And it must not fabricate a terminal ``done``: the client is told the stream
@@ -1735,7 +1652,7 @@ async def test_the_stream_reader_turns_an_internal_failure_into_one_error_frame(
     lines = [line async for line in conv_mod.frame_stream(run.id, after_seq=0)]
 
     assert lines[-1] == "data: [DONE]\n\n"
-    assert json.loads(lines[0][len("data: "):])["type"] == "error"
+    assert json.loads(lines[0][len("data: ") :])["type"] == "error"
 
 
 # ══ Group F — the migration matches the models ══════════════════════════════
@@ -1769,9 +1686,7 @@ def test_the_sequence_constraint_is_named_so_autogenerate_can_compare_it():
 
 def test_the_columns_the_tailer_depends_on_exist():
     """Deleting any of these is a runtime AttributeError in production otherwise."""
-    assert {"status", "conversation_id", "user_id", "message_id"} <= set(
-        AgentRun.__table__.columns.keys()
-    )
+    assert {"status", "conversation_id", "user_id", "message_id"} <= set(AgentRun.__table__.columns.keys())
     assert {"run_id", "seq", "payload"} <= set(RunEvent.__table__.columns.keys())
 
 
@@ -1797,7 +1712,8 @@ def test_the_revision_extends_the_previous_head():
     values = {
         node.target.id: ast.literal_eval(node.value)
         for node in tree.body
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
         and node.target.id in ("revision", "down_revision")
     }
     assert values["revision"] == "c2a1b2c3d4e5"
@@ -1815,9 +1731,7 @@ def test_the_migration_emits_the_same_table_and_index_names_it_declares():
     from sqlalchemy.schema import CreateTable
 
     dialect = postgresql.dialect()
-    revision_sql = next(Path("migrations/versions").glob("c2a1b2c3d4e5_*.py")).read_text(
-        encoding="utf-8"
-    )
+    revision_sql = next(Path("migrations/versions").glob("c2a1b2c3d4e5_*.py")).read_text(encoding="utf-8")
 
     for model in (AgentRun, RunEvent):
         table = model.__table__

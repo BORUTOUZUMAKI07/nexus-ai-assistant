@@ -7,6 +7,7 @@ auth path deliberately does *not* fail open any more: an unreachable store now
 falls back to this process's own sliding window (``_memory_rate_limit``), so
 brute-force protection degrades to per-instance instead of switching off.
 """
+
 from __future__ import annotations
 
 import json
@@ -78,9 +79,7 @@ async def test_rate_limit_exceeded_handler_is_rfc6585():
 
 @pytest.mark.asyncio
 async def test_rate_limit_exceeded_carries_full_standard_header_payload():
-    exc = RateLimitError(
-        retry_after_seconds=60, limit=60, remaining=0, window_seconds=60
-    )
+    exc = RateLimitError(retry_after_seconds=60, limit=60, remaining=0, window_seconds=60)
     assert exc.headers == {
         RETRY_AFTER_HEADER: "60",
         RATE_LIMIT_HEADER_LIMIT: "60",
@@ -101,9 +100,7 @@ async def test_app_login_returns_429_with_retry_after_when_limit_hit(monkeypatch
     from httpx import ASGITransport, AsyncClient
 
     class _DenyingLimiter:
-        async def check_rate_limit(
-            self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs
-        ):
+        async def check_rate_limit(self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs):
             return False, 0  # denied, zero remaining
 
     monkeypatch.setattr(rl_mod, "redis_service", _DenyingLimiter())
@@ -137,9 +134,7 @@ async def test_app_login_allowed_sets_headers(monkeypatch, client):
     from backend.app.infrastructure.resilience import rate_limit as rl_mod
 
     class _AllowingLimiter:
-        async def check_rate_limit(
-            self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs
-        ):
+        async def check_rate_limit(self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs):
             return True, 59
 
     monkeypatch.setattr(rl_mod, "redis_service", _AllowingLimiter())
@@ -220,14 +215,10 @@ async def test_auth_rate_limit_still_throttles_when_redis_is_unreachable(monkeyp
     try:
         # Within the limit the request must still pass: degraded, not fail-closed.
         for _ in range(5):
-            await auth_mod._enforce_auth_rate_limit(
-                request, action="login", limit=5, account="victim@example.com"
-            )
+            await auth_mod._enforce_auth_rate_limit(request, action="login", limit=5, account="victim@example.com")
 
         with pytest.raises(HTTPException) as exc:
-            await auth_mod._enforce_auth_rate_limit(
-                request, action="login", limit=5, account="victim@example.com"
-            )
+            await auth_mod._enforce_auth_rate_limit(request, action="login", limit=5, account="victim@example.com")
         assert exc.value.status_code == 429
         assert exc.value.headers.get("Retry-After") == "60"
     finally:
@@ -356,9 +347,6 @@ async def test_auth_rate_limit_keeps_a_per_account_bucket_on_the_fallback(monkey
                 assert exc.status_code == 429
                 raised_at = i
                 break
-        assert raised_at == 3, (
-            f"expected the account bucket to fire on the 4th distinct peer, "
-            f"got {raised_at}"
-        )
+        assert raised_at == 3, f"expected the account bucket to fire on the 4th distinct peer, got {raised_at}"
     finally:
         auth_mod._LOCAL_RATE_WINDOWS.clear()

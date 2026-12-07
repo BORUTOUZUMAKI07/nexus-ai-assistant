@@ -18,6 +18,7 @@ Deliberately safe (same fail-open discipline as the rest of the stack):
 Metrics and traces travel over OTLP too (see ``otel.py``). This module carries
 logs; LangSmith remains the LLM/agent trace view.
 """
+
 from __future__ import annotations
 
 import logging

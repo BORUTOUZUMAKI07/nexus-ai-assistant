@@ -2,6 +2,7 @@
 Agent State Schema for LangGraph Orchestration.
 Uses Annotated[Sequence[BaseMessage], add_messages] for standard LangChain message reducer.
 """
+
 from collections.abc import Sequence
 from typing import Annotated, Any
 

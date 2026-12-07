@@ -13,6 +13,7 @@ every text consumer is protected and a markup-only response is treated as empty.
 
 These tests run against in-memory fakes: no network, no keys, no database.
 """
+
 from types import SimpleNamespace
 
 import pytest
@@ -79,9 +80,7 @@ class _FakeResponse:
     def __init__(self, content, model="fake-model"):
         self.model = model
         self.usage = SimpleNamespace(prompt_tokens=5, completion_tokens=2)
-        self.choices = [
-            SimpleNamespace(message=SimpleNamespace(content=content, tool_calls=None))
-        ]
+        self.choices = [SimpleNamespace(message=SimpleNamespace(content=content, tool_calls=None))]
 
 
 class _MarkupThenAnswerRouter:

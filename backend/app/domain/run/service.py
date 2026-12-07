@@ -7,6 +7,7 @@ so the ownership check has exactly one implementation: ``get_for_user`` is the
 only way a run is read from a request, which makes it the only place an IDOR
 guard can be forgotten.
 """
+
 from typing import Any
 from uuid import UUID
 
@@ -38,19 +39,13 @@ class RunService:
     async def get_for_user(self, run_id: UUID, user_id: UUID) -> AgentRun | None:
         return await self._repo.get_run_for_user(run_id, user_id)
 
-    async def latest_for_conversation(
-        self, conversation_id: UUID, user_id: UUID
-    ) -> AgentRun | None:
+    async def latest_for_conversation(self, conversation_id: UUID, user_id: UUID) -> AgentRun | None:
         return await self._repo.latest_run_for_conversation(conversation_id, user_id)
 
-    async def append_events(
-        self, run_id: UUID, rows: list[tuple[int, dict[str, Any]]]
-    ) -> int:
+    async def append_events(self, run_id: UUID, rows: list[tuple[int, dict[str, Any]]]) -> int:
         return await self._repo.add_events(run_id, rows)
 
-    async def events_after(
-        self, run_id: UUID, after_seq: int, limit: int | None = None
-    ) -> list[RunEvent]:
+    async def events_after(self, run_id: UUID, after_seq: int, limit: int | None = None) -> list[RunEvent]:
         if limit is None:
             return await self._repo.events_after(run_id, after_seq)
         return await self._repo.events_after(run_id, after_seq, limit=limit)

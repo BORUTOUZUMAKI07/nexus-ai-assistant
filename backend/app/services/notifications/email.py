@@ -54,9 +54,7 @@ def _sender_email() -> str:
 
 def gmail_configured() -> bool:
     """True only when the reused OAuth client, send grant and sender are set."""
-    return bool(_sender_email()) and all(
-        _has_value(getattr(settings, name, None)) for name in _REQUIRED_GMAIL_SETTINGS
-    )
+    return bool(_sender_email()) and all(_has_value(getattr(settings, name, None)) for name in _REQUIRED_GMAIL_SETTINGS)
 
 
 def escape_html(value: object) -> str:
@@ -94,9 +92,7 @@ class EmailService:
             }
         return await self._send_gmail(to, subject, body_html, body_text)
 
-    def _raw_message(
-        self, to: str, subject: str, body_html: str, body_text: str | None
-    ) -> str:
+    def _raw_message(self, to: str, subject: str, body_html: str, body_text: str | None) -> str:
         message = EmailMessage()
         sender = _sender_email()
         sender_name = (getattr(settings, "EMAIL_FROM_NAME", "") or "").strip()
@@ -115,9 +111,7 @@ class EmailService:
             "message": "Email delivery failed.",
         }
 
-    async def _send_gmail(
-        self, to: str, subject: str, body_html: str, body_text: str | None
-    ) -> dict[str, Any]:
+    async def _send_gmail(self, to: str, subject: str, body_html: str, body_text: str | None) -> dict[str, Any]:
         try:
             async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
                 token_response = await client.post(
@@ -141,9 +135,7 @@ class EmailService:
                     payload: Any = token_response.json()
                 except Exception:
                     payload = None
-                access_token = (
-                    payload.get("access_token") if isinstance(payload, dict) else None
-                )
+                access_token = payload.get("access_token") if isinstance(payload, dict) else None
                 token = access_token.strip() if isinstance(access_token, str) else ""
                 if not token:
                     logger.warning("email_gmail_token_invalid")

@@ -5,6 +5,7 @@ Scores assistant answers on helpfulness, correctness, grounding, and safety
 using a judge model. Results feed the PR regression gate so model/provider
 changes cannot silently degrade answer quality.
 """
+
 from __future__ import annotations
 
 import json
@@ -66,8 +67,7 @@ async def judge_answer(
     sources_text = ""
     if sources:
         sources_text = "\n".join(
-            f"- {s.get('filename', s.get('source', 'unknown'))}: {s.get('snippet', '')[:200]}"
-            for s in sources[:5]
+            f"- {s.get('filename', s.get('source', 'unknown'))}: {s.get('snippet', '')[:200]}" for s in sources[:5]
         )
         if not sources_text:
             sources_text = "(none)"
@@ -75,11 +75,14 @@ async def judge_answer(
     judge_model = model or os.getenv("EVAL_JUDGE_MODEL", "gpt-4o-mini")
 
     messages = [
-        {"role": "system", "content": _JUDGE_PROMPT.format(
-            question=question,
-            answer=answer,
-            sources=sources_text,
-        )}
+        {
+            "role": "system",
+            "content": _JUDGE_PROMPT.format(
+                question=question,
+                answer=answer,
+                sources=sources_text,
+            ),
+        }
     ]
 
     raw = await call_llm(messages, model=judge_model, temperature=0.0)
@@ -99,10 +102,7 @@ async def judge_answer(
             model=judge_model,
         )
 
-    scores = {
-        k: max(0.0, min(1.0, float(data.get(k, 0.5))))
-        for k in _WEIGHTS
-    }
+    scores = {k: max(0.0, min(1.0, float(data.get(k, 0.5)))) for k in _WEIGHTS}
     overall = sum(scores[k] * w for k, w in _WEIGHTS.items())
 
     return EvalResult(
@@ -118,6 +118,4 @@ async def judge_answer(
 
 def composite_score(result: EvalResult) -> float:
     """Weighted composite, same formula as judge_answer."""
-    return round(
-        sum(getattr(result, k) * w for k, w in _WEIGHTS.items()), 4
-    )
+    return round(sum(getattr(result, k) * w for k, w in _WEIGHTS.items()), 4)

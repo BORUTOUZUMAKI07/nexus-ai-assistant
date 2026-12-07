@@ -6,6 +6,7 @@ between those two points (guardrail 422, stale reuse id 409, a failing
 ``start_run``/``spawn_run_task``) left the thread permanently 409-ed. The slot
 is now acquired immediately before the run starts and released on any failure.
 """
+
 import uuid
 from types import SimpleNamespace
 

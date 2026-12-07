@@ -2,6 +2,7 @@
 MCP Client and Proxy Integration.
 Connects to external MCP servers and translates tools into OpenAI / LiteLLM function calling definitions.
 """
+
 from typing import Any
 
 import structlog
@@ -29,14 +30,16 @@ class MCPClientManager:
             # FastMCP tools (installed ``fastmcp`` exposes ``list_tools``).
             server_tools = await mcp.list_tools()
             for t in server_tools:
-                tools_list.append({
-                    "type": "function",
-                    "function": {
-                        "name": t.name,
-                        "description": t.description or "",
-                        "parameters": t.parameters or {"type": "object", "properties": {}},
-                    },
-                })
+                tools_list.append(
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": t.name,
+                            "description": t.description or "",
+                            "parameters": t.parameters or {"type": "object", "properties": {}},
+                        },
+                    }
+                )
         except Exception as exc:
             logger.warning("mcp_tools_discovery_fallback", error=str(exc))
             # Fallback tool definitions

@@ -8,6 +8,7 @@ Replacing the whole block with generic ``## Current verified facts`` headings
 is the regression this guards against -- the model then disclaims evidence that
 is sitting in its prompt.
 """
+
 from __future__ import annotations
 
 from backend.app.agents.orchestrator import nodes
@@ -121,9 +122,7 @@ def test_a_fully_duplicated_block_is_removed_with_its_directive():
     # the rag block at all.
     survivors = [ContextItem(section="current_facts", source="memory", content="other", metadata={"block": "memory"})]
 
-    rendered = nodes._rewrite_evidence_blocks(
-        [_rag_entry(f"{line}\n{line}")], _assembled(survivors)
-    )
+    rendered = nodes._rewrite_evidence_blocks([_rag_entry(f"{line}\n{line}")], _assembled(survivors))
 
     # No evidence + no directive: a directive pointing at nothing teaches the
     # model to ignore the next one.

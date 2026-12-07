@@ -20,6 +20,7 @@ All DDL is additive and idempotent. Downgrade is a documented no-op: memory
 history is the user's data, and recovery is a forward migration, never a
 destructive rollback.
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -68,14 +69,10 @@ def upgrade() -> None:
     op.execute("CREATE INDEX IF NOT EXISTS ix_memory_items_status ON memory_items (status)")
     op.execute("CREATE INDEX IF NOT EXISTS ix_memory_items_scope ON memory_items (scope)")
     op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_items_source_conversation_id "
-        "ON memory_items (source_conversation_id)"
+        "CREATE INDEX IF NOT EXISTS ix_memory_items_source_conversation_id ON memory_items (source_conversation_id)"
     )
     op.execute("CREATE INDEX IF NOT EXISTS ix_memory_items_mem0_id ON memory_items (mem0_id)")
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_items_idempotency_key "
-        "ON memory_items (idempotency_key)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_items_idempotency_key ON memory_items (idempotency_key)")
 
     op.execute(f"""
         CREATE TABLE IF NOT EXISTS memory_episodes (
@@ -99,20 +96,10 @@ def upgrade() -> None:
             CONSTRAINT {_UQ_MEMORY_EPISODES_IDEMPOTENCY} UNIQUE (user_id, idempotency_key)
         )
     """)
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_episodes_user_id ON memory_episodes (user_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_episodes_conversation_id "
-        "ON memory_episodes (conversation_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_episodes_status ON memory_episodes (status)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_episodes_idempotency_key "
-        "ON memory_episodes (idempotency_key)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_episodes_user_id ON memory_episodes (user_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_episodes_conversation_id ON memory_episodes (conversation_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_episodes_status ON memory_episodes (status)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_episodes_idempotency_key ON memory_episodes (idempotency_key)")
 
     op.execute(f"""
         CREATE TABLE IF NOT EXISTS memory_procedures (
@@ -136,18 +123,10 @@ def upgrade() -> None:
             CONSTRAINT {_UQ_MEMORY_PROCEDURES_USER_NAME} UNIQUE (user_id, name)
         )
     """)
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_procedures_user_id "
-        "ON memory_procedures (user_id)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_procedures_user_id ON memory_procedures (user_id)")
     op.execute("CREATE INDEX IF NOT EXISTS ix_memory_procedures_name ON memory_procedures (name)")
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_procedures_status ON memory_procedures (status)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_procedures_idempotency_key "
-        "ON memory_procedures (idempotency_key)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_procedures_status ON memory_procedures (status)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_procedures_idempotency_key ON memory_procedures (idempotency_key)")
 
     op.execute(f"""
         CREATE TABLE IF NOT EXISTS memory_working_sets (
@@ -169,27 +148,16 @@ def upgrade() -> None:
                 UNIQUE (user_id, conversation_id)
         )
     """)
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_working_sets_user_id ON memory_working_sets (user_id)")
     op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_working_sets_user_id "
-        "ON memory_working_sets (user_id)"
+        "CREATE INDEX IF NOT EXISTS ix_memory_working_sets_conversation_id ON memory_working_sets (conversation_id)"
     )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_working_sets_conversation_id "
-        "ON memory_working_sets (conversation_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_working_sets_status "
-        "ON memory_working_sets (status)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_working_sets_status ON memory_working_sets (status)")
     # A database that ran an earlier revision of this migration already has the
     # table but not the idempotency column; keep the revision replayable.
+    op.execute("ALTER TABLE memory_working_sets ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR NOT NULL DEFAULT ''")
     op.execute(
-        "ALTER TABLE memory_working_sets "
-        "ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR NOT NULL DEFAULT ''"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_working_sets_idempotency_key "
-        "ON memory_working_sets (idempotency_key)"
+        "CREATE INDEX IF NOT EXISTS ix_memory_working_sets_idempotency_key ON memory_working_sets (idempotency_key)"
     )
 
     op.execute(f"""
@@ -208,9 +176,7 @@ def upgrade() -> None:
         )
     """)
     op.execute("CREATE INDEX IF NOT EXISTS ix_memory_edges_user_id ON memory_edges (user_id)")
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_edges_from_kind ON memory_edges (from_kind)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_edges_from_kind ON memory_edges (from_kind)")
     op.execute("CREATE INDEX IF NOT EXISTS ix_memory_edges_from_id ON memory_edges (from_id)")
     op.execute("CREATE INDEX IF NOT EXISTS ix_memory_edges_to_kind ON memory_edges (to_kind)")
     op.execute("CREATE INDEX IF NOT EXISTS ix_memory_edges_to_id ON memory_edges (to_id)")
@@ -237,34 +203,15 @@ def upgrade() -> None:
                 UNIQUE (user_id, idempotency_key)
         )
     """)
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_user_id ON memory_write_outbox (user_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_operation ON memory_write_outbox (operation)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_target_kind ON memory_write_outbox (target_kind)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_target_id ON memory_write_outbox (target_id)")
     op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_user_id "
-        "ON memory_write_outbox (user_id)"
+        "CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_idempotency_key ON memory_write_outbox (idempotency_key)"
     )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_operation "
-        "ON memory_write_outbox (operation)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_target_kind "
-        "ON memory_write_outbox (target_kind)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_target_id "
-        "ON memory_write_outbox (target_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_idempotency_key "
-        "ON memory_write_outbox (idempotency_key)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_status "
-        "ON memory_write_outbox (status)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_available_at "
-        "ON memory_write_outbox (available_at)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_status ON memory_write_outbox (status)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_write_outbox_available_at ON memory_write_outbox (available_at)")
 
     op.execute(f"""
         CREATE TABLE IF NOT EXISTS memory_audit_log (
@@ -281,29 +228,12 @@ def upgrade() -> None:
             created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT {_UPDATED_AT_DEFAULT}
         )
     """)
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_audit_log_user_id "
-        "ON memory_audit_log (user_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_audit_log_action ON memory_audit_log (action)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_audit_log_target_kind "
-        "ON memory_audit_log (target_kind)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_audit_log_target_id "
-        "ON memory_audit_log (target_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_audit_log_trace_id "
-        "ON memory_audit_log (trace_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_memory_audit_log_created_at "
-        "ON memory_audit_log (created_at)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_audit_log_user_id ON memory_audit_log (user_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_audit_log_action ON memory_audit_log (action)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_audit_log_target_kind ON memory_audit_log (target_kind)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_audit_log_target_id ON memory_audit_log (target_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_audit_log_trace_id ON memory_audit_log (trace_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memory_audit_log_created_at ON memory_audit_log (created_at)")
 
 
 def downgrade() -> None:

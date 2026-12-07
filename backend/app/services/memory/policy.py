@@ -5,6 +5,7 @@ can be asserted in a unit test without a database. They mirror the existing
 ``user_memories`` lifecycle constants rather than inventing a second trust
 model: a fact does not become more trustworthy because it moved tables.
 """
+
 from __future__ import annotations
 
 import hashlib

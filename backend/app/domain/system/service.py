@@ -2,6 +2,7 @@
 System Domain Service.
 Handles system configuration keys, audit logging, and global platform status.
 """
+
 from typing import Any
 from uuid import UUID
 
@@ -67,7 +68,5 @@ class SystemService:
         )
         return await self.repo.log_audit(audit_in)
 
-    async def get_audit_logs(
-        self, user_id: UUID | None = None, limit: int = 100, offset: int = 0
-    ) -> list[AuditLog]:
+    async def get_audit_logs(self, user_id: UUID | None = None, limit: int = 100, offset: int = 0) -> list[AuditLog]:
         return await self.repo.get_audit_logs(limit=limit, offset=offset, user_id=user_id)

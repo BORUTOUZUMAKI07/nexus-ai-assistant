@@ -8,6 +8,7 @@ backoff rather than wedging the queue.
 Disabled by default so the code can be deployed *before* the migration is
 applied. Set ``POST_ANSWER_OUTBOX_ENABLED=true`` once ``f9a0b1c2d3e4`` is live.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -32,9 +33,7 @@ logger = structlog.get_logger(__name__)
 def _record_outcome(task_type: str, outcome: str, duration_ms: float) -> None:
     """Best-effort RED sample — a broken metric sink must not change a job."""
     try:
-        record_outbox_outcome(
-            task_type, outcome, duration_ms, collector=metrics_collector
-        )
+        record_outbox_outcome(task_type, outcome, duration_ms, collector=metrics_collector)
     except Exception:  # noqa: BLE001 - observability must not raise
         logger.debug("outbox_metric_failed", outcome=outcome)
 
@@ -104,13 +103,9 @@ class OutboxWorker:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                logger.warning(
-                    "outbox_poll_failed", error_type=type(exc).__name__
-                )
+                logger.warning("outbox_poll_failed", error_type=type(exc).__name__)
             try:
-                await asyncio.wait_for(
-                    self._stop.wait(), timeout=self.poll_interval_seconds
-                )
+                await asyncio.wait_for(self._stop.wait(), timeout=self.poll_interval_seconds)
             except TimeoutError:
                 pass
 
@@ -149,11 +144,7 @@ class OutboxWorker:
             raise
         except Exception as exc:
             duration_ms = (time.perf_counter() - started) * 1000
-            outcome = (
-                "dead_letter"
-                if task.attempts >= task.max_attempts
-                else "retried"
-            )
+            outcome = "dead_letter" if task.attempts >= task.max_attempts else "retried"
             _record_outcome(task.task_type, outcome, duration_ms)
             await mark_failed(session, task, str(exc)[:500])
             return True

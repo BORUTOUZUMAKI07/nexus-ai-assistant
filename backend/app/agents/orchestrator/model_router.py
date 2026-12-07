@@ -6,6 +6,7 @@ complex_reasoning) based on task complexity, with a fallback chain when the
 primary provider circuit is open. Keeps cost down by not using heavy models for
 simple queries.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -214,10 +215,7 @@ def should_bypass_agent_graph(state: Any) -> bool:
     stale decision restored from a checkpoint cannot bypass retrieval on a turn
     that actually requested it.
     """
-    return (
-        state.get("execution_mode") == EXECUTION_MODE_SIMPLE_CHAT
-        and should_take_simple_chat_fast_path(state)
-    )
+    return state.get("execution_mode") == EXECUTION_MODE_SIMPLE_CHAT and should_take_simple_chat_fast_path(state)
 
 
 def _estimate_cost(tokens: int, group: str) -> float:

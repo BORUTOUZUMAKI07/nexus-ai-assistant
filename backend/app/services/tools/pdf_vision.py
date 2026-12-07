@@ -30,6 +30,7 @@ Cost is bounded on two axes and both are settings, not constants: at most
 an unreadable page, a timeout or an empty reply all yield less text rather than
 an exception, and the caller keeps whatever the text layer already produced.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -140,27 +141,21 @@ async def extract_text_from_pdf(
     """
     pages_limit = max_pages if max_pages is not None else settings.PDF_VISION_MAX_PAGES
     render_dpi = dpi if dpi is not None else settings.PDF_VISION_DPI
-    per_page_timeout = (
-        timeout_seconds if timeout_seconds is not None else settings.PDF_VISION_TIMEOUT_SECONDS
-    )
+    per_page_timeout = timeout_seconds if timeout_seconds is not None else settings.PDF_VISION_TIMEOUT_SECONDS
     page_reader = reader or _read_page
 
     # Rendering is CPU-bound and synchronous (PyMuPDF writes a PNG per page).
     # Calling it inline would hold the event loop for the whole render and
     # stall every other request; the rest of this codebase routes sync work
     # through `asyncio.to_thread` for the same reason.
-    images = await asyncio.to_thread(
-        render_pdf_pages, pdf_path, max_pages=pages_limit, dpi=render_dpi
-    )
+    images = await asyncio.to_thread(render_pdf_pages, pdf_path, max_pages=pages_limit, dpi=render_dpi)
     if not images:
         return ""
 
     parts: list[str] = []
     for index, image in enumerate(images, start=1):
         try:
-            page_text = await asyncio.wait_for(
-                page_reader(image, index), timeout=per_page_timeout
-            )
+            page_text = await asyncio.wait_for(page_reader(image, index), timeout=per_page_timeout)
         except Exception as exc:
             # A failed page is a missing page, not a failed document. The
             # pre-existing behaviour for a scanned PDF is *no* text at all, so

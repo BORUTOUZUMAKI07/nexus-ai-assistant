@@ -67,9 +67,7 @@ async def test_correlation_id_is_bound_to_log_context_and_cleared(client):
         assert request_id == response.headers.get(HEADER)
         assert "request_id" not in structlog.contextvars.get_contextvars()
     finally:
-        app.router.routes[:] = [
-            route for route in app.router.routes if getattr(route, "path", None) != CTX_PATH
-        ]
+        app.router.routes[:] = [route for route in app.router.routes if getattr(route, "path", None) != CTX_PATH]
 
 
 async def test_unhandled_error_response_carries_correlation_id(client):
@@ -82,6 +80,4 @@ async def test_unhandled_error_response_carries_correlation_id(client):
         assert response.status_code == 500
         assert _is_uuid(response.headers.get(HEADER))
     finally:
-        app.router.routes[:] = [
-            route for route in app.router.routes if getattr(route, "path", None) != ERROR_PATH
-        ]
+        app.router.routes[:] = [route for route in app.router.routes if getattr(route, "path", None) != ERROR_PATH]

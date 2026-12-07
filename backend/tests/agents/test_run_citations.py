@@ -21,6 +21,7 @@ The second half of the file covers the message row, which is the only durable
 record of the same evidence -- so an answer reloaded tomorrow still shows what
 it was based on.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -94,9 +95,7 @@ def test_the_frame_is_json_serialisable_and_not_a_string() -> None:
 def test_the_citations_a_turn_used_are_ordered_as_the_state_holds_them() -> None:
     # The synthesizer's chosen set, in its own order: the answer refers to these
     # by number, so reordering them would point the numbering at the wrong chunk.
-    frames = citation_payloads(
-        {"citations": [_citation("a.pdf", 1), _citation("b.pdf", 2)]}
-    )
+    frames = citation_payloads({"citations": [_citation("a.pdf", 1), _citation("b.pdf", 2)]})
     assert [f["filename"] for f in frames] == ["a.pdf", "b.pdf"]
     assert [f["chunk_index"] for f in frames] == [1, 2]
 
@@ -115,9 +114,7 @@ def test_a_retrieval_wider_than_the_cap_is_bounded() -> None:
     # be copied into a frame, into the run log, and onto the message row. The
     # first ones survive, not an arbitrary slice: the chunk the answer cites
     # first is the one a reader is most likely to check.
-    frames = citation_payloads(
-        {"citations": [_citation(index=i) for i in range(MAX_CITATION_FRAMES + 50)]}
-    )
+    frames = citation_payloads({"citations": [_citation(index=i) for i in range(MAX_CITATION_FRAMES + 50)]})
     assert len(frames) == MAX_CITATION_FRAMES
     assert frames[0]["chunk_index"] == 0
 
@@ -263,13 +260,9 @@ def test_the_message_row_keeps_the_evidence_the_client_was_shown() -> None:
     # nothing writing them -- so a reloaded transcript showed the answer with an
     # empty citation panel and no record of the work behind it.
     citations = citation_payloads({"citations": [_citation()]})
-    tool_calls = [
-        {"tool_name": "web_search", "tool_input": {"q": "rag"}, "tool_call_id": "tc-1"}
-    ]
+    tool_calls = [{"tool_name": "web_search", "tool_input": {"q": "rag"}, "tool_call_id": "tc-1"}]
 
-    asyncio.run(
-        _persist_reply(**_reply_kwargs(citations=citations, tool_calls=tool_calls))
-    )
+    asyncio.run(_persist_reply(**_reply_kwargs(citations=citations, tool_calls=tool_calls)))
 
     written = _ConversationService.WRITTEN
     assert len(written) == 1, "no message row was written"
@@ -376,9 +369,7 @@ class _StreamingGraph:
     have been measuring an early return while reading as a persistence failure.
     """
 
-    def __init__(
-        self, events: list[dict], values: Any, *, fail_after: int | None = None
-    ) -> None:
+    def __init__(self, events: list[dict], values: Any, *, fail_after: int | None = None) -> None:
         self.events = events
         self.values = values
         self.fail_after = fail_after
@@ -436,9 +427,7 @@ def _stored() -> dict[str, Any]:
     return _ConversationService.WRITTEN[0]
 
 
-async def test_the_executor_writes_the_runs_citations_onto_the_message_row(
-    session_factory, broker, monkeypatch
-):
+async def test_the_executor_writes_the_runs_citations_onto_the_message_row(session_factory, broker, monkeypatch):
     """The whole chain, end to end: state -> row.
 
     The three calls the harness reported as dead are exactly these three lines.
@@ -449,9 +438,7 @@ async def test_the_executor_writes_the_runs_citations_onto_the_message_row(
             conversation_id=uuid4(), user_id=uuid4(), thread_id="t", mode="normal"
         )
 
-    graph = _StreamingGraph(
-        [_text_event("the answer")], {"citations": [_citation()], "response_text": "the answer"}
-    )
+    graph = _StreamingGraph([_text_event("the answer")], {"citations": [_citation()], "response_text": "the answer"})
     await _execute(session_factory, broker, run, graph)
 
     stored = _stored()
@@ -461,9 +448,7 @@ async def test_the_executor_writes_the_runs_citations_onto_the_message_row(
     assert graph.state_reads >= 1
 
 
-async def test_the_executor_publishes_the_citations_to_the_run_log(
-    session_factory, broker, monkeypatch
-):
+async def test_the_executor_publishes_the_citations_to_the_run_log(session_factory, broker, monkeypatch):
     """The client half of the same fact.
 
     Two consumers need the citations and they are not the same consumer: the
@@ -476,9 +461,7 @@ async def test_the_executor_publishes_the_citations_to_the_run_log(
             conversation_id=uuid4(), user_id=uuid4(), thread_id="t", mode="normal"
         )
 
-    graph = _StreamingGraph(
-        [_text_event("the answer")], {"citations": [_citation()], "response_text": "the answer"}
-    )
+    graph = _StreamingGraph([_text_event("the answer")], {"citations": [_citation()], "response_text": "the answer"})
     await _execute(session_factory, broker, run, graph)
 
     # Read out of the durable store rather than off the broker: the broker is
@@ -492,9 +475,7 @@ async def test_the_executor_publishes_the_citations_to_the_run_log(
     assert seqs["citation"] < seqs["done"]
 
 
-async def test_the_executor_stores_the_tool_calls_it_streamed(
-    session_factory, broker, monkeypatch
-):
+async def test_the_executor_stores_the_tool_calls_it_streamed(session_factory, broker, monkeypatch):
     """Tool calls exist nowhere but here.
 
     The graph does not keep them in state -- `aget_state` returns no tool calls at
@@ -518,9 +499,7 @@ async def test_the_executor_stores_the_tool_calls_it_streamed(
     assert stored["tool_calls"][0]["tool_input"] == {"q": "rag"}
 
 
-async def test_a_run_that_dies_mid_answer_still_stores_what_it_had(
-    session_factory, broker, monkeypatch
-):
+async def test_a_run_that_dies_mid_answer_still_stores_what_it_had(session_factory, broker, monkeypatch):
     """The failure path, which has no post-run frames at all.
 
     A run that dies cannot report a critique or a quality score -- there is no
@@ -548,9 +527,7 @@ async def test_a_run_that_dies_mid_answer_still_stores_what_it_had(
     assert [c["filename"] for c in stored["citations"]] == ["partial.pdf"]
 
 
-async def test_a_run_that_produced_no_text_writes_no_message_row(
-    session_factory, broker, monkeypatch
-):
+async def test_a_run_that_produced_no_text_writes_no_message_row(session_factory, broker, monkeypatch):
     """The other half of the failure path, and the one that is *not* a bug.
 
     `_persist_reply` returns `None` for an empty answer, and that is right: an
@@ -569,4 +546,3 @@ async def test_a_run_that_produced_no_text_writes_no_message_row(
     await _execute(session_factory, broker, run, graph)
 
     assert _ConversationService.WRITTEN == []
-

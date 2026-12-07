@@ -7,6 +7,7 @@ Each test fails if its corresponding fix is reverted:
   * ``test_decayed_*``          fail if confidence never falls again
   * ``test_mirror_*``           fail if extracted facts stop being persisted
 """
+
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -91,9 +92,7 @@ def test_correction_beats_chatter_check():
 def test_repetition_is_refused_before_spending_a_call():
     """Repetition must be checked before intent, or the intent branch wins and
     the write is paid for anyway."""
-    decision = should_persist_memory(
-        "I prefer dark mode in all my tools", repeated=True
-    )
+    decision = should_persist_memory("I prefer dark mode in all my tools", repeated=True)
     assert not decision.should_write
     assert decision.reason == "repeat_of_persisted_memory"
 
@@ -148,9 +147,7 @@ def test_never_used_memory_decays():
 
 
 def test_decay_is_bounded_at_the_floor():
-    ancient = decayed_confidence(
-        1.0, last_used_at=None, updated_at=NOW, now=NOW + timedelta(days=3650)
-    )
+    ancient = decayed_confidence(1.0, last_used_at=None, updated_at=NOW, now=NOW + timedelta(days=3650))
     assert ancient == CONFIDENCE_FLOOR, "must never fall below the floor"
 
 
@@ -212,9 +209,7 @@ def test_expiry_is_none_at_the_floor_and_in_the_future_otherwise():
 
 
 def test_normalisation_ignores_case_punctuation_and_whitespace():
-    assert normalize_for_dedupe("Prefers Python!") == normalize_for_dedupe(
-        "  prefers   python.  "
-    )
+    assert normalize_for_dedupe("Prefers Python!") == normalize_for_dedupe("  prefers   python.  ")
 
 
 def test_dedupe_detects_the_same_fact_written_differently():
@@ -454,13 +449,8 @@ async def test_mirror_helper_fails_open(monkeypatch):
         async def __aexit__(self, *a):
             return False
 
-    monkeypatch.setattr(
-        "backend.app.infrastructure.database.session.async_session_factory", lambda: Boom()
-    )
-    assert (
-        await nodes._mirror_memories_to_table(str(uuid4()), [{"memory": "x"}], "c1")
-        == 0
-    )
+    monkeypatch.setattr("backend.app.infrastructure.database.session.async_session_factory", lambda: Boom())
+    assert await nodes._mirror_memories_to_table(str(uuid4()), [{"memory": "x"}], "c1") == 0
 
 
 async def test_mirror_helper_tolerates_a_non_uuid_conversation_id(monkeypatch):
@@ -487,16 +477,9 @@ async def test_mirror_helper_tolerates_a_non_uuid_conversation_id(monkeypatch):
         async def __aexit__(self, *a):
             return False
 
-    monkeypatch.setattr(
-        "backend.app.infrastructure.database.session.async_session_factory", lambda: Ok()
-    )
-    monkeypatch.setattr(
-        "backend.app.domain.user.repository.UserRepository", FakeRepo
-    )
-    assert (
-        await nodes._mirror_memories_to_table(str(uuid4()), [{"memory": "x"}], "not-a-uuid")
-        == 0
-    )
+    monkeypatch.setattr("backend.app.infrastructure.database.session.async_session_factory", lambda: Ok())
+    monkeypatch.setattr("backend.app.domain.user.repository.UserRepository", FakeRepo)
+    assert await nodes._mirror_memories_to_table(str(uuid4()), [{"memory": "x"}], "not-a-uuid") == 0
     assert seen["source_conv_id"] is None
 
 
@@ -518,9 +501,7 @@ async def test_mirror_helper_refuses_a_malformed_user_id(monkeypatch):
         async def __aexit__(self, *a):
             return False
 
-    monkeypatch.setattr(
-        "backend.app.infrastructure.database.session.async_session_factory", lambda: Ok()
-    )
+    monkeypatch.setattr("backend.app.infrastructure.database.session.async_session_factory", lambda: Ok())
     assert await nodes._mirror_memories_to_table("u1", [{"memory": "x"}], "c1") == 0
     assert opened is False, "must not open a session it cannot use"
 

@@ -3,6 +3,7 @@ Evidence Gate Service.
 Implements Pattern 23: Evidence Gates.
 Enforces factual confidence thresholds (>=0.70) before claims are asserted in responses.
 """
+
 from typing import Any
 from uuid import UUID
 
@@ -20,9 +21,7 @@ class EvidenceGate:
     """Verifies that synthesis responses meet strict factual support and confidence levels."""
 
     @staticmethod
-    def verify_evidence_support(
-        draft_response: str, retrieved_contexts: list[str]
-    ) -> dict[str, Any]:
+    def verify_evidence_support(draft_response: str, retrieved_contexts: list[str]) -> dict[str, Any]:
         """Calculates grounding and determines whether the evidence threshold is met."""
         if not retrieved_contexts:
             # Nothing was retrieved, so the gate was never exercised. Reporting

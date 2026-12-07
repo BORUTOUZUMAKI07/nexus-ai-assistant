@@ -1,6 +1,7 @@
 """
 Repository for Artifact domain operations.
 """
+
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -34,9 +35,7 @@ class ArtifactRepository(BaseRepository[Artifact]):
         result = await self.session.exec(statement)
         return list(result.all())
 
-    async def find_by_conversation_title(
-        self, user_id: UUID, conversation_id: UUID, title: str
-    ) -> Artifact | None:
+    async def find_by_conversation_title(self, user_id: UUID, conversation_id: UUID, title: str) -> Artifact | None:
         """Find the artifact a regeneration of ``title`` would revise.
 
         Scoped to (user, conversation, title) on purpose. The agent node runs
@@ -108,9 +107,7 @@ class ArtifactRepository(BaseRepository[Artifact]):
 
     async def delete_artifact(self, artifact: Artifact) -> None:
         """Hard-delete an artifact and all its version snapshots."""
-        await self.session.exec(
-            delete(ArtifactVersion).where(ArtifactVersion.artifact_id == artifact.id)
-        )
+        await self.session.exec(delete(ArtifactVersion).where(ArtifactVersion.artifact_id == artifact.id))
         await self.session.delete(artifact)
         await self.session.commit()
 
@@ -118,20 +115,12 @@ class ArtifactRepository(BaseRepository[Artifact]):
 
     async def delete_for_conversation(self, conversation_id: UUID) -> None:
         """Remove artifact versions → artifacts for a conversation."""
-        artifact_sub = select(Artifact.id).where(
-            Artifact.conversation_id == conversation_id
-        )
-        await self.session.exec(
-            delete(ArtifactVersion).where(ArtifactVersion.artifact_id.in_(artifact_sub))
-        )
-        await self.session.exec(
-            delete(Artifact).where(Artifact.conversation_id == conversation_id)
-        )
+        artifact_sub = select(Artifact.id).where(Artifact.conversation_id == conversation_id)
+        await self.session.exec(delete(ArtifactVersion).where(ArtifactVersion.artifact_id.in_(artifact_sub)))
+        await self.session.exec(delete(Artifact).where(Artifact.conversation_id == conversation_id))
 
     async def delete_for_user(self, user_id: UUID) -> None:
         """Remove artifact versions → artifacts a user owns (account erasure)."""
         artifact_sub = select(Artifact.id).where(Artifact.user_id == user_id)
-        await self.session.exec(
-            delete(ArtifactVersion).where(ArtifactVersion.artifact_id.in_(artifact_sub))
-        )
+        await self.session.exec(delete(ArtifactVersion).where(ArtifactVersion.artifact_id.in_(artifact_sub)))
         await self.session.exec(delete(Artifact).where(Artifact.user_id == user_id))

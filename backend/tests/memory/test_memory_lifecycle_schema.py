@@ -12,6 +12,7 @@ This asserts the migration, the models and the lifecycle policy module all
 tell the same story. It imports the migration module rather than grepping its
 source, because the DDL is assembled from module-level tuples at runtime.
 """
+
 import importlib.util
 import inspect
 import pathlib
@@ -23,9 +24,7 @@ from backend.app.services.memory.lifecycle import CONFIDENCE_FLOOR, INITIAL_CONF
 from sqlmodel import SQLModel
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
-_MIGRATION_PATH = (
-    _REPO_ROOT / "backend/migrations/versions/b1c2d3e4f5a6_user_memory_lifecycle.py"
-)
+_MIGRATION_PATH = _REPO_ROOT / "backend/migrations/versions/b1c2d3e4f5a6_user_memory_lifecycle.py"
 _NEW_COLUMNS = ("mem0_id", "retrieval_count", "last_used_at", "scope")
 _NEW_INDEXED = ("mem0_id", "scope")
 
@@ -63,13 +62,9 @@ def test_indexed_columns_have_their_columns_created_first(migration):
 
 def test_index_names_match_the_model_avoiding_autogenerate_drift(migration):
     """A mismatched name is exactly the drift f6a7b8c9d0e1 was written to fix."""
-    model_index_names = {
-        idx.name for tbl in SQLModel.metadata.tables.values() for idx in tbl.indexes
-    }
+    model_index_names = {idx.name for tbl in SQLModel.metadata.tables.values() for idx in tbl.indexes}
     for name, _table, _col in migration._NEW_INDEXES:
-        assert name in model_index_names, (
-            f"index '{name}' matches no model index; autogenerate would report drift"
-        )
+        assert name in model_index_names, f"index '{name}' matches no model index; autogenerate would report drift"
     # The converse: a model index on a new column with no migration counterpart.
     for col in _NEW_INDEXED:
         assert f"ix_user_memories_{col}" in {n for n, _t, _c in migration._NEW_INDEXES}

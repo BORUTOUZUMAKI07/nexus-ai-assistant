@@ -2,6 +2,7 @@
 Coordinates dense & sparse embedding generation and dispatches native
 Hybrid Search with Reciprocal Rank Fusion (RRF) to Qdrant.
 """
+
 import asyncio
 from typing import Any
 from uuid import UUID
@@ -186,16 +187,10 @@ def ensure_embedding_backend_available() -> str:
 
     if provider == "gemini" or (provider == "auto" and key):
         if not key:
+            raise _embeddings_unavailable("EMBEDDINGS_PROVIDER=gemini but no GEMINI_API_KEY is configured")
+        if not ("gemini" in settings.EMBEDDING_MODEL.lower() or "text-embedding" in settings.EMBEDDING_MODEL.lower()):
             raise _embeddings_unavailable(
-                "EMBEDDINGS_PROVIDER=gemini but no GEMINI_API_KEY is configured"
-            )
-        if not (
-            "gemini" in settings.EMBEDDING_MODEL.lower()
-            or "text-embedding" in settings.EMBEDDING_MODEL.lower()
-        ):
-            raise _embeddings_unavailable(
-                f"EMBEDDING_MODEL '{settings.EMBEDDING_MODEL}' is not an embedding "
-                "endpoint this provider can call"
+                f"EMBEDDING_MODEL '{settings.EMBEDDING_MODEL}' is not an embedding endpoint this provider can call"
             )
         return "gemini"
 
@@ -240,9 +235,7 @@ async def _embed_with_gemini(
                 data = resp.json()
                 vals = data.get("embedding", {}).get("values", [])
                 if len(vals) != dimension:
-                    raise RuntimeError(
-                        f"Gemini returned embedding dimension {len(vals)} != expected {dimension}"
-                    )
+                    raise RuntimeError(f"Gemini returned embedding dimension {len(vals)} != expected {dimension}")
                 all_embeddings.append(vals)
             else:
                 url = f"https://generativelanguage.googleapis.com/v1beta/{clean_model}:batchEmbedContents"
@@ -263,9 +256,7 @@ async def _embed_with_gemini(
                 for item in embeddings:
                     vals = item.get("values", [])
                     if len(vals) != dimension:
-                        raise RuntimeError(
-                            f"Gemini returned embedding dimension {len(vals)} != expected {dimension}"
-                        )
+                        raise RuntimeError(f"Gemini returned embedding dimension {len(vals)} != expected {dimension}")
                     all_embeddings.append(vals)
 
     return all_embeddings
@@ -312,11 +303,7 @@ def maximal_marginal_relevance(
         return []
 
     # If any candidate vector is missing or malformed, gracefully fallback to candidate list
-    if (
-        not candidate_vectors
-        or len(candidate_vectors) != len(candidates)
-        or any(not v for v in candidate_vectors)
-    ):
+    if not candidate_vectors or len(candidate_vectors) != len(candidates) or any(not v for v in candidate_vectors):
         return candidates[:top_k]
 
     q_vec = np.array(query_vector, dtype=np.float32)
@@ -352,10 +339,7 @@ def maximal_marginal_relevance(
 
         unselected_query_sims = query_sims[unselected_indices]
 
-        mmr_scores = (
-            lambda_mult * unselected_query_sims
-            - (1.0 - lambda_mult) * max_sims_to_selected
-        )
+        mmr_scores = lambda_mult * unselected_query_sims - (1.0 - lambda_mult) * max_sims_to_selected
 
         best_idx_in_unselected = int(np.argmax(mmr_scores))
         chosen_cand_idx = unselected_indices[best_idx_in_unselected]

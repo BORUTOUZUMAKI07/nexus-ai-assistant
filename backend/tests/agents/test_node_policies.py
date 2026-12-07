@@ -23,6 +23,7 @@ asserted from reading the source:
 
 Run: `cd backend && uv run pytest tests/agents/test_node_policies.py`
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -136,9 +137,7 @@ def test_a_transient_database_failure_is_retried():
     from sqlalchemy.exc import InterfaceError, InternalError, OperationalError
 
     assert issubclass(OperationalError, Exception)
-    assert not issubclass(OperationalError, OSError), (
-        "SQLAlchemy changed its hierarchy; re-measure OperationalError."
-    )
+    assert not issubclass(OperationalError, OSError), "SQLAlchemy changed its hierarchy; re-measure OperationalError."
     for cls in (OperationalError, InterfaceError, InternalError):
         assert retry_on_transient(cls("SELECT 1", {}, Exception("boom"))) is True
 
@@ -171,9 +170,7 @@ def test_an_llm_timeout_is_retried_despite_carrying_a_4xx():
     import litellm
 
     exc = litellm.Timeout("slow", model="m", llm_provider="openai")
-    assert getattr(exc, "status_code", None) == 408, (
-        "litellm changed Timeout's status; re-measure RETRYABLE_STATUS."
-    )
+    assert getattr(exc, "status_code", None) == 408, "litellm changed Timeout's status; re-measure RETRYABLE_STATUS."
     assert retry_on_transient(exc) is True
 
 
@@ -296,8 +293,7 @@ def test_every_runtimeerror_raised_in_app_is_terminal():
     # genuinely transient condition, this is the line that should stop someone.
     joined = "\n".join(messages)
     assert "All model groups" in joined, (
-        "the terminal-failure RuntimeError moved or was reworded; re-check "
-        "whether RuntimeError is still safe to refuse"
+        "the terminal-failure RuntimeError moved or was reworded; re-check whether RuntimeError is still safe to refuse"
     )
     assert "empty output" in joined
 
@@ -369,9 +365,7 @@ def test_a_bare_status_code_attribute_also_counts():
     [
         lambda: __import__("openai").APIConnectionError(request=None),
         lambda: __import__("openai").APITimeoutError(request=None),
-        lambda: __import__("litellm").APIConnectionError(
-            "x", model="m", llm_provider="p"
-        ),
+        lambda: __import__("litellm").APIConnectionError("x", model="m", llm_provider="p"),
         lambda: __import__("litellm").Timeout("x", model="m", llm_provider="p"),
     ],
     ids=[
@@ -417,12 +411,10 @@ def test_an_llm_connection_failure_with_no_status_is_still_retried(make_exc):
 
     assert _status_of(exc) is None, "the status branch is still reachable; test is not testing what it claims"
     assert not isinstance(exc, (ConnectionError, TimeoutError)), (
-        "these now look like builtin transport errors, so the tuple is no "
-        "longer the only thing retrying them"
+        "these now look like builtin transport errors, so the tuple is no longer the only thing retrying them"
     )
     assert retry_on_transient(exc) is True, (
-        "an LLM connection failure with no status must be retried -- this is "
-        "the transient case the module exists for"
+        "an LLM connection failure with no status must be retried -- this is the transient case the module exists for"
     )
 
 
@@ -457,10 +449,8 @@ def test_the_retryable_llm_tuple_covers_both_openai_hierarchies():
     ):
         cls = getattr(litellm, name)
         assert not issubclass(cls, openai.APIConnectionError), (
-            f"{name} is now inside openai.APIConnectionError; RETRYABLE_LLM "
-            f"would retry it"
+            f"{name} is now inside openai.APIConnectionError; RETRYABLE_LLM would retry it"
         )
-
 
 
 def test_a_non_integer_status_is_ignored_not_crashed_on():
@@ -497,14 +487,11 @@ def test_never_retry_is_checked_before_the_transport_shapes():
         # `TimeoutError` derives from `OSError`, so both can be combined.
         transient_shaped = type(f"_Transient{base.__name__}", (base, TimeoutError), {})
         assert issubclass(transient_shaped, OSError), (
-            "the mix did not produce an OSError; the test is not exercising "
-            "the branch it claims to"
+            "the mix did not produce an OSError; the test is not exercising the branch it claims to"
         )
         exc = transient_shaped.__new__(transient_shaped)
         Exception.__init__(exc, "node-name")
-        assert retry_on_transient(exc) is False, (
-            f"{base.__name__} with a transient shape must still be refused"
-        )
+        assert retry_on_transient(exc) is False, f"{base.__name__} with a transient shape must still be refused"
         # And prove the shape alone would have been retried, so the assertion
         # above is not vacuous.
         assert retry_on_transient(TimeoutError("plain")) is True
@@ -635,9 +622,7 @@ async def test_a_node_timeout_is_not_retried_and_does_not_multiply_the_ceiling()
         return state
 
     started = time.monotonic()
-    attempts, terminal = await _run(
-        _slow, FAST, timeout=TimeoutPolicy(run_timeout=0.05, idle_timeout=None)
-    )
+    attempts, terminal = await _run(_slow, FAST, timeout=TimeoutPolicy(run_timeout=0.05, idle_timeout=None))
     elapsed = time.monotonic() - started
 
     assert terminal == "NodeTimeoutError"
@@ -648,9 +633,7 @@ async def test_a_node_timeout_is_not_retried_and_does_not_multiply_the_ceiling()
 
 
 async def test_a_client_disconnect_is_never_retried():
-    attempts, terminal = await _run(
-        _raiser(asyncio.CancelledError()), FAST
-    )
+    attempts, terminal = await _run(_raiser(asyncio.CancelledError()), FAST)
     assert attempts == 1
     assert terminal == "NodeCancelledError"
 
@@ -748,8 +731,7 @@ def test_the_compiled_graph_really_carries_the_policies():
         expected_policy = NO_RETRY if name in NO_RETRY_NODES else RETRY_TRANSIENT
         actual_max = _max_attempts(spec.retry_policy)
         assert actual_max == expected_policy.max_attempts, (
-            f"{name}: compiled max_attempts={actual_max}, "
-            f"policy_for() says {expected_policy.max_attempts}"
+            f"{name}: compiled max_attempts={actual_max}, policy_for() says {expected_policy.max_attempts}"
         )
 
 
@@ -840,8 +822,7 @@ def test_the_default_policy_is_ours_not_langgraphs():
     ]
     for exc in too_risky:
         assert default_retry_on(exc) is True, (
-            f"upstream stopped retrying {type(exc).__name__}; re-measure -- one "
-            f"fewer reason to have a custom predicate"
+            f"upstream stopped retrying {type(exc).__name__}; re-measure -- one fewer reason to have a custom predicate"
         )
         assert retry_on_transient(exc) is False
 
@@ -854,9 +835,7 @@ def test_the_default_policy_is_ours_not_langgraphs():
         ValueError("x"),
         OSError("x"),
     ):
-        assert default_retry_on(exc) == retry_on_transient(exc), (
-            f"{type(exc).__name__} disagreement changed"
-        )
+        assert default_retry_on(exc) == retry_on_transient(exc), f"{type(exc).__name__} disagreement changed"
 
     # `AttributeError` is the one member of the programming-error family that
     # upstream retries. Measured across all twelve, so a future upstream change

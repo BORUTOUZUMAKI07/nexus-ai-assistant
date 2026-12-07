@@ -29,6 +29,7 @@ a seam for tests:
 
 State is strictly one-time use: a replayed or unknown ``state`` is rejected.
 """
+
 import asyncio
 import base64
 import hashlib
@@ -374,9 +375,7 @@ class GitHubOAuthProvider:
             "picture": user.get("avatar_url"),
         }
 
-    async def _fetch_email_entries(
-        self, client: httpx.AsyncClient, headers: dict[str, str]
-    ) -> list[dict[str, Any]]:
+    async def _fetch_email_entries(self, client: httpx.AsyncClient, headers: dict[str, str]) -> list[dict[str, Any]]:
         """Read ``/user/emails``, degrading to "no verified address" on any failure.
 
         A non-200 here usually means the OAuth App was created without the

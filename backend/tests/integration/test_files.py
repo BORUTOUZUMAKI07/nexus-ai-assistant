@@ -3,6 +3,7 @@
 Storage and ingestion are faked at the dependency boundary; the DB persistence
 paths (FileRepository) run against the real sqlite schema.
 """
+
 import uuid
 from pathlib import Path
 
@@ -68,9 +69,7 @@ class FakeFileService:
         return await repo.update_status(db_file_id, "indexed", chunk_count=1)
 
     @staticmethod
-    async def list_files(
-        *, user_id, session, conversation_id=None, limit=50, offset=0
-    ):
+    async def list_files(*, user_id, session, conversation_id=None, limit=50, offset=0):
         return await FileRepository(session).get_by_user(
             user_id, conversation_id=conversation_id, limit=limit, offset=offset
         )
@@ -156,9 +155,7 @@ async def test_list_files_and_chunks(client, user_auth_headers):
     assert listing.status_code == 200
     assert [f["id"] for f in listing.json()] == [file_id]
 
-    chunks = await client.get(
-        f"/api/v1/files/{file_id}/chunks", headers=user_auth_headers
-    )
+    chunks = await client.get(f"/api/v1/files/{file_id}/chunks", headers=user_auth_headers)
     assert chunks.status_code == 200
     assert chunks.json()[0]["chunk_index"] == 0
     assert chunks.json()[0]["metadata_json"]["source"] == "notes.txt"
@@ -188,9 +185,7 @@ async def test_chunks_visibility_private_to_owner(client, user_auth_headers):
     )
     snoop_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
-    forbidden = await client.get(
-        f"/api/v1/files/{file_id}/chunks", headers=snoop_headers
-    )
+    forbidden = await client.get(f"/api/v1/files/{file_id}/chunks", headers=snoop_headers)
     assert forbidden.status_code == 404
 
 
@@ -236,9 +231,7 @@ async def test_files_require_auth(client):
 
 
 @pytest.mark.asyncio
-async def test_upload_over_the_size_limit_is_rejected_with_the_actual_size(
-    client, user_auth_headers
-):
+async def test_upload_over_the_size_limit_is_rejected_with_the_actual_size(client, user_auth_headers):
     """The 413 must name the size and the limit, because the client shows it.
 
     Uploads index inline now, so an over-limit file is not a queued job that

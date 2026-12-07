@@ -4,6 +4,7 @@ Read-only conversation sharing API.
 Owner side: create/list/revoke share links (auth required).
 Public side: GET /public/shares/{token} — unauthenticated, content only.
 """
+
 from uuid import UUID
 
 import structlog
@@ -78,6 +79,7 @@ async def revoke_share_links(
 
 
 # ── Public (unauthenticated) read ────────────────────────────────────────────
+
 
 @public_router.get("/{token}")
 async def read_public_share(

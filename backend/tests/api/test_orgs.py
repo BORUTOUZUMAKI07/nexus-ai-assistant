@@ -3,6 +3,7 @@ Unit tests for the organization / workspace layer: creation, membership roles,
 email invites + acceptance (email-match enforced), leave/remove, and owner-gated
 deletion — all against in-memory fakes.
 """
+
 import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -69,10 +70,7 @@ def test_list_my_orgs_scoped_by_membership():
         lambda orgs: [
             (o, "owner" if o.id == org_a.id else "member")
             for o in orgs
-            if any(
-                m.user_id == user_a and m.organization_id == o.id
-                for m in fake.rows.get(OrganizationMember, [])
-            )
+            if any(m.user_id == user_a and m.organization_id == o.id for m in fake.rows.get(OrganizationMember, []))
         ],
     )
 
@@ -109,9 +107,7 @@ def test_accept_invite_requires_matching_email():
     colleague_user = _user("colleague@example.com")
     stranger_user = _user("stranger@example.com")
     fake.seed(User, [colleague_user, stranger_user])
-    invite = _await(
-        OrganizationService(fake).invite(org.id, owner, colleague_user.email)
-    )
+    invite = _await(OrganizationService(fake).invite(org.id, owner, colleague_user.email))
     svc = OrganizationService(fake)
 
     # Wrong email cannot join: invite is addressed to colleague.
@@ -161,9 +157,7 @@ def test_remove_member_rules():
         _await(svc.remove_member(org.id, member, admin))  # member has no manage role
 
     assert _await(svc.remove_member(org.id, admin, member)) is True
-    assert not any(
-        m.user_id == member for m in fake.rows.get(OrganizationMember, [])
-    )
+    assert not any(m.user_id == member for m in fake.rows.get(OrganizationMember, []))
 
 
 def test_leave_org_rules():
@@ -177,9 +171,7 @@ def test_leave_org_rules():
         _await(svc.leave(org.id, owner))  # owner must transfer/delete instead
 
     assert _await(svc.leave(org.id, member)) is True
-    assert not any(
-        m.user_id == member for m in fake.rows.get(OrganizationMember, [])
-    )
+    assert not any(m.user_id == member for m in fake.rows.get(OrganizationMember, []))
 
 
 def test_delete_org_is_owner_only():

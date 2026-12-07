@@ -4,6 +4,7 @@ Creates and manages Projects — lightweight conversation groupings similar to
 ChatGPT's "Projects". Owner-scoped; conversations can be moved between
 projects via the existing PATCH /conversations/{id} endpoint (project_id).
 """
+
 from uuid import UUID
 
 from backend.app.api.deps import get_current_user, get_db

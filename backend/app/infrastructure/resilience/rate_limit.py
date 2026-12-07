@@ -29,6 +29,7 @@ Usage::
     async def search(..., _rl: None = Depends(rate_limit("search", limit=60))):
         ...
 """
+
 from __future__ import annotations
 
 import time

@@ -32,7 +32,7 @@ def _normalize_storage_path(storage_path: str) -> str:
     path = storage_path.lstrip("/")
     prefix = f"{STORAGE_BUCKET}/"
     if path.startswith(prefix):
-        path = path[len(prefix):]
+        path = path[len(prefix) :]
     return path
 
 

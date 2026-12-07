@@ -16,6 +16,7 @@ each failure path as well -- because a fail-open implementation that returns
 
 The client is injected, so none of this touches the network.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -75,9 +76,7 @@ async def test_the_hypothesis_is_the_models_answer_not_the_template():
     result = await rewriter.generate_hyde("How does RAG work?")
 
     assert result == ANSWER_TEXT
-    assert TEMPLATE_MARKER not in result.lower(), (
-        "the old template came back; this is the defect being fixed"
-    )
+    assert TEMPLATE_MARKER not in result.lower(), "the old template came back; this is the defect being fixed"
 
 
 @pytest.mark.asyncio
@@ -147,9 +146,7 @@ async def test_the_generation_budget_is_a_cheap_model_with_a_ceiling():
 
     call = llm.calls[0]
     assert call["max_tokens"] == 180, "the caller's ceiling must reach the client"
-    assert 0 < call["temperature"] <= 0.5, (
-        "high temperature makes the hypothesis vary run to run for no benefit"
-    )
+    assert 0 < call["temperature"] <= 0.5, "high temperature makes the hypothesis vary run to run for no benefit"
 
 
 @pytest.mark.asyncio
@@ -163,9 +160,7 @@ async def test_the_configured_ceiling_is_small_by_default():
     rewriter = _rewriter(llm, max_tokens=None)
     await rewriter.generate_hyde("How does RAG work?")
 
-    assert llm.calls[0]["max_tokens"] <= 512, (
-        "RAG_HYDE_MAX_TOKENS has grown past a short-passage budget"
-    )
+    assert llm.calls[0]["max_tokens"] <= 512, "RAG_HYDE_MAX_TOKENS has grown past a short-passage budget"
 
 
 # ── when NOT to spend a call ──────────────────────────────────────────────────
@@ -235,8 +230,7 @@ async def test_the_production_singleton_is_actually_wired_to_a_client():
     a class of test structurally cannot catch, so it gets its own.
     """
     assert query_rewriter_service._llm is not None, (
-        "the module singleton has no LLM client; production would silently use "
-        "the template. See _get_ai_client()."
+        "the module singleton has no LLM client; production would silently use the template. See _get_ai_client()."
     )
     assert query_rewriter_service._mode == "llm", (
         f"production HyDE mode is {query_rewriter_service._mode!r}, expected 'llm'"
@@ -379,9 +373,7 @@ async def test_an_overlong_hypothesis_is_truncated_at_a_word_boundary():
     assert len(reply) > MAX_HYDE_CHARS
     # Guard the fixture itself: the naive slice must be mid-word, or this test
     # proves nothing regardless of what the implementation does.
-    assert reply[:MAX_HYDE_CHARS].split()[-1] == "abcde", (
-        "fixture no longer exercises a mid-word cut"
-    )
+    assert reply[:MAX_HYDE_CHARS].split()[-1] == "abcde", "fixture no longer exercises a mid-word cut"
 
     llm = _RecordingLLM(reply=reply)
     result = await _rewriter(llm).generate_hyde("How does RAG work?")

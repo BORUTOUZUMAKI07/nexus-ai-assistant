@@ -10,6 +10,7 @@ All user-owned tables carry a live FK to ``users.id``. Account erasure deletes
 them before the user row (see services/auth/account.py); leaving one behind is
 a hard FK failure, not a soft privacy leak.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -136,9 +137,7 @@ class MemoryWorkingSet(SQLModel, table=True):
 
     __tablename__ = "memory_working_sets"
     __table_args__ = (
-        UniqueConstraint(
-            "user_id", "conversation_id", name="uq_memory_working_sets_user_conversation"
-        ),
+        UniqueConstraint("user_id", "conversation_id", name="uq_memory_working_sets_user_conversation"),
         {"extend_existing": True},
     )
 

@@ -2,6 +2,7 @@
 Tests for the Prometheus /metrics surface (T-08): zero-dependency text
 exposition from the MetricsCollector plus the optional bearer-token gate.
 """
+
 import pytest
 from backend.app.services.observability.metrics import (
     MetricsCollector,
@@ -86,8 +87,6 @@ async def test_metrics_endpoint_requires_bearer_token_when_configured(monkeypatc
         assert denied.status_code == 401
         assert denied.headers.get("www-authenticate") == "Bearer"
 
-        allowed = await ac.get(
-            "/metrics", headers={"Authorization": "Bearer scrape-secret-123"}
-        )
+        allowed = await ac.get("/metrics", headers={"Authorization": "Bearer scrape-secret-123"})
         assert allowed.status_code == 200
         assert "# TYPE nexus_requests_total counter" in allowed.text

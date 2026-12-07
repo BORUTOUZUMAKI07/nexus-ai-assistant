@@ -9,6 +9,7 @@ itself not a trusted proxy (the address the nearest trusted proxy observed).
 Pure and dependency-free so both the auth limiter and any future limiter share
 one definition instead of drifting.
 """
+
 from __future__ import annotations
 
 from ipaddress import ip_address, ip_network

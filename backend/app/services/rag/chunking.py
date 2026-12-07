@@ -3,6 +3,7 @@ Document Chunking Service.
 Implements Markdown Header-Aware Semantic Chunking with token boundaries
 and recursive sliding window fallback.
 """
+
 import re
 from typing import Any
 
@@ -75,9 +76,7 @@ class ChunkingService(IChunker):
         # Configurable, with the previous literals as the effective defaults.
         # An explicit argument still wins, so callers and tests can override.
         self.max_tokens = settings.CHUNK_SIZE if max_tokens is None else max_tokens
-        self.overlap_tokens = (
-            settings.CHUNK_OVERLAP if overlap_tokens is None else overlap_tokens
-        )
+        self.overlap_tokens = settings.CHUNK_OVERLAP if overlap_tokens is None else overlap_tokens
 
     def count_tokens(self, text: str) -> int:
         try:
@@ -98,19 +97,23 @@ class ChunkingService(IChunker):
         for line in lines:
             if re.match(header_pattern, line):
                 if current_lines:
-                    sections.append({
-                        "header": current_header,
-                        "content": "\n".join(current_lines).strip(),
-                    })
+                    sections.append(
+                        {
+                            "header": current_header,
+                            "content": "\n".join(current_lines).strip(),
+                        }
+                    )
                     current_lines = []
                 current_header = line.strip("#").strip()
             current_lines.append(line)
 
         if current_lines:
-            sections.append({
-                "header": current_header,
-                "content": "\n".join(current_lines).strip(),
-            })
+            sections.append(
+                {
+                    "header": current_header,
+                    "content": "\n".join(current_lines).strip(),
+                }
+            )
 
         return sections
 
@@ -130,12 +133,14 @@ class ChunkingService(IChunker):
             if sec_tokens <= self.max_tokens:
                 if sec_content.strip():
                     meta = {**source_metadata, "header": header}
-                    chunks.append(DocumentChunk(
-                        content=sec_content,
-                        chunk_index=chunk_idx,
-                        token_count=sec_tokens,
-                        metadata=meta,
-                    ))
+                    chunks.append(
+                        DocumentChunk(
+                            content=sec_content,
+                            chunk_index=chunk_idx,
+                            token_count=sec_tokens,
+                            metadata=meta,
+                        )
+                    )
                     chunk_idx += 1
             else:
                 # Sub-chunk by sentences
@@ -148,12 +153,14 @@ class ChunkingService(IChunker):
                     if current_tokens + sent_tokens > self.max_tokens and current_sub_chunk:
                         chunk_text = " ".join(current_sub_chunk).strip()
                         meta = {**source_metadata, "header": header}
-                        chunks.append(DocumentChunk(
-                            content=chunk_text,
-                            chunk_index=chunk_idx,
-                            token_count=current_tokens,
-                            metadata=meta,
-                        ))
+                        chunks.append(
+                            DocumentChunk(
+                                content=chunk_text,
+                                chunk_index=chunk_idx,
+                                token_count=current_tokens,
+                                metadata=meta,
+                            )
+                        )
                         chunk_idx += 1
                         # Overlap: keep last sentence
                         current_sub_chunk = [current_sub_chunk[-1]] if current_sub_chunk else []
@@ -165,12 +172,14 @@ class ChunkingService(IChunker):
                 if current_sub_chunk:
                     chunk_text = " ".join(current_sub_chunk).strip()
                     meta = {**source_metadata, "header": header}
-                    chunks.append(DocumentChunk(
-                        content=chunk_text,
-                        chunk_index=chunk_idx,
-                        token_count=current_tokens,
-                        metadata=meta,
-                    ))
+                    chunks.append(
+                        DocumentChunk(
+                            content=chunk_text,
+                            chunk_index=chunk_idx,
+                            token_count=current_tokens,
+                            metadata=meta,
+                        )
+                    )
                     chunk_idx += 1
 
         logger.info("document_chunked", total_chunks=len(chunks), metadata=source_metadata)

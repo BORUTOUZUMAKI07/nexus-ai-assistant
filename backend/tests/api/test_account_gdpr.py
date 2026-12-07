@@ -2,6 +2,7 @@
 Unit tests for the GDPR account service: portable export (no raw secrets in the
 payload) and dependency-ordered right-to-erasure cascade.
 """
+
 import asyncio
 import json
 from uuid import uuid4
@@ -262,9 +263,7 @@ def test_delete_account_fail_open_on_infra_outage(monkeypatch):
             raise RuntimeError("qdrant down")
 
     storage = FakeStorage(fail=True)
-    _await(
-        AccountService(fake, vector_store=_ExplodingVector(), storage=storage).delete_account(user.id)
-    )
+    _await(AccountService(fake, vector_store=_ExplodingVector(), storage=storage).delete_account(user.id))
 
     # GDPR DB erasure succeeds even though Qdrant + storage are unavailable.
     assert user in fake.deleted
@@ -368,11 +367,7 @@ def test_delete_account_erases_shares_projects_and_rewards_in_one_transaction():
         [BanditReward(experiment_key="chat_system_prompt", variant="control", user_id=user.id)],
     )
 
-    _await(
-        AccountService(fake, vector_store=FakeVectorStore(), storage=FakeStorage()).delete_account(
-            user.id
-        )
-    )
+    _await(AccountService(fake, vector_store=FakeVectorStore(), storage=FakeStorage()).delete_account(user.id))
 
     # Every referencing table is empty and the user is gone.
     assert fake.rows.get(ConversationShare, []) == []
@@ -383,4 +378,3 @@ def test_delete_account_erases_shares_projects_and_rewards_in_one_transaction():
     assert user in fake.deleted
     # Exactly one commit -- the whole erasure is one transaction.
     assert fake.commits == 1
-

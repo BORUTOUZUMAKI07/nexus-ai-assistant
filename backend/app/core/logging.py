@@ -4,6 +4,7 @@ Implements structured contextual JSON logging for production and human-readable
 colorized console logging for local development.
 Supports correlation IDs (X-Correlation-ID), user tracking, and exception formatting.
 """
+
 import logging
 import sys
 from typing import Any
@@ -69,13 +70,8 @@ def resolve_log_level() -> int:
 
     resolved = logging.getLevelNamesMapping().get(configured.upper())
     if resolved is None:
-        valid = ", ".join(
-            name for name, value in logging.getLevelNamesMapping().items()
-            if isinstance(value, int)
-        )
-        raise ValueError(
-            f"LOG_LEVEL={configured!r} is not a valid level. Use one of: {valid}."
-        )
+        valid = ", ".join(name for name, value in logging.getLevelNamesMapping().items() if isinstance(value, int))
+        raise ValueError(f"LOG_LEVEL={configured!r} is not a valid level. Use one of: {valid}.")
     return resolved
 
 

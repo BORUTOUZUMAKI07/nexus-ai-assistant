@@ -7,6 +7,7 @@ redaction the main synthesizer applies. These tests pin the transport boundary:
 sanitised text on the wire, in storage, in the cache and in webhooks, with
 generic error messages that cannot leak provider credentials or DB details.
 """
+
 from __future__ import annotations
 
 import json
@@ -18,14 +19,8 @@ from backend.app.api.v1 import messages
 from backend.app.domain.conversation.schemas import MessageCreate
 from fastapi import HTTPException
 
-RAW_ANSWER = (
-    "Email alice@example.com or call 415-555-2671. "
-    "Your SSN 123-45-6789 is on file."
-)
-CLEAN_ANSWER = (
-    "Email [EMAIL_REDACTED] or call [PHONE_US_REDACTED]. "
-    "Your SSN [SSN_REDACTED] is on file."
-)
+RAW_ANSWER = "Email alice@example.com or call 415-555-2671. Your SSN 123-45-6789 is on file."
+CLEAN_ANSWER = "Email [EMAIL_REDACTED] or call [PHONE_US_REDACTED]. Your SSN [SSN_REDACTED] is on file."
 
 
 async def _value(result):
@@ -89,9 +84,7 @@ def harness(monkeypatch):
     monkeypatch.setattr(messages, "resolve_provider", lambda _model: "openai")
     monkeypatch.setattr(messages, "cached_tokens_seen", lambda: 0)
     monkeypatch.setattr(messages.experiment_service, "variant_for_user", lambda *_: "default")
-    monkeypatch.setattr(
-        messages.prompt_compiler, "compile_system_prompt_cached", lambda **_: _value("SYSTEM")
-    )
+    monkeypatch.setattr(messages.prompt_compiler, "compile_system_prompt_cached", lambda **_: _value("SYSTEM"))
     monkeypatch.setattr(messages.context_compiler, "compile_context", lambda **_: _value([]))
     monkeypatch.setattr(messages.response_cache, "get", lambda *_a, **_k: _value(None))
 
@@ -142,7 +135,7 @@ async def _call_sync(harness):
 async def _events(response):
     async for line in response.body_iterator:
         if line.startswith("data: "):
-            yield json.loads(line[len("data: "):])
+            yield json.loads(line[len("data: ") :])
 
 
 async def _call_stream(harness):
@@ -177,18 +170,14 @@ async def test_stream_frames_and_persisted_answer_are_pii_safe(harness):
     assert len(tokens) > 1, "the endpoint must still stream token by token"
     assert "".join(tokens) == CLEAN_ANSWER
     assert all(
-        secret not in token
-        for token in tokens
-        for secret in ("alice@example.com", "415-555-2671", "123-45-6789")
+        secret not in token for token in tokens for secret in ("alice@example.com", "415-555-2671", "123-45-6789")
     )
     assert harness.conv_svc.saved[-1]["content"] == CLEAN_ANSWER
 
 
 async def test_stream_error_frame_does_not_echo_the_exception(harness, monkeypatch):
     async def _failing_stream(**_kwargs):
-        raise RuntimeError(
-            "litellm provider rejected Authorization: Bearer sk-secret12345"
-        )
+        raise RuntimeError("litellm provider rejected Authorization: Bearer sk-secret12345")
         yield "unreachable"  # pragma: no cover
 
     monkeypatch.setattr(messages.ai_client, "stream_completion", _failing_stream)

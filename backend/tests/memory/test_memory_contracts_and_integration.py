@@ -5,6 +5,7 @@ one -- rendering, injection neutralisation, relevance ordering, idempotency and
 the multi-tool gate -- so a regression fails in the fast unit suite instead of
 only in a testcontainer run.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -77,9 +78,7 @@ def test_relevance_prefers_a_query_match_over_a_confident_unrelated_fact():
 
 
 def test_relevance_is_stable_for_equal_text():
-    assert _relevance("python", "python backend", 0.7) == _relevance(
-        "python", "python backend", 0.7
-    )
+    assert _relevance("python", "python backend", 0.7) == _relevance("python", "python backend", 0.7)
 
 
 # ── idempotency + lifecycle ───────────────────────────────────────────────────
@@ -206,9 +205,7 @@ async def test_multi_tool_failure_only_updates_an_existing_procedure(enabled_mem
 
 @pytest.mark.asyncio
 async def test_recall_falls_back_to_canonical_semantic_only_when_mem0_is_empty(enabled_memory):
-    block = await integration.recall_block(
-        USER_ID, "what do I prefer?", conversation_id=uuid4(), include_semantic=True
-    )
+    block = await integration.recall_block(USER_ID, "what do I prefer?", conversation_id=uuid4(), include_semantic=True)
 
     assert "untrusted-memory" in block
     assert enabled_memory.prompt_calls[0]["kinds"] == (
@@ -265,9 +262,7 @@ async def test_generic_write_dispatches_a_record_to_its_own_tier(monkeypatch):
 
     service = CanonicalMemoryService(session=object())
     conversation_id = uuid4()
-    semantic = MemoryRecord(
-        kind="semantic", user_id=USER_ID, content="likes tea", provenance=MemoryProvenance()
-    )
+    semantic = MemoryRecord(kind="semantic", user_id=USER_ID, content="likes tea", provenance=MemoryProvenance())
     working = MemoryRecord(
         kind="working",
         user_id=USER_ID,

@@ -94,9 +94,7 @@ def classifier(monkeypatch):
     ],
 )
 async def test_an_explicit_request_always_creates(user_text, classifier):
-    intent = await decide(
-        user_text=user_text, answer="Sure, here it is.", mode="normal"
-    )
+    intent = await decide(user_text=user_text, answer="Sure, here it is.", mode="normal")
     assert intent.create, f"missed an explicit request: {user_text!r}"
     assert not intent.used_model, "an explicit request must not need a model call"
 
@@ -181,9 +179,7 @@ async def test_a_long_unstructured_ramble_does_not_create(classifier):
 async def test_a_short_headed_answer_does_not_create(classifier):
     """Headings, but below the length floor."""
     short = "## One\n\ntext\n\n## Two\n\ntext"
-    intent = await decide(
-        user_text="hi", answer=short, mode="normal", config=IntentConfig(allow_classifier=False)
-    )
+    intent = await decide(user_text="hi", answer=short, mode="normal", config=IntentConfig(allow_classifier=False))
     assert not intent.create
 
 
@@ -195,9 +191,7 @@ async def test_a_code_block_does_not_need_prose_length(classifier):
     clearest case in the whole feature.
     """
     short_code = "```python\n" + "    result = transform(item)  # apply\n" * 20 + "```\n"
-    assert 400 <= len(short_code) < 1200, (
-        f"fixture must sit between the two floors, got {len(short_code)}"
-    )
+    assert 400 <= len(short_code) < 1200, f"fixture must sit between the two floors, got {len(short_code)}"
     intent = await decide(
         user_text="write a function", answer=short_code, mode="normal", config=IntentConfig(allow_classifier=False)
     )
@@ -330,9 +324,7 @@ async def test_the_classifier_never_runs_when_budget_is_gone(classifier):
 
 
 async def test_the_classifier_never_runs_on_a_short_answer(classifier):
-    intent = await decide(
-        user_text="hi", answer="Hello! How can I help you today?", mode="normal"
-    )
+    intent = await decide(user_text="hi", answer="Hello! How can I help you today?", mode="normal")
     assert not intent.create
     assert not classifier.calls
 
@@ -375,9 +367,7 @@ async def test_the_classifier_schema_cannot_express_anything_but_a_yes():
 async def test_disabling_the_classifier_leaves_the_free_signals_deciding(classifier):
     cfg = IntentConfig(allow_classifier=False)
     answer = "You should probably use a queue here. " * 30
-    intent = await decide(
-        user_text="should I use a queue", answer=answer, mode="normal", config=cfg
-    )
+    intent = await decide(user_text="should I use a queue", answer=answer, mode="normal", config=cfg)
     assert not intent.create
     assert not classifier.calls
 
@@ -610,9 +600,7 @@ async def test_a_chat_reply_saves_nothing(repo):
     assert not repo.created
 
 
-@pytest.mark.parametrize(
-    "field", ["user_id", "conversation_id"]
-)
+@pytest.mark.parametrize("field", ["user_id", "conversation_id"])
 async def test_a_missing_identity_saves_nothing(repo, field):
     """An unscoped artifact is a data leak, so refuse rather than guess."""
     from backend.app.agents.orchestrator.artifact_node import artifact_node
@@ -892,12 +880,8 @@ def test_the_run_event_frames_helper_is_used_by_the_run():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2]
-    route = (root / "app" / "api" / "v1" / "conversations.py").read_text(
-        encoding="utf-8"
-    )
-    executor = (root / "app" / "services" / "runs" / "executor.py").read_text(
-        encoding="utf-8"
-    )
+    route = (root / "app" / "api" / "v1" / "conversations.py").read_text(encoding="utf-8")
+    executor = (root / "app" / "services" / "runs" / "executor.py").read_text(encoding="utf-8")
 
     assert "finished_run_payloads(snapshot.values)" in executor
     # The frames must no longer be built inline by the owner.

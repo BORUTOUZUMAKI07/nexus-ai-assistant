@@ -1,6 +1,7 @@
 """
 Repository for Plan domain operations.
 """
+
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -43,15 +44,10 @@ class PlanRepository(BaseRepository[Plan]):
         result = await self.session.exec(statement)
         return result.first()
 
-    async def list_for_conversation(
-        self, conversation_id: UUID, user_id: UUID, limit: int = 20
-    ) -> list[Plan]:
+    async def list_for_conversation(self, conversation_id: UUID, user_id: UUID, limit: int = 20) -> list[Plan]:
         statement = (
             select(Plan)
-            .where(
-                (Plan.conversation_id == conversation_id)
-                & (Plan.user_id == user_id)
-            )
+            .where((Plan.conversation_id == conversation_id) & (Plan.user_id == user_id))
             .order_by(Plan.created_at.desc())
             .limit(limit)
         )
@@ -76,9 +72,7 @@ class PlanRepository(BaseRepository[Plan]):
 
     async def delete_for_conversation(self, conversation_id: UUID) -> None:
         """Remove every plan of a conversation (conversation-delete cascade)."""
-        await self.session.exec(
-            delete(Plan).where(Plan.conversation_id == conversation_id)
-        )
+        await self.session.exec(delete(Plan).where(Plan.conversation_id == conversation_id))
 
     async def delete_for_user(self, user_id: UUID) -> None:
         """Remove every plan a user owns (account-erasure cascade)."""

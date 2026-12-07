@@ -10,6 +10,7 @@ JS framework, no CDN and no new dependencies.
 Every query here uses plain ``select(Model)`` statements so the data gatherer
 is exercisable against the shared in-memory FakeSession in unit tests.
 """
+
 from __future__ import annotations
 
 import html
@@ -71,11 +72,7 @@ def observability_stack_status() -> dict[str, Any]:
         evidence = {}
     else:
         evidence = _new_relic_probe_evidence()
-        if (
-            evidence["startup"] == "ok"
-            and evidence["credentials_ok"]
-            and evidence["collector_resolvable"]
-        ):
+        if evidence["startup"] == "ok" and evidence["credentials_ok"] and evidence["collector_resolvable"]:
             status = "live"
         elif evidence["startup"] == "pending":
             status = "pending"
@@ -90,7 +87,7 @@ def observability_stack_status() -> dict[str, Any]:
             "status": status,
             "probe": evidence,
             "activate": "NEW_RELIC_ENABLED=true NEW_RELIC_OTLP_ENDPOINT=http://localhost:4318 "
-                        "(run the Layer-2 collector from docker-compose — it owns the New Relic ingest key)",
+            "(run the Layer-2 collector from docker-compose — it owns the New Relic ingest key)",
         },
         "drift_monitoring": {"enabled": True, "endpoint": "/api/v1/admin/monitoring/drift"},
         "audit_logs": True,
@@ -413,12 +410,19 @@ def render_viewer_html(data: dict[str, Any]) -> str:
         else '<tr><td colspan="5" class="muted">No latency samples yet.</td></tr>'
     )
 
-    counter_html = "".join(
-        f"<div class='chip'><b>{_esc(k)}</b><span>{v}</span></div>" for k, v in telemetry.get("counters", {}).items()
-    ) or '<span class="muted">No counters recorded this process.</span>'
-    error_html = "".join(
-        f"<div class='chip'><b>{_esc(k)}</b><span>{v}</span></div>" for k, v in telemetry.get("errors", {}).items()
-    ) or '<span class="muted">No errors recorded this process.</span>'
+    counter_html = (
+        "".join(
+            f"<div class='chip'><b>{_esc(k)}</b><span>{v}</span></div>"
+            for k, v in telemetry.get("counters", {}).items()
+        )
+        or '<span class="muted">No counters recorded this process.</span>'
+    )
+    error_html = (
+        "".join(
+            f"<div class='chip'><b>{_esc(k)}</b><span>{v}</span></div>" for k, v in telemetry.get("errors", {}).items()
+        )
+        or '<span class="muted">No errors recorded this process.</span>'
+    )
 
     drift_banner = (
         f'<div class="banner banner-drift">⚠ Drift detected across {drift.get("drifting_metrics")} metric(s).</div>'
@@ -476,7 +480,7 @@ def render_viewer_html(data: dict[str, Any]) -> str:
 <body>
 <header>
   <h1>Nexus · Observability</h1>
-  <span class="sub">Admin viewer · as of <b>{_esc(data['as_of'])}</b> · data from usage_logs / cost_logs / evaluation_logs</span>
+  <span class="sub">Admin viewer · as of <b>{_esc(data["as_of"])}</b> · data from usage_logs / cost_logs / evaluation_logs</span>
 </header>
 <main>
 
@@ -484,20 +488,20 @@ def render_viewer_html(data: dict[str, Any]) -> str:
     <h2>Stack status</h2>
     <div class="grid2">
       <div class="kpi"><span>New Relic bridge</span><b class="badge {nr_badge}">{_esc(status)}</b></div>
-      <div class="kpi"><span>Drift monitoring</span><b>{'on' if stack['drift_monitoring'].get('enabled') else 'off'}</b></div>
-      <div class="kpi"><span>Audit logs</span><b>{'on' if stack['audit_logs'] else 'off'}</b></div>
-      <div class="kpi"><span>PII redaction</span><b>{'on' if (stack['pii_redaction'].get('enabled')) else 'off'}</b></div>
-      <div class="kpi"><span>In-process metrics</span><b>{'on' if stack['metrics_collector'] else 'off'}</b></div>
+      <div class="kpi"><span>Drift monitoring</span><b>{"on" if stack["drift_monitoring"].get("enabled") else "off"}</b></div>
+      <div class="kpi"><span>Audit logs</span><b>{"on" if stack["audit_logs"] else "off"}</b></div>
+      <div class="kpi"><span>PII redaction</span><b>{"on" if (stack["pii_redaction"].get("enabled")) else "off"}</b></div>
+      <div class="kpi"><span>In-process metrics</span><b>{"on" if stack["metrics_collector"] else "off"}</b></div>
     </div>
-    <p class="muted" style="margin-top:10px">New Relic activation: <code>{_esc(newrelic.get('activate'))}</code>
-    (enabled={str(newrelic.get('enabled')).lower()}, package installed={str(newrelic.get('package_installed')).lower()}).</p>
-    <p class="muted">Delivery probe: <code>{_esc((newrelic.get('probe') or {}).get('startup', 'not run'))}</code>
-    (collector resolvable={str((newrelic.get('probe') or {}).get('collector_resolvable', False)).lower()},
-    credentials present={str((newrelic.get('probe') or {}).get('credentials_ok', False)).lower()}).</p>
+    <p class="muted" style="margin-top:10px">New Relic activation: <code>{_esc(newrelic.get("activate"))}</code>
+    (enabled={str(newrelic.get("enabled")).lower()}, package installed={str(newrelic.get("package_installed")).lower()}).</p>
+    <p class="muted">Delivery probe: <code>{_esc((newrelic.get("probe") or {}).get("startup", "not run"))}</code>
+    (collector resolvable={str((newrelic.get("probe") or {}).get("collector_resolvable", False)).lower()},
+    credentials present={str((newrelic.get("probe") or {}).get("credentials_ok", False)).lower()}).</p>
   </section>
 
   <section>
-    <h2>Cost · total ${data['cost']['total_usd']:.6f} across {data['cost']['log_count']} cost-log rows</h2>
+    <h2>Cost · total ${data["cost"]["total_usd"]:.6f} across {data["cost"]["log_count"]} cost-log rows</h2>
     <table><thead><tr><th>Model</th><th class="num">Logs</th><th class="num">Total</th><th class="num">Input</th><th class="num">Output</th><th>Share</th></tr></thead>
     <tbody>{_cost_model_rows(data)}</tbody></table>
     <h2 style="margin-top:16px">Cost by billing period</h2>
@@ -506,7 +510,7 @@ def render_viewer_html(data: dict[str, Any]) -> str:
   </section>
 
   <section>
-    <h2>Usage telemetry · {usage['request_count']} requests · {usage['error_rate']:.1%} error rate ({usage['error_count']} errors)</h2>
+    <h2>Usage telemetry · {usage["request_count"]} requests · {usage["error_rate"]:.1%} error rate ({usage["error_count"]} errors)</h2>
     <table><thead><tr><th class="num">Samples</th><th class="num">Avg</th><th class="num">P50</th><th class="num">P95</th><th class="num">P99</th></tr></thead>
     <tbody>{latency_html}</tbody></table>
     <h2 style="margin-top:16px">Tokens & cost by model</h2>
@@ -525,12 +529,12 @@ def render_viewer_html(data: dict[str, Any]) -> str:
   </section>
 
   <section>
-    <h2>Evaluation scorecard · {data['evaluations']['log_count']} logged evaluations</h2>
+    <h2>Evaluation scorecard · {data["evaluations"]["log_count"]} logged evaluations</h2>
     <table><thead><tr><th>Metric</th><th class="num">Runs</th><th class="num">Passed</th><th class="num">Pass rate</th><th>Pass rate</th></tr></thead>
     <tbody>{_eval_metric_rows(data)}</tbody></table>
     <h2 style="margin-top:16px">Recent evaluations (last {_RECENT_ROWS})</h2>
     <table><thead><tr><th>Time</th><th>Metric</th><th class="num">Score</th><th>Passed</th><th>Evaluator</th><th>Reason</th></tr></thead>
-    <tbody>{''.join(_recent_eval_html(r) for r in data['evaluations']['recent']) or '<tr><td colspan="6" class="muted">No evaluation logs yet.</td></tr>'}</tbody></table>
+    <tbody>{"".join(_recent_eval_html(r) for r in data["evaluations"]["recent"]) or '<tr><td colspan="6" class="muted">No evaluation logs yet.</td></tr>'}</tbody></table>
   </section>
 
   <section>

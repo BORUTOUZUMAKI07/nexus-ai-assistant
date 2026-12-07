@@ -3,6 +3,7 @@
 These run without Redis by design: the fallback is what protects the request
 path when Redis is gone, so its burst/boundary behaviour deserves direct tests.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -102,23 +103,15 @@ def test_token_bucket_refills_over_time():
     assert not in_process_rate_limit("refill", limit, window, algorithm="token_bucket", now=now)[0]
 
     # One full window later the bucket is full again.
-    assert in_process_rate_limit(
-        "refill", limit, window, algorithm="token_bucket", now=now + window
-    )[0]
+    assert in_process_rate_limit("refill", limit, window, algorithm="token_bucket", now=now + window)[0]
 
 
 def test_exact_log_forgets_entries_outside_the_window():
     now = 4_000.0
     for _ in range(3):
-        assert in_process_rate_limit(
-            "expire-log", limit=3, window_seconds=60, algorithm="sliding_log", now=now
-        )[0]
-    assert not in_process_rate_limit(
-        "expire-log", limit=3, window_seconds=60, algorithm="sliding_log", now=now
-    )[0]
-    assert in_process_rate_limit(
-        "expire-log", limit=3, window_seconds=60, algorithm="sliding_log", now=now + 61
-    )[0]
+        assert in_process_rate_limit("expire-log", limit=3, window_seconds=60, algorithm="sliding_log", now=now)[0]
+    assert not in_process_rate_limit("expire-log", limit=3, window_seconds=60, algorithm="sliding_log", now=now)[0]
+    assert in_process_rate_limit("expire-log", limit=3, window_seconds=60, algorithm="sliding_log", now=now + 61)[0]
 
 
 @pytest.mark.asyncio
@@ -130,9 +123,7 @@ async def test_concurrent_consumers_cannot_oversubscribe_the_bucket():
     """
 
     async def consume():
-        return in_process_rate_limit(
-            "race:bucket", 10, 60, algorithm="token_bucket", now=5_000.0
-        )
+        return in_process_rate_limit("race:bucket", 10, 60, algorithm="token_bucket", now=5_000.0)
 
     outcomes = await asyncio.gather(*[consume() for _ in range(100)])
     assert sum(1 for allowed, _ in outcomes if allowed) == 10
@@ -141,9 +132,7 @@ async def test_concurrent_consumers_cannot_oversubscribe_the_bucket():
 def test_fallback_state_is_bounded_and_evicts_the_oldest(monkeypatch):
     monkeypatch.setattr(inprocess, "_MAX_BUCKETS", 3)
     for i in range(10):
-        in_process_rate_limit(
-            f"bounded:{i}", limit=10, window_seconds=60, algorithm="token_bucket", now=float(i)
-        )
+        in_process_rate_limit(f"bounded:{i}", limit=10, window_seconds=60, algorithm="token_bucket", now=float(i))
     assert len(inprocess._TOKEN_BUCKETS) <= 3
     assert "bounded:0" not in inprocess._TOKEN_BUCKETS
     assert "bounded:9" in inprocess._TOKEN_BUCKETS

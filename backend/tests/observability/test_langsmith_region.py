@@ -24,6 +24,7 @@ decides the default. A hardcoded copy is a second source of truth that drifts
 the moment LangChain renames a host, and a test asserting a stale constant is
 worse than no test.
 """
+
 from __future__ import annotations
 
 import ast
@@ -91,8 +92,7 @@ def _settings_field_names() -> set[str]:
             return {
                 stmt.target.id
                 for stmt in node.body
-                if isinstance(stmt, ast.AnnAssign)
-                and isinstance(stmt.target, ast.Name)
+                if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
             }
     raise AssertionError("Settings class not found in core/config.py")
 
@@ -196,10 +196,7 @@ def test_env_example_documented_host_is_an_api_host() -> None:
             if "LANGSMITH_ENDPOINT=" in line and "LANGSMITH_ENDPOINT`" not in line:
                 offenders.extend(_ui_hosts_in(line))
 
-    assert not offenders, (
-        "A line that assigns LANGSMITH_ENDPOINT names a UI host rather than an "
-        f"API host: {offenders}"
-    )
+    assert not offenders, f"A line that assigns LANGSMITH_ENDPOINT names a UI host rather than an API host: {offenders}"
 
 
 def _ui_hosts_in(line: str) -> list[str]:

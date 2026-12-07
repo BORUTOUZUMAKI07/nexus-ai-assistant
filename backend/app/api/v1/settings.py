@@ -2,6 +2,7 @@
 User Settings and BYOK API Keys API Router.
 Pure HTTP transport layer — delegates to UserSettingsService (SRP + DIP).
 """
+
 from typing import Any
 from uuid import UUID
 
@@ -183,9 +184,7 @@ async def save_api_key(
     current_user: User = Depends(get_current_user),
     settings_svc: UserSettingsService = Depends(get_user_settings_service),
 ):
-    return await settings_svc.save_api_key(
-        current_user.id, key_in.provider, key_in.key_value, key_in.label
-    )
+    return await settings_svc.save_api_key(current_user.id, key_in.provider, key_in.key_value, key_in.label)
 
 
 @router.delete("/keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)

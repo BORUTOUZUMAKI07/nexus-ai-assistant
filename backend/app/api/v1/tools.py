@@ -2,6 +2,7 @@
 Tools API Router.
 Pure HTTP transport layer — delegates tool execution and HITL approval to ToolService (SRP + DIP).
 """
+
 from typing import Any
 from uuid import UUID
 

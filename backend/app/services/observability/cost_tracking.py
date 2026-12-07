@@ -2,6 +2,7 @@
 Cost Tracking Service.
 Computes token expense based on provider pricing tables and logs usage.
 """
+
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -34,9 +35,7 @@ class CostTrackingService:
         return model.split("/", 1)[-1] if model and "/" in model else model
 
     @classmethod
-    def calculate_cost(
-        cls, model: str, prompt_tokens: int, completion_tokens: int
-    ) -> float:
+    def calculate_cost(cls, model: str, prompt_tokens: int, completion_tokens: int) -> float:
         pricing = MODEL_PRICING.get(cls._price_model(model), MODEL_PRICING["default"])
         input_cost = (prompt_tokens / 1_000_000) * pricing["input"]
         output_cost = (completion_tokens / 1_000_000) * pricing["output"]
@@ -97,7 +96,9 @@ class CostTrackingService:
             billing_period=current_period,
         )
         created = await UsageRepository(session).create(cost_entry, commit=commit)
-        logger.info("monthly_cost_log_recorded", user_id=str(user_id), model=model, total_cost=cost, period=current_period)
+        logger.info(
+            "monthly_cost_log_recorded", user_id=str(user_id), model=model, total_cost=cost, period=current_period
+        )
         return created
 
     @classmethod

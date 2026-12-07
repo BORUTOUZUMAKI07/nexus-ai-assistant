@@ -8,6 +8,7 @@ this degrades to the in-process timing/logging it always did, so callers are
 unaffected when observability is off. LangSmith remains the LLM/agent-level
 trace view; these spans are the infra/ops view (request → node timings).
 """
+
 import time
 from collections.abc import AsyncGenerator
 from contextlib import ExitStack, asynccontextmanager

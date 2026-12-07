@@ -14,6 +14,7 @@ Login flow: when a user has 2FA enabled, ``POST /auth/login`` returns a short-li
 ``preauth`` JWT instead of a token pair; ``POST /auth/2fa/verify`` exchanges that
 preauth token + a valid TOTP code for the real token pair.
 """
+
 import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -33,6 +34,7 @@ pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
 
 try:
     import pyotp
+
     PYOTP_AVAILABLE = True
 except ImportError:  # pragma: no cover - pyotp is a hard dependency
     pyotp = None
@@ -138,9 +140,7 @@ class TwoFactorService:
         self.session.add(settings_row)
         await self.session.commit()
         await self.session.refresh(settings_row)
-        uri = pyotp.TOTP(secret).provisioning_uri(
-            name=email, issuer_name=settings.TOTP_ISSUER
-        )
+        uri = pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name=settings.TOTP_ISSUER)
         logger.info("two_factor_setup_pending", user_id=str(user_id))
         return {"secret": secret, "otpauth_uri": uri}
 

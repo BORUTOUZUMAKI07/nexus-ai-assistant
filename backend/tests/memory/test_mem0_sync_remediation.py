@@ -2,6 +2,7 @@
 Comprehensive unit tests for mem0 Two-Way Sync, Resilient Fallback,
 and Confidence Reinforcement remediation.
 """
+
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, call
 from uuid import uuid4
@@ -29,6 +30,7 @@ async def test_manual_memory_creation_calls_mem0_and_records_id(monkeypatch):
         return fake_mem0_id
 
     import backend.app.services.memory.long_term as lt_mod
+
     monkeypatch.setattr(lt_mod.long_term_memory, "add", fake_add)
 
     mem_in = UserMemoryCreate(
@@ -67,6 +69,7 @@ async def test_memory_deletion_purges_from_mem0(monkeypatch):
         return True
 
     import backend.app.services.memory.long_term as lt_mod
+
     monkeypatch.setattr(lt_mod.long_term_memory, "delete", fake_delete)
 
     await service.delete_memory(user_id, memory_id)
@@ -99,6 +102,7 @@ async def test_superseded_memory_purges_mem0_vector(monkeypatch):
         return True
 
     import backend.app.services.memory.long_term as lt_mod
+
     monkeypatch.setattr(lt_mod.long_term_memory, "delete", fake_delete)
 
     count = await repo.deactivate_memories_by_contents(user_id, ["My timezone is EST"])
@@ -149,7 +153,6 @@ async def test_reinforce_memories_background_boosts_confidence(monkeypatch):
     user_id = uuid4()
     mem_uuid = uuid4()
 
-
     # mem_row creation removed (unused in test)
 
     reinforced_ids = []
@@ -168,12 +171,15 @@ async def test_reinforce_memories_background_boosts_confidence(monkeypatch):
     class MockSessionCtx:
         async def __aenter__(self):
             return FakeSession()
+
         async def __aexit__(self, *args):
             pass
 
     import backend.app.domain.user.repository as repo_mod
+
     monkeypatch.setattr(repo_mod, "UserRepository", MockRepo)
     import backend.app.infrastructure.database.session as sess_mod
+
     monkeypatch.setattr(sess_mod, "async_session_factory", lambda: MockSessionCtx())
 
     recalled_items = [{"id": "mem0-fastapi", "memory": "Prefers FastAPI"}]

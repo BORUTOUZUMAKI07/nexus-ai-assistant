@@ -18,6 +18,7 @@ These tests pin the decision table, and in particular that a refusal happens
 without importing fastembed at all — a guard that loads the model to discover it
 cannot load the model is not a guard.
 """
+
 from __future__ import annotations
 
 import sys
@@ -44,9 +45,7 @@ def fail_if_model_loads(monkeypatch: pytest.MonkeyPatch) -> None:
     """Any attempt to construct the local model fails the test immediately."""
 
     def _explode(*_args: object, **_kwargs: object) -> None:
-        raise AssertionError(
-            "the local embedding model was constructed; the capacity guard did not run"
-        )
+        raise AssertionError("the local embedding model was constructed; the capacity guard did not run")
 
     monkeypatch.setattr(retrieval, "_get_fastembed_model", _explode)
 
@@ -87,9 +86,7 @@ def test_local_model_is_allowed_when_the_host_has_room(
     assert retrieval.ensure_embedding_backend_available() == "fastembed"
 
 
-def test_unknown_ram_does_not_refuse_a_laptop(
-    monkeypatch: pytest.MonkeyPatch, fail_if_model_loads: None
-) -> None:
+def test_unknown_ram_does_not_refuse_a_laptop(monkeypatch: pytest.MonkeyPatch, fail_if_model_loads: None) -> None:
     """A host that cannot report memory (dev machines) keeps the old behaviour."""
     monkeypatch.setattr(settings, "EMBEDDINGS_PROVIDER", "auto", raising=False)
     monkeypatch.setattr(retrieval, "_available_ram_mb", lambda: None, raising=False)
@@ -145,9 +142,7 @@ def test_container_limit_wins_over_a_much_larger_host(
     assert retrieval.cgroup_limit_mb() == pytest.approx(512.0, abs=0.5)
 
 
-def test_a_512mb_container_refuses_the_local_model(
-    monkeypatch: pytest.MonkeyPatch, fail_if_model_loads: None
-) -> None:
+def test_a_512mb_container_refuses_the_local_model(monkeypatch: pytest.MonkeyPatch, fail_if_model_loads: None) -> None:
     """End to end against the production shape: 512MB cgroup, 11GB host."""
     monkeypatch.setattr(settings, "EMBEDDINGS_PROVIDER", "auto", raising=False)
     monkeypatch.setattr(
@@ -225,9 +220,7 @@ def test_page_cache_is_not_counted_as_used_memory(
                 "/proc/meminfo": "MemAvailable: 11412000 kB\n",
                 "/sys/fs/cgroup/memory.max": str(512 * mb),
                 "/sys/fs/cgroup/memory.current": str(500 * mb),
-                "/sys/fs/cgroup/memory.stat": (
-                    f"anon {300 * mb}\nfile {190 * mb}\ninactive_file {150 * mb}\n"
-                ),
+                "/sys/fs/cgroup/memory.stat": (f"anon {300 * mb}\nfile {190 * mb}\ninactive_file {150 * mb}\n"),
             }
         ),
     )

@@ -19,14 +19,15 @@ Safety notes:
     leftovers the application no longer reads or writes.
   * NOT NULL alters are preceded by DEFAULT backfills for any legacy NULL rows.
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = '9290fa24428d'
-down_revision: Union[str, None] = '0001_initial_schema'
+revision: str = "9290fa24428d"
+down_revision: Union[str, None] = "0001_initial_schema"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -34,6 +35,7 @@ depends_on: Union[str, Sequence[str], None] = None
 # ─────────────────────────────────────────────────────────────────────────────
 # Upgrade
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def _backfill() -> None:
     """Bring legacy NULL values to their declared defaults before tightening."""
@@ -121,100 +123,163 @@ def upgrade() -> None:
     _backfill()
 
     # ── conversation_branches ─────────────────────────────────────────────────
-    op.alter_column('conversation_branches', 'conversation_id',
-                    existing_type=sa.UUID(), nullable=False)
-    op.alter_column('conversation_branches', 'fork_message_id',
-                    existing_type=sa.UUID(), nullable=False)
-    _create_unique('conversation_branches', 'conversation_id',
-                   'conversation_branches_conversation_id_key')
-    _create_fk('conversation_branches', 'conversation_id', 'conversations', 'id')
-    _create_fk('conversation_branches', 'fork_message_id', 'messages', 'id')
+    op.alter_column("conversation_branches", "conversation_id", existing_type=sa.UUID(), nullable=False)
+    op.alter_column("conversation_branches", "fork_message_id", existing_type=sa.UUID(), nullable=False)
+    _create_unique("conversation_branches", "conversation_id", "conversation_branches_conversation_id_key")
+    _create_fk("conversation_branches", "conversation_id", "conversations", "id")
+    _create_fk("conversation_branches", "fork_message_id", "messages", "id")
 
     # ── conversations ─────────────────────────────────────────────────────────
-    op.alter_column('conversations', 'is_pinned', existing_type=sa.BOOLEAN(),
-                    nullable=False, existing_server_default=sa.text('false'))
-    op.alter_column('conversations', 'token_count', existing_type=sa.INTEGER(),
-                    nullable=False, existing_server_default=sa.text('0'))
+    op.alter_column(
+        "conversations",
+        "is_pinned",
+        existing_type=sa.BOOLEAN(),
+        nullable=False,
+        existing_server_default=sa.text("false"),
+    )
+    op.alter_column(
+        "conversations", "token_count", existing_type=sa.INTEGER(), nullable=False, existing_server_default=sa.text("0")
+    )
 
     # ── file_chunks ───────────────────────────────────────────────────────────
-    op.alter_column('file_chunks', 'is_parent', existing_type=sa.BOOLEAN(),
-                    nullable=False, existing_server_default=sa.text('false'))
-    _create_index('ix_file_chunks_parent_chunk_id', 'file_chunks', 'parent_chunk_id')
-    _create_fk('file_chunks', 'parent_chunk_id', 'file_chunks', 'id')
+    op.alter_column(
+        "file_chunks", "is_parent", existing_type=sa.BOOLEAN(), nullable=False, existing_server_default=sa.text("false")
+    )
+    _create_index("ix_file_chunks_parent_chunk_id", "file_chunks", "parent_chunk_id")
+    _create_fk("file_chunks", "parent_chunk_id", "file_chunks", "id")
 
     # ── files ─────────────────────────────────────────────────────────────────
-    op.alter_column('files', 'original_filename', existing_type=sa.VARCHAR(), nullable=False)
-    op.alter_column('files', 'status', existing_type=sa.VARCHAR(), nullable=False,
-                    existing_server_default=sa.text("'pending'::character varying"))
-    op.alter_column('files', 'chunk_count', existing_type=sa.INTEGER(), nullable=False,
-                    existing_server_default=sa.text('0'))
-    op.alter_column('files', 'updated_at', existing_type=postgresql.TIMESTAMP(), nullable=False)
-    _create_index('ix_files_conversation_id', 'files', 'conversation_id')
-    _create_fk('files', 'conversation_id', 'conversations', 'id')
+    op.alter_column("files", "original_filename", existing_type=sa.VARCHAR(), nullable=False)
+    op.alter_column(
+        "files",
+        "status",
+        existing_type=sa.VARCHAR(),
+        nullable=False,
+        existing_server_default=sa.text("'pending'::character varying"),
+    )
+    op.alter_column(
+        "files", "chunk_count", existing_type=sa.INTEGER(), nullable=False, existing_server_default=sa.text("0")
+    )
+    op.alter_column("files", "updated_at", existing_type=postgresql.TIMESTAMP(), nullable=False)
+    _create_index("ix_files_conversation_id", "files", "conversation_id")
+    _create_fk("files", "conversation_id", "conversations", "id")
 
     # ── message_attachments / messages ────────────────────────────────────────
-    op.alter_column('message_attachments', 'filename', existing_type=sa.VARCHAR(), nullable=False)
-    op.alter_column('message_attachments', 'file_type', existing_type=sa.VARCHAR(), nullable=False)
-    op.alter_column('message_attachments', 'file_size_bytes', existing_type=sa.INTEGER(),
-                    nullable=False, existing_server_default=sa.text('0'))
-    op.alter_column('messages', 'prompt_tokens', existing_type=sa.INTEGER(), nullable=False,
-                    existing_server_default=sa.text('0'))
-    op.alter_column('messages', 'completion_tokens', existing_type=sa.INTEGER(), nullable=False,
-                    existing_server_default=sa.text('0'))
-    op.alter_column('messages', 'total_tokens', existing_type=sa.INTEGER(), nullable=False,
-                    existing_server_default=sa.text('0'))
-    _create_fk('messages', 'parent_message_id', 'messages', 'id')
+    op.alter_column("message_attachments", "filename", existing_type=sa.VARCHAR(), nullable=False)
+    op.alter_column("message_attachments", "file_type", existing_type=sa.VARCHAR(), nullable=False)
+    op.alter_column(
+        "message_attachments",
+        "file_size_bytes",
+        existing_type=sa.INTEGER(),
+        nullable=False,
+        existing_server_default=sa.text("0"),
+    )
+    op.alter_column(
+        "messages", "prompt_tokens", existing_type=sa.INTEGER(), nullable=False, existing_server_default=sa.text("0")
+    )
+    op.alter_column(
+        "messages",
+        "completion_tokens",
+        existing_type=sa.INTEGER(),
+        nullable=False,
+        existing_server_default=sa.text("0"),
+    )
+    op.alter_column(
+        "messages", "total_tokens", existing_type=sa.INTEGER(), nullable=False, existing_server_default=sa.text("0")
+    )
+    _create_fk("messages", "parent_message_id", "messages", "id")
 
     # ── prompt_templates / prompt_versions / skills ───────────────────────────
-    op.alter_column('prompt_templates', 'title', existing_type=sa.VARCHAR(), nullable=False)
-    op.alter_column('prompt_templates', 'category', existing_type=sa.VARCHAR(), nullable=False,
-                    existing_server_default=sa.text("'general'::character varying"))
-    op.alter_column('prompt_templates', 'system_prompt', existing_type=sa.VARCHAR(), nullable=False)
-    op.alter_column('prompt_templates', 'input_variables',
-                    existing_type=postgresql.JSONB(astext_type=sa.Text()), nullable=False)
-    _create_index('ix_prompt_templates_category', 'prompt_templates', 'category')
-    op.alter_column('prompt_versions', 'version', existing_type=sa.INTEGER(), nullable=False)
-    op.alter_column('prompt_versions', 'system_prompt', existing_type=sa.VARCHAR(), nullable=False)
-    op.alter_column('prompt_versions', 'created_by', existing_type=sa.UUID(), nullable=False)
-    _create_fk('prompt_versions', 'created_by', 'users', 'id')
-    op.alter_column('skills', 'category', existing_type=sa.VARCHAR(), nullable=False,
-                    existing_server_default=sa.text("'general'::character varying"))
-    op.alter_column('skills', 'instructions', existing_type=sa.VARCHAR(), nullable=False)
-    op.alter_column('skills', 'tools_required',
-                    existing_type=postgresql.JSONB(astext_type=sa.Text()), nullable=False)
-    op.alter_column('skills', 'is_system', existing_type=sa.BOOLEAN(), nullable=False,
-                    existing_server_default=sa.text('false'))
-    _create_index('ix_skills_category', 'skills', 'category')
+    op.alter_column("prompt_templates", "title", existing_type=sa.VARCHAR(), nullable=False)
+    op.alter_column(
+        "prompt_templates",
+        "category",
+        existing_type=sa.VARCHAR(),
+        nullable=False,
+        existing_server_default=sa.text("'general'::character varying"),
+    )
+    op.alter_column("prompt_templates", "system_prompt", existing_type=sa.VARCHAR(), nullable=False)
+    op.alter_column(
+        "prompt_templates", "input_variables", existing_type=postgresql.JSONB(astext_type=sa.Text()), nullable=False
+    )
+    _create_index("ix_prompt_templates_category", "prompt_templates", "category")
+    op.alter_column("prompt_versions", "version", existing_type=sa.INTEGER(), nullable=False)
+    op.alter_column("prompt_versions", "system_prompt", existing_type=sa.VARCHAR(), nullable=False)
+    op.alter_column("prompt_versions", "created_by", existing_type=sa.UUID(), nullable=False)
+    _create_fk("prompt_versions", "created_by", "users", "id")
+    op.alter_column(
+        "skills",
+        "category",
+        existing_type=sa.VARCHAR(),
+        nullable=False,
+        existing_server_default=sa.text("'general'::character varying"),
+    )
+    op.alter_column("skills", "instructions", existing_type=sa.VARCHAR(), nullable=False)
+    op.alter_column("skills", "tools_required", existing_type=postgresql.JSONB(astext_type=sa.Text()), nullable=False)
+    op.alter_column(
+        "skills", "is_system", existing_type=sa.BOOLEAN(), nullable=False, existing_server_default=sa.text("false")
+    )
+    _create_index("ix_skills_category", "skills", "category")
 
     # ── tool_calls / tools ────────────────────────────────────────────────────
-    op.alter_column('tool_calls', 'conversation_id', existing_type=sa.UUID(), nullable=False)
-    op.alter_column('tool_calls', 'input_args',
-                    existing_type=postgresql.JSONB(astext_type=sa.Text()), nullable=False)
-    op.alter_column('tool_calls', 'execution_time_ms', existing_type=sa.INTEGER(),
-                    type_=sa.Float(), nullable=False,
-                    postgresql_using='execution_time_ms::double precision')
-    op.alter_column('tool_calls', 'requires_approval', existing_type=sa.BOOLEAN(), nullable=False,
-                    existing_server_default=sa.text('false'))
-    _create_index('ix_tool_calls_conversation_id', 'tool_calls', 'conversation_id')
-    _create_fk('tool_calls', 'conversation_id', 'conversations', 'id')
-    op.alter_column('tools', 'category', existing_type=sa.VARCHAR(), nullable=False,
-                    existing_server_default=sa.text("'general'::character varying"))
-    op.alter_column('tools', 'parameters_schema',
-                    existing_type=postgresql.JSONB(astext_type=sa.Text()), nullable=False)
-    op.alter_column('tools', 'timeout_seconds', existing_type=sa.INTEGER(), nullable=False,
-                    existing_server_default=sa.text('30'))
-    op.alter_column('tools', 'is_system', existing_type=sa.BOOLEAN(), nullable=False,
-                    existing_server_default=sa.text('false'))
-    op.alter_column('tools', 'updated_at', existing_type=postgresql.TIMESTAMP(), nullable=False)
-    _create_index('ix_tools_category', 'tools', 'category')
+    op.alter_column("tool_calls", "conversation_id", existing_type=sa.UUID(), nullable=False)
+    op.alter_column("tool_calls", "input_args", existing_type=postgresql.JSONB(astext_type=sa.Text()), nullable=False)
+    op.alter_column(
+        "tool_calls",
+        "execution_time_ms",
+        existing_type=sa.INTEGER(),
+        type_=sa.Float(),
+        nullable=False,
+        postgresql_using="execution_time_ms::double precision",
+    )
+    op.alter_column(
+        "tool_calls",
+        "requires_approval",
+        existing_type=sa.BOOLEAN(),
+        nullable=False,
+        existing_server_default=sa.text("false"),
+    )
+    _create_index("ix_tool_calls_conversation_id", "tool_calls", "conversation_id")
+    _create_fk("tool_calls", "conversation_id", "conversations", "id")
+    op.alter_column(
+        "tools",
+        "category",
+        existing_type=sa.VARCHAR(),
+        nullable=False,
+        existing_server_default=sa.text("'general'::character varying"),
+    )
+    op.alter_column("tools", "parameters_schema", existing_type=postgresql.JSONB(astext_type=sa.Text()), nullable=False)
+    op.alter_column(
+        "tools", "timeout_seconds", existing_type=sa.INTEGER(), nullable=False, existing_server_default=sa.text("30")
+    )
+    op.alter_column(
+        "tools", "is_system", existing_type=sa.BOOLEAN(), nullable=False, existing_server_default=sa.text("false")
+    )
+    op.alter_column("tools", "updated_at", existing_type=postgresql.TIMESTAMP(), nullable=False)
+    _create_index("ix_tools_category", "tools", "category")
 
     # ── user_settings ─────────────────────────────────────────────────────────
-    op.alter_column('user_settings', 'stream_response', existing_type=sa.BOOLEAN(),
-                    nullable=False, existing_server_default=sa.text('true'))
-    op.alter_column('user_settings', 'enable_memory', existing_type=sa.BOOLEAN(),
-                    nullable=False, existing_server_default=sa.text('true'))
-    op.alter_column('user_settings', 'enable_tools', existing_type=sa.BOOLEAN(),
-                    nullable=False, existing_server_default=sa.text('true'))
+    op.alter_column(
+        "user_settings",
+        "stream_response",
+        existing_type=sa.BOOLEAN(),
+        nullable=False,
+        existing_server_default=sa.text("true"),
+    )
+    op.alter_column(
+        "user_settings",
+        "enable_memory",
+        existing_type=sa.BOOLEAN(),
+        nullable=False,
+        existing_server_default=sa.text("true"),
+    )
+    op.alter_column(
+        "user_settings",
+        "enable_tools",
+        existing_type=sa.BOOLEAN(),
+        nullable=False,
+        existing_server_default=sa.text("true"),
+    )
 
     # ── legacy column cleanup (best effort, never fails on a fresh install) ───
     _drop_legacy_columns()
@@ -223,6 +288,7 @@ def upgrade() -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 # Downgrade
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def downgrade() -> None:
     """No-op by design: this revision codified drift already present in prod.

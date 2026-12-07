@@ -5,6 +5,7 @@ commit. They live here rather than in the webhook module so ``service.py`` and
 the executor stay independent of the HTTP client, and so the worker can hold
 one registry instead of an if/elif chain.
 """
+
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable

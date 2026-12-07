@@ -1,4 +1,5 @@
 """A cached answer must never cross from one conversation into another."""
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -87,19 +88,13 @@ def cache_harness(monkeypatch):
     monkeypatch.setattr(messages, "resolve_provider", lambda _model: "openai")
     monkeypatch.setattr(messages, "cached_tokens_seen", lambda: 0)
     monkeypatch.setattr(messages.experiment_service, "variant_for_user", lambda *_: "default")
-    monkeypatch.setattr(
-        messages.prompt_compiler, "compile_system_prompt_cached", lambda **_: _value("SYSTEM")
-    )
+    monkeypatch.setattr(messages.prompt_compiler, "compile_system_prompt_cached", lambda **_: _value("SYSTEM"))
     monkeypatch.setattr(messages.context_compiler, "compile_context", lambda **_: _value([]))
-    monkeypatch.setattr(
-        semantic_module, "semantic_response_cache", SimpleNamespace(get=_noop, set=_noop)
-    )
+    monkeypatch.setattr(semantic_module, "semantic_response_cache", SimpleNamespace(get=_noop, set=_noop))
     monkeypatch.setattr(messages.cost_tracking_service, "record_cost_log", _noop)
     monkeypatch.setattr(messages.ai_client, "completion", _completion)
     monkeypatch.setattr(messages.ai_client, "count_tokens", lambda text, _model: len(text.split()))
-    monkeypatch.setattr(
-        "backend.app.services.webhooks.service.WebhookService", _WebhookService
-    )
+    monkeypatch.setattr("backend.app.services.webhooks.service.WebhookService", _WebhookService)
     monkeypatch.setattr(bandit_mod.bandit_service, "select", _noop)
 
     yield SimpleNamespace(
@@ -143,9 +138,7 @@ async def test_semantic_cache_does_not_share_paraphrases_across_conversations(mo
     async def _embed(_text):
         return [1.0, 0.0]
 
-    sem = semantic_module.SemanticResponseCache(
-        cache=FakeCache(), embedder=SimpleNamespace(generate_embedding=_embed)
-    )
+    sem = semantic_module.SemanticResponseCache(cache=FakeCache(), embedder=SimpleNamespace(generate_embedding=_embed))
     await sem.set(
         "user-1",
         "model-a",
@@ -157,12 +150,8 @@ async def test_semantic_cache_does_not_share_paraphrases_across_conversations(mo
         conversation_id="conv-a",
     )
 
-    other_thread = await sem.get(
-        "user-1", "model-a", "show me the file", conversation_id="conv-b"
-    )
-    same_thread = await sem.get(
-        "user-1", "model-a", "show me the file", conversation_id="conv-a"
-    )
+    other_thread = await sem.get("user-1", "model-a", "show me the file", conversation_id="conv-b")
+    same_thread = await sem.get("user-1", "model-a", "show me the file", conversation_id="conv-a")
 
     assert other_thread is None
     assert same_thread["content"] == "answer from conversation A"

@@ -1,6 +1,7 @@
 """
 Unit tests for the responsible-ML / compliance audit surface.
 """
+
 import uuid
 
 import pytest
@@ -58,7 +59,10 @@ async def test_report_aggregates_evidence_sections():
         PromptVersion,
         [
             PromptVersion(
-                template_id=uuid.uuid4(), version=1, system_prompt="sys", created_by=user_id,
+                template_id=uuid.uuid4(),
+                version=1,
+                system_prompt="sys",
+                created_by=user_id,
             ),
         ],
     )

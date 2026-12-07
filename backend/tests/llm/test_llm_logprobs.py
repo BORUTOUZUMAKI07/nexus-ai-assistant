@@ -7,6 +7,7 @@ either, because every decision test injects a fake client and never runs this
 path at all. That is the §9.15 shape: the object was tested, the integration was
 not.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -61,7 +62,13 @@ class TestExtraction:
         distribution, and dropping it turns a measurement into a refusal.
         """
         response = _response(
-            content=[_Obj(token=" yes", logprob=-0.05, top_logprobs=[_Obj(token=" yes", logprob=-0.05), _Obj(token=" no", logprob=-3.0)])]
+            content=[
+                _Obj(
+                    token=" yes",
+                    logprob=-0.05,
+                    top_logprobs=[_Obj(token=" yes", logprob=-0.05), _Obj(token=" no", logprob=-3.0)],
+                )
+            ]
         )
 
         tokens = _extract_logprobs(response)
@@ -78,7 +85,16 @@ class TestExtraction:
         rule on exactly the deployments where logprobs were available.
         """
         response = _Obj(
-            choices=[_Obj(message=_Obj(content="yes"), logprobs={"content": [{"token": "yes", "logprob": -0.1, "top_logprobs": [{"token": "yes", "logprob": -0.1}]}]})],
+            choices=[
+                _Obj(
+                    message=_Obj(content="yes"),
+                    logprobs={
+                        "content": [
+                            {"token": "yes", "logprob": -0.1, "top_logprobs": [{"token": "yes", "logprob": -0.1}]}
+                        ]
+                    },
+                )
+            ],
             model="test-model",
             usage=_Obj(prompt_tokens=1, completion_tokens=1),
         )
@@ -119,6 +135,7 @@ class TestExtraction:
         surface as a failed model call for something that was only ever
         best-effort metadata.
         """
+
         class Hostile:
             @property
             def choices(self) -> Any:
@@ -144,7 +161,13 @@ class TestForwarding:
 
         captured: dict[str, Any] = {}
         response = _response(
-            content=[_Obj(token=" yes", logprob=-0.05, top_logprobs=[_Obj(token=" yes", logprob=-0.05), _Obj(token=" no", logprob=-3.0)])]
+            content=[
+                _Obj(
+                    token=" yes",
+                    logprob=-0.05,
+                    top_logprobs=[_Obj(token=" yes", logprob=-0.05), _Obj(token=" no", logprob=-3.0)],
+                )
+            ]
         )
 
         class _Router:

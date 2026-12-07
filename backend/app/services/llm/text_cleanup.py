@@ -36,6 +36,7 @@ What is deliberately *not* removed: ordinary prose and code. A comparison like
 and no tool-call wrapper, so it survives. This is a protocol scrubber, not a
 general HTML stripper.
 """
+
 import re
 
 # Closed spans: drop everything between the markers, including the arguments

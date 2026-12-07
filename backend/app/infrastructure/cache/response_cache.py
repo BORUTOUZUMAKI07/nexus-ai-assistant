@@ -12,6 +12,7 @@ Deliberately deterministic (normalized exact-match), not embedding-based: the
 embedding-semantic variant would add a vector round-trip on every query and is
 left as a documented extension point.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -87,9 +88,7 @@ class ResponseCache:
         if len(normalized) < settings.RESPONSE_CACHE_MIN_LENGTH:
             return None
         try:
-            raw = await self._cache.get(
-                cache_key(user_id, model, normalized, prompt_variant, conversation_id)
-            )
+            raw = await self._cache.get(cache_key(user_id, model, normalized, prompt_variant, conversation_id))
             if not raw:
                 return None
             payload = json.loads(raw)
@@ -154,9 +153,7 @@ class ResponseCache:
         if len(normalized) < settings.RESPONSE_CACHE_MIN_LENGTH:
             return
         try:
-            await self._cache.delete(
-                cache_key(user_id, model, normalized, prompt_variant, conversation_id)
-            )
+            await self._cache.delete(cache_key(user_id, model, normalized, prompt_variant, conversation_id))
         except Exception as exc:
             logger.warning("response_cache_invalidate_failed_fail_open", error=str(exc))
             count_fallback("response_cache_invalidate")

@@ -3,6 +3,7 @@ Guardrails and Moderation Service.
 Implements PII redaction, prompt injection detection,
 and input/output content filtering.
 """
+
 from __future__ import annotations
 
 import re
@@ -216,10 +217,7 @@ class GuardrailService:
                         pattern=pattern,
                         note="matched only after unicode normalization",
                     )
-                    return True, (
-                        f"Suspicious prompt pattern detected after text "
-                        f"normalization: '{pattern}'"
-                    )
+                    return True, (f"Suspicious prompt pattern detected after text normalization: '{pattern}'")
         return False, ""
 
     # NOTE: no profanity filter. The deleted `eval_criteria.yaml` listed one, and

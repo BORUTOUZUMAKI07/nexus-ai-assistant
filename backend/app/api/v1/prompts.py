@@ -22,9 +22,7 @@ async def list_templates(
     current_user: User = Depends(get_current_user),
     prompt_svc: PromptService = Depends(get_prompt_service),
 ):
-    return await prompt_svc.list_templates(
-        user_id=current_user.id, include_public=include_public
-    )
+    return await prompt_svc.list_templates(user_id=current_user.id, include_public=include_public)
 
 
 @router.post("/templates", response_model=PromptTemplateResponse, status_code=status.HTTP_201_CREATED)
@@ -33,9 +31,7 @@ async def create_template(
     current_user: User = Depends(get_current_user),
     prompt_svc: PromptService = Depends(get_prompt_service),
 ):
-    return await prompt_svc.create_template(
-        user_id=current_user.id, template_in=template_in
-    )
+    return await prompt_svc.create_template(user_id=current_user.id, template_in=template_in)
 
 
 @router.get("/skills", response_model=list[SkillResponse])

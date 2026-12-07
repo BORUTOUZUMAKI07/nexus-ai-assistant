@@ -6,6 +6,7 @@ derived edges, and retries with bounded backoff. It is opt-in at the process
 level, matching the existing post-answer outbox worker; the canonical rows and
 their audit entries are durable even when the worker is off.
 """
+
 from __future__ import annotations
 
 import asyncio

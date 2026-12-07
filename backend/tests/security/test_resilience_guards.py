@@ -5,6 +5,7 @@ integration seams, and the conversation-delete vector purge.
 
 All tests run against in-memory fakes — no Docker, no Redis, no Qdrant.
 """
+
 import asyncio
 from types import SimpleNamespace
 from uuid import uuid4
@@ -27,9 +28,7 @@ from fakes import FakeSession
 # ── Circuit breaker ──────────────────────────────────────────────────────────
 
 
-async def _wait_for_half_open(
-    breaker: CircuitBreaker, name: str, timeout: float = 5.0
-) -> None:
+async def _wait_for_half_open(breaker: CircuitBreaker, name: str, timeout: float = 5.0) -> None:
     """Block until the breaker has provably left the open window.
 
     ``stats()`` promotes open -> half_open without consuming the single probe
@@ -47,8 +46,7 @@ async def _wait_for_half_open(
     while breaker.stats(name)["state"] != "half_open":
         if loop.time() > deadline:
             raise AssertionError(
-                f"breaker for {name!r} never reached half_open within {timeout}s "
-                f"(state={breaker.stats(name)['state']})"
+                f"breaker for {name!r} never reached half_open within {timeout}s (state={breaker.stats(name)['state']})"
             )
         await asyncio.sleep(0.01)
 

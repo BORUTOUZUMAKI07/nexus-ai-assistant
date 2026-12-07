@@ -574,9 +574,7 @@ def _supports_stream_options(group: str) -> bool:
 # reads it immediately after its draft call so the transcript reports what
 # actually answered — a fallback becomes visible rather than hidden behind the
 # label the user picked.
-_last_resolved_model: ContextVar[str | None] = ContextVar(
-    "nexus_last_resolved_model", default=None
-)
+_last_resolved_model: ContextVar[str | None] = ContextVar("nexus_last_resolved_model", default=None)
 
 
 def get_last_resolved_model() -> str | None:
@@ -768,9 +766,7 @@ class LiteLLMService:
         # structured-output request must stay namespaced as ``response_format=``:
         # splatting the dict itself sent ``type="json_object"`` as a top-level
         # kwarg, which every provider ignored, so JSON mode was silently off.
-        _provider_kwargs: dict[str, Any] = (
-            {"response_format": response_format} if response_format else {}
-        )
+        _provider_kwargs: dict[str, Any] = {"response_format": response_format} if response_format else {}
         if logprobs:
             _provider_kwargs["logprobs"] = True
             # Providers cap this and drop the request if it is out of range;
@@ -817,14 +813,14 @@ class LiteLLMService:
         # output can multiply a run's real cost fourfold with no ceiling tick.
         _discarded_tokens = 0
         for _attempt_group in _attempt_groups:
-            _eff_tokens = min(max(max_tokens, 1), 1000) if _attempt_group in ("fast_chat", "complex_reasoning") else max_tokens
+            _eff_tokens = (
+                min(max(max_tokens, 1), 1000) if _attempt_group in ("fast_chat", "complex_reasoning") else max_tokens
+            )
 
             # Circuit breaker: skip the group entirely while it is OPEN.
             if not await self._breaker.allow(_attempt_group):
                 logger.warning("llm_circuit_open_skip", model=_attempt_group)
-                last_exc = last_exc or RuntimeError(
-                    f"Provider circuit open for model group '{_attempt_group}'"
-                )
+                last_exc = last_exc or RuntimeError(f"Provider circuit open for model group '{_attempt_group}'")
                 continue
 
             # BYOK: if the user stored a key for this attempt's provider, send
@@ -995,7 +991,8 @@ class LiteLLMService:
             raise BudgetExhaustedError(reason)
 
         _start = _time.perf_counter()
-        effective_max_tokens = (            min(max(max_tokens, 1), 1000) if group in ("fast_chat", "complex_reasoning") else max_tokens
+        effective_max_tokens = (
+            min(max(max_tokens, 1), 1000) if group in ("fast_chat", "complex_reasoning") else max_tokens
         )
 
         # Fallback chain: if the primary group's stream yields no content, try
@@ -1090,9 +1087,7 @@ class LiteLLMService:
             else:
                 await self._breaker.record_success(group)
 
-            _resolved_group = (
-                resolve_model_group(_resolved_name) if _resolved_name else ""
-            )
+            _resolved_group = resolve_model_group(_resolved_name) if _resolved_name else ""
             if _resolved_group in _GROUP_NAMES and _resolved_group != group:
                 _record_provider_fallback(group, _resolved_name, _resolved_group)
             _last_resolved_model.set(_resolved_name)
@@ -1109,8 +1104,7 @@ class LiteLLMService:
             # them, chars/4 estimate otherwise.
             if _usage:
                 charge_tokens(
-                    (getattr(_usage, "prompt_tokens", 0) or 0)
-                    + (getattr(_usage, "completion_tokens", 0) or 0)
+                    (getattr(_usage, "prompt_tokens", 0) or 0) + (getattr(_usage, "completion_tokens", 0) or 0)
                 )
             else:
                 charge_tokens((_streamed_chars + 3) // 4)
@@ -1206,10 +1200,7 @@ class LiteLLMService:
         rewound first — the failed primary call has already consumed it.
         """
         if not settings.GEMINI_API_KEY and not get_byok_key("gemini"):
-            raise RuntimeError(
-                "audio transcription failed and no GEMINI_API_KEY is "
-                "configured for the fallback"
-            )
+            raise RuntimeError("audio transcription failed and no GEMINI_API_KEY is configured for the fallback")
         name = getattr(audio_file, "name", None) or "recording.webm"
         mime = _audio_mime_type(name)
         if hasattr(audio_file, "seek"):

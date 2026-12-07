@@ -74,10 +74,7 @@ def _chunk(text: str):
 
 
 def _delta_events(*texts: str) -> list[dict]:
-    return [
-        {"event": "on_chat_model_stream", "data": {"chunk": _chunk(text)}}
-        for text in texts
-    ]
+    return [{"event": "on_chat_model_stream", "data": {"chunk": _chunk(text)}} for text in texts]
 
 
 class _BlockingGraph:
@@ -152,13 +149,9 @@ async def _cancel_mid_answer(session_factory, broker, run, *, texts: tuple[str, 
     return graph
 
 
-async def test_a_killed_run_fails_without_ever_claiming_the_answer_is_done(
-    session_factory, executor_env, broker
-):
+async def test_a_killed_run_fails_without_ever_claiming_the_answer_is_done(session_factory, executor_env, broker):
     run = await _new_run(session_factory)
-    graph = await _cancel_mid_answer(
-        session_factory, broker, run, texts=("Hello ", "there")
-    )
+    graph = await _cancel_mid_answer(session_factory, broker, run, texts=("Hello ", "there"))
 
     finished = await _finished_run(session_factory, run)
     events = await _events(session_factory, run.id, run.user_id)
@@ -179,9 +172,7 @@ async def test_a_killed_run_fails_without_ever_claiming_the_answer_is_done(
     assert executor_env["messages"] == []
 
 
-async def test_a_killed_run_log_stays_contiguous_and_duplicate_free(
-    session_factory, executor_env, broker
-):
+async def test_a_killed_run_log_stays_contiguous_and_duplicate_free(session_factory, executor_env, broker):
     """Rejoin pages by ``seq > after_seq``: a gap is unrecoverable, a repeat is a
     second answer. Both are asserted on the log, where the client sees them."""
     run = await _new_run(session_factory)
@@ -196,9 +187,7 @@ async def test_a_killed_run_log_stays_contiguous_and_duplicate_free(
     assert all(count == 1 for count in Counter(texts).values()), texts
 
 
-async def test_retrying_after_a_kill_answers_once_and_leaves_the_dead_run_alone(
-    session_factory, executor_env, broker
-):
+async def test_retrying_after_a_kill_answers_once_and_leaves_the_dead_run_alone(session_factory, executor_env, broker):
     """The retry is the dangerous moment: it re-asks a question the failed run may
     already have half-answered. The conversation must end up with one answer, and
     the dead run's record must stay exactly as the kill left it."""

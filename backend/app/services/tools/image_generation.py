@@ -141,9 +141,7 @@ class ImageGenerationService:
                             )
                             continue
 
-                        mime = (
-                            response.headers.get("content-type") or ""
-                        ).split(";")[0].strip().lower()
+                        mime = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
                         if mime not in _ALLOWED_MIME:
                             last_error = f"{model}: unexpected content-type {mime or 'unknown'}"
                             logger.warning("image_generation_bad_content_type", model=model, mime=mime)

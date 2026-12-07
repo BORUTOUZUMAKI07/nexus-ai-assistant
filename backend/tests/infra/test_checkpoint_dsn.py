@@ -13,6 +13,7 @@ So both directions are pinned here — the rewrite happens for a pooler, and doe
 *not* happen for anything else. The negative cases matter more than the positive
 one; a resolver that rewrote every port would pass a single happy-path test.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -25,9 +26,7 @@ from backend.app.core.redaction import redact_dsn
 def with_settings(monkeypatch):
     def _apply(database_url: str, explicit: str | None = None):
         monkeypatch.setattr(graph_mod.settings, "DATABASE_URL", database_url, raising=False)
-        monkeypatch.setattr(
-            graph_mod.settings, "LANGGRAPH_CHECKPOINT_DSN", explicit, raising=False
-        )
+        monkeypatch.setattr(graph_mod.settings, "LANGGRAPH_CHECKPOINT_DSN", explicit, raising=False)
         # Guard against os.environ leaking in via the fallback branch.
         monkeypatch.delenv("DATABASE_URL", raising=False)
 
@@ -230,9 +229,7 @@ def test_candidates_offer_no_fallback_for_a_direct_database(with_settings):
     assert fallback is None
 
 
-async def test_lifespan_retries_the_transaction_pooler_when_session_mode_fails(
-    monkeypatch, with_settings
-):
+async def test_lifespan_retries_the_transaction_pooler_when_session_mode_fails(monkeypatch, with_settings):
     """A pooler with no session-mode endpoint must still boot the API.
 
     The incident: the checkpointer upgrade to :5432 timed out, production

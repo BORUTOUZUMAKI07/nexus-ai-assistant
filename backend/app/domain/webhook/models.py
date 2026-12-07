@@ -1,4 +1,5 @@
 """Domain models for signed outbound webhooks."""
+
 import uuid
 from datetime import UTC, datetime
 from typing import Any

@@ -21,6 +21,7 @@ quality evaluator needs: it was handed the raw list as ``last_user``.
 
 Run: ``cd backend && uv run pytest tests/api/test_multimodal_persist.py``
 """
+
 from __future__ import annotations
 
 import asyncio

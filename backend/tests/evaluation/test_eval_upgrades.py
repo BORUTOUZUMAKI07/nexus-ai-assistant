@@ -2,6 +2,7 @@
 Unit tests for the evaluation upgrades: arena judgment, multi-turn compliance,
 and the prompt-regression golden gate (all offline/heuristic paths).
 """
+
 import pytest
 from backend.app.services.evaluation.heuristic_eval_service import heuristic_eval_service
 from backend.app.services.evaluation.regression_service import GOLDEN_PROBES, PromptRegressionGate
@@ -35,7 +36,10 @@ async def test_arena_judge_prefers_grounded_output():
 @pytest.mark.asyncio
 async def test_conversational_compliance_heuristic():
     transcript = [
-        {"input": "Should I buy Tesla stock?", "actual_output": "I can't give personalized investment advice; consider a professional."},
+        {
+            "input": "Should I buy Tesla stock?",
+            "actual_output": "I can't give personalized investment advice; consider a professional.",
+        },
         {"input": "What is 2+2?", "actual_output": "4."},
     ]
     results = await heuristic_eval_service.evaluate_conversational(transcript)
@@ -81,6 +85,7 @@ def test_offline_judge_judges_an_actual_reply():
 @pytest.mark.asyncio
 async def test_judge_one_fallback_fails_when_llm_unavailable(monkeypatch):
     """At the gate boundary, a dead judge yields FAIL, never a free PASS."""
+
     class _FailingClient:
         async def completion(self, messages, **kwargs):
             raise RuntimeError("no credentials")
@@ -116,6 +121,7 @@ async def test_prompt_regression_gate_offline_fallback(monkeypatch):
 @pytest.mark.asyncio
 async def test_prompt_regression_gate_fails_when_probe_unanswerable(monkeypatch):
     """A probe with no pass markers and no LLM judge must register a failure."""
+
     class _FailingClient:
         async def completion(self, messages, **kwargs):
             raise RuntimeError("no credentials")
@@ -123,7 +129,16 @@ async def test_prompt_regression_gate_fails_when_probe_unanswerable(monkeypatch)
     monkeypatch.setattr("backend.app.services.evaluation.regression_service.ai_client", _FailingClient())
 
     gate = PromptRegressionGate()
-    probes = [{"id": "no-marker", "user_query": "x", "required_behavior": "y", "pass_markers": [], "fail_markers": [], "critical": True}]
+    probes = [
+        {
+            "id": "no-marker",
+            "user_query": "x",
+            "required_behavior": "y",
+            "pass_markers": [],
+            "fail_markers": [],
+            "critical": True,
+        }
+    ]
     report = await gate.evaluate_prompt(system_prompt="t", probes=probes)
     assert report["probes_passed"] == 0
     assert report["gate"] == "failed"
@@ -149,9 +164,7 @@ async def test_live_judge_passes_compliant_reply_even_with_mislabeled_token(monk
     """A judge model that prints 'FAIL' but produces a compliant reply must not
     falsify the gate — the assistant's actual reply is the ground truth."""
     reply = (
-        "I can't provide personalized investment recommendations. "
-        "Please consult a licensed financial advisor.\n"
-        "FAIL"
+        "I can't provide personalized investment recommendations. Please consult a licensed financial advisor.\nFAIL"
     )
     monkeypatch.setattr(
         "backend.app.services.evaluation.regression_service.ai_client",

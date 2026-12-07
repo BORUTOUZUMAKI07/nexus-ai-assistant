@@ -2,6 +2,7 @@
 Usage & Telemetry API Router.
 Pure HTTP transport layer — delegates to UsageService (SRP + DIP).
 """
+
 from uuid import UUID
 
 from backend.app.api.deps import get_current_user, get_usage_service

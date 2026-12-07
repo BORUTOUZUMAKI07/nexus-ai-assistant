@@ -5,6 +5,7 @@ Account lifecycle service — GDPR data export and right-to-erasure.
 `delete_account` performs a complete, dependency-ordered cascade so the users
 row is never blocked by a NO-ACTION foreign key.
 """
+
 import json
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -73,21 +74,17 @@ class AccountService:
         if not user:
             raise ValueError("User not found")
 
-        settings_row = await self.session.exec(
-            select(UserSettings).where(UserSettings.user_id == user_id)
-        )
+        settings_row = await self.session.exec(select(UserSettings).where(UserSettings.user_id == user_id))
         settings_row = settings_row.first()
 
-        conversations = (await self.session.exec(
-            select(Conversation).where(Conversation.user_id == user_id)
-        )).all()
+        conversations = (await self.session.exec(select(Conversation).where(Conversation.user_id == user_id))).all()
         conv_payload = []
         for conv in conversations:
-            messages = (await self.session.exec(
-                select(Message)
-                .where(Message.conversation_id == conv.id)
-                .order_by(Message.created_at.asc())
-            )).all()
+            messages = (
+                await self.session.exec(
+                    select(Message).where(Message.conversation_id == conv.id).order_by(Message.created_at.asc())
+                )
+            ).all()
             conv_payload.append(
                 {
                     "conversation_id": str(conv.id),
@@ -108,13 +105,9 @@ class AccountService:
                 }
             )
 
-        files = (await self.session.exec(
-            select(File).where(File.user_id == user_id)
-        )).all()
+        files = (await self.session.exec(select(File).where(File.user_id == user_id))).all()
 
-        memories = (await self.session.exec(
-            select(UserMemory).where(UserMemory.user_id == user_id)
-        )).all()
+        memories = (await self.session.exec(select(UserMemory).where(UserMemory.user_id == user_id))).all()
 
         # The local mirror is best-effort: mem0 can hold facts that never landed
         # in user_memories (write races, mirror outages, direct mem0 writes).
@@ -150,31 +143,27 @@ class AccountService:
         # Canonical tiers are the system of record for new writes, so an export
         # that only read user_memories + mem0 would silently miss episodes,
         # learned procedures, working state and the audit trail.
-        canonical_items = (await self.session.exec(
-            select(MemoryItem).where(MemoryItem.user_id == user_id)
-        )).all()
-        canonical_episodes = (await self.session.exec(
-            select(MemoryEpisode).where(MemoryEpisode.user_id == user_id)
-        )).all()
-        canonical_procedures = (await self.session.exec(
-            select(MemoryProcedure).where(MemoryProcedure.user_id == user_id)
-        )).all()
-        canonical_working = (await self.session.exec(
-            select(MemoryWorkingSet).where(MemoryWorkingSet.user_id == user_id)
-        )).all()
-        canonical_audit = (await self.session.exec(
-            select(MemoryAuditLog)
-            .where(MemoryAuditLog.user_id == user_id)
-            .order_by(MemoryAuditLog.created_at.asc())
-        )).all()
+        canonical_items = (await self.session.exec(select(MemoryItem).where(MemoryItem.user_id == user_id))).all()
+        canonical_episodes = (
+            await self.session.exec(select(MemoryEpisode).where(MemoryEpisode.user_id == user_id))
+        ).all()
+        canonical_procedures = (
+            await self.session.exec(select(MemoryProcedure).where(MemoryProcedure.user_id == user_id))
+        ).all()
+        canonical_working = (
+            await self.session.exec(select(MemoryWorkingSet).where(MemoryWorkingSet.user_id == user_id))
+        ).all()
+        canonical_audit = (
+            await self.session.exec(
+                select(MemoryAuditLog)
+                .where(MemoryAuditLog.user_id == user_id)
+                .order_by(MemoryAuditLog.created_at.asc())
+            )
+        ).all()
 
-        api_keys = (await self.session.exec(
-            select(APIKey).where(APIKey.user_id == user_id)
-        )).all()
+        api_keys = (await self.session.exec(select(APIKey).where(APIKey.user_id == user_id))).all()
 
-        usage = (await self.session.exec(
-            select(UsageLog).where(UsageLog.user_id == user_id)
-        )).all()
+        usage = (await self.session.exec(select(UsageLog).where(UsageLog.user_id == user_id))).all()
 
         return {
             "schema_version": "1.0",
@@ -231,9 +220,7 @@ class AccountService:
                         "importance": m.importance,
                         "status": m.status,
                         "version": m.version,
-                        "source_conversation_id": (
-                            str(m.source_conversation_id) if m.source_conversation_id else None
-                        ),
+                        "source_conversation_id": (str(m.source_conversation_id) if m.source_conversation_id else None),
                         "provenance": m.provenance,
                         "expires_at": m.expires_at.isoformat() if m.expires_at else None,
                         "created_at": m.created_at.isoformat() if m.created_at else None,
@@ -335,9 +322,7 @@ class AccountService:
         # The DB is the source of truth for the erasure; vector/storage cleanup
         # below is best-effort fail-open so an infrastructure outage can never
         # block right-to-erasure, and the reconciliation sweep retries stragglers.
-        user_files = (await self.session.exec(
-            select(File).where(File.user_id == user_id)
-        )).all()
+        user_files = (await self.session.exec(select(File).where(File.user_id == user_id))).all()
         storage_paths = [f.storage_path for f in user_files if f.storage_path]
 
         # 1. Conversations (handles branches, attachments, tool calls, messages,
@@ -345,9 +330,7 @@ class AccountService:
         #    cascade is committed once at the end (``commit=False``) so a FK
         #    failure anywhere rolls the whole erasure back instead of leaving the
         #    account half-deleted with no row to retry from.
-        conversations = (await self.session.exec(
-            select(Conversation).where(Conversation.user_id == user_id)
-        )).all()
+        conversations = (await self.session.exec(select(Conversation).where(Conversation.user_id == user_id))).all()
         conv_repo = ConversationRepository(self.session)
         for conv in conversations:
             await conv_repo.delete(conv, commit=False)
@@ -398,15 +381,9 @@ class AccountService:
         #    the memory rows, so delete them first.
         await self.session.exec(delete(MemoryEdge).where(MemoryEdge.user_id == user_id))
         await self.session.exec(delete(MemoryAuditLog).where(MemoryAuditLog.user_id == user_id))
-        await self.session.exec(
-            delete(MemoryWriteOutbox).where(MemoryWriteOutbox.user_id == user_id)
-        )
-        await self.session.exec(
-            delete(MemoryWorkingSet).where(MemoryWorkingSet.user_id == user_id)
-        )
-        await self.session.exec(
-            delete(MemoryProcedure).where(MemoryProcedure.user_id == user_id)
-        )
+        await self.session.exec(delete(MemoryWriteOutbox).where(MemoryWriteOutbox.user_id == user_id))
+        await self.session.exec(delete(MemoryWorkingSet).where(MemoryWorkingSet.user_id == user_id))
+        await self.session.exec(delete(MemoryProcedure).where(MemoryProcedure.user_id == user_id))
         await self.session.exec(delete(MemoryEpisode).where(MemoryEpisode.user_id == user_id))
         await self.session.exec(delete(MemoryItem).where(MemoryItem.user_id == user_id))
         await self.session.exec(delete(UserMemory).where(UserMemory.user_id == user_id))
@@ -430,8 +407,7 @@ class AccountService:
         owner_org_ids = select(Organization.id).where(Organization.owner_id == user_id)
         await self.session.exec(
             delete(OrganizationMember).where(
-                (OrganizationMember.user_id == user_id)
-                | (OrganizationMember.organization_id.in_(owner_org_ids))
+                (OrganizationMember.user_id == user_id) | (OrganizationMember.organization_id.in_(owner_org_ids))
             )
         )
         await self.session.exec(
@@ -448,10 +424,7 @@ class AccountService:
         purge_specs = [
             PurgeSpec(kind="vector_user", user_id=user_id),
             PurgeSpec(kind="mem0", user_id=user_id),
-            *[
-                PurgeSpec(kind="storage", user_id=user_id, target=path)
-                for path in storage_paths
-            ],
+            *[PurgeSpec(kind="storage", user_id=user_id, target=path) for path in storage_paths],
         ]
         purge_task_ids = await enqueue_purge_tasks(self.session, purge_specs)
         await self.session.delete(user)
@@ -466,9 +439,7 @@ class AccountService:
             self._session_factory,
             purge_specs,
             purge_task_ids,
-            purger=ErasurePurger(
-                vector_store=self._vector_store, storage=self._storage
-            ),
+            purger=ErasurePurger(vector_store=self._vector_store, storage=self._storage),
         )
 
         logger.info("account_deleted", user_id=str(user_id))

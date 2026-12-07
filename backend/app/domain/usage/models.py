@@ -1,6 +1,7 @@
 """
 Domain models for Usage, Cost, and Evaluation telemetry.
 """
+
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4

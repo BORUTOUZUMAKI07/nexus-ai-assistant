@@ -15,6 +15,7 @@ deterministic/testable:
                         converge on real outcome data.
 * ``stats``           — aggregate view for the admin surface.
 """
+
 from __future__ import annotations
 
 import random
@@ -69,11 +70,7 @@ class BanditService:
                 continue
             sums[row.variant] = sums.get(row.variant, 0.0) + float(row.reward or 0.0)
             counts[row.variant] = counts.get(row.variant, 0) + 1
-        return {
-            variant: sums[variant] / counts[variant]
-            for variant in variants
-            if counts.get(variant)
-        }
+        return {variant: sums[variant] / counts[variant] for variant in variants if counts.get(variant)}
 
     async def select(self, session: AsyncSession, experiment: str, user_key: str = "") -> str:
         """
@@ -93,7 +90,9 @@ class BanditService:
             return self._rng.choice(variants)
         choice = self.greedy_choice(means)
         logger.info(
-            "bandit_select", experiment=experiment, choice=choice,
+            "bandit_select",
+            experiment=experiment,
+            choice=choice,
             means={v: round(m, 4) for v, m in means.items()},
         )
         return choice
@@ -122,9 +121,7 @@ class BanditService:
             logger.warning("bandit_reward_record_failed", error=str(exc), experiment=experiment)
             return None
 
-    async def stats(
-        self, session: AsyncSession, experiment: str | None = None
-    ) -> list[dict[str, Any]]:
+    async def stats(self, session: AsyncSession, experiment: str | None = None) -> list[dict[str, Any]]:
         """Empirical win rates per (experiment, variant) over the reward window."""
         stmt = select(BanditReward)
         if experiment:

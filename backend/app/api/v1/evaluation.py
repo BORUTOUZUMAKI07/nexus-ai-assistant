@@ -5,6 +5,7 @@ conversational/RAG evaluators, and the RedTeam probe battery — as on-demand
 endpoints persisted into evaluation_logs. All evaluators are free-tier
 deterministic heuristics; no external judge LLM or paid API key is required.
 """
+
 import json
 from typing import Any
 from uuid import UUID, uuid4
@@ -81,9 +82,7 @@ async def run_ragas_evaluation(
         ground_truth=body.ground_truth,
     )
     score_rows = [
-        {"metric": k, "score": v, "passed": v >= 0.7, "reason": None}
-        for k, v in scores.items()
-        if k != "overall_score"
+        {"metric": k, "score": v, "passed": v >= 0.7, "reason": None} for k, v in scores.items() if k != "overall_score"
     ]
     await _persist_evaluation_logs(
         session,
@@ -101,9 +100,7 @@ async def run_quality_eval(
     admin: User = Depends(get_current_admin),
 ) -> dict[str, Any]:
     """Deterministic output-quality metrics (tokens/sec, wording efficiency, formatting)."""
-    metrics = quality_service.evaluate_response_quality(
-        body.prompt, body.response, body.tokens_used, body.latency_ms
-    )
+    metrics = quality_service.evaluate_response_quality(body.prompt, body.response, body.tokens_used, body.latency_ms)
     return {"metrics": metrics, "evaluator": "quality"}
 
 
@@ -223,7 +220,14 @@ async def run_prompt_regression(
     )
     await _persist_evaluation_logs(
         session,
-        [{"metric": "prompt_regression", "score": report["score"], "passed": report["passed"], "reason": json.dumps(report)[:500]}],
+        [
+            {
+                "metric": "prompt_regression",
+                "score": report["score"],
+                "passed": report["passed"],
+                "reason": json.dumps(report)[:500],
+            }
+        ],
         trace_id=str(uuid4()),
         conversation_id=None,
         evaluator="prompt_regression",
@@ -262,9 +266,7 @@ async def compare_traces(
         "cost_usd": round(_num(span_b.get("cost_usd")) - _num(span_a.get("cost_usd")), 6),
         "tokens": _num(span_b.get("tokens")) - _num(span_a.get("tokens")),
         "latency_ms": _num(span_b.get("latency_ms")) - _num(span_a.get("latency_ms")),
-        "confidence": round(
-            _num(span_b.get("confidence_score")) - _num(span_a.get("confidence_score")), 4
-        ),
+        "confidence": round(_num(span_b.get("confidence_score")) - _num(span_a.get("confidence_score")), 4),
     }
 
     return {

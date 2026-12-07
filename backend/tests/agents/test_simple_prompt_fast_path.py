@@ -17,6 +17,7 @@ prove the critic is never entered on the simple path (and still is on Web).
 
 Run: `cd backend && uv run pytest tests/agents/test_simple_prompt_fast_path.py`
 """
+
 from __future__ import annotations
 
 import pytest

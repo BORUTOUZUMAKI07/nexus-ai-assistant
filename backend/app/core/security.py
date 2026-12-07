@@ -17,11 +17,7 @@ from passlib.context import CryptContext
 # Argon2id first: passlib's bcrypt backend is unusable with bcrypt>=5 (detection
 # crashes in `detect_wrap_bug`), so hashes are minted via argon2id and bcrypt is
 # kept only to verify legacy bcrypt-styled hashes.
-pwd_context = CryptContext(
-    schemes=["argon2", "bcrypt"],
-    deprecated="auto",
-    bcrypt__rounds=12
-)
+pwd_context = CryptContext(schemes=["argon2", "bcrypt"], deprecated="auto", bcrypt__rounds=12)
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -121,10 +117,7 @@ def create_access_token(
         reserved_claims = {"sub", "exp", "iat", "jti", "type", "iss", "aud", "role"}
         collisions = reserved_claims.intersection(additional_claims)
         if collisions:
-            raise ValueError(
-                "additional_claims cannot override reserved JWT claims: "
-                + ", ".join(sorted(collisions))
-            )
+            raise ValueError("additional_claims cannot override reserved JWT claims: " + ", ".join(sorted(collisions)))
         to_encode.update(additional_claims)
     return jwt.encode(to_encode, _signing_key(), algorithm=_algorithm())
 
@@ -150,7 +143,7 @@ def create_refresh_token(
         "exp": expire,
         "iat": datetime.now(UTC),
         "jti": secrets.token_hex(16),
-        "type": "refresh"
+        "type": "refresh",
     }
     if family_id:
         to_encode["fam"] = family_id

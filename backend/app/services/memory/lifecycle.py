@@ -28,6 +28,7 @@ Three problems this solves, all verified against the previous behaviour:
    and :func:`find_superseded` implement latest-wins replacement for possessive
    attributes -- still entirely LLM-free, as the hot path requires.
 """
+
 from __future__ import annotations
 
 import math
@@ -217,9 +218,7 @@ def decayed_confidence(
     now = _as_naive_utc(now) or datetime.now(UTC).replace(tzinfo=None)
     days = max(0.0, (now - reference).total_seconds() / 86400.0)
     # confidence_f = floor + (confidence_0 - floor) * 0.5 ** (days / half_life)
-    decayed = CONFIDENCE_FLOOR + (confidence - CONFIDENCE_FLOOR) * math.pow(
-        0.5, days / half_life_days
-    )
+    decayed = CONFIDENCE_FLOOR + (confidence - CONFIDENCE_FLOOR) * math.pow(0.5, days / half_life_days)
     return max(CONFIDENCE_FLOOR, min(1.0, decayed))
 
 
@@ -254,9 +253,7 @@ def expiry_for(
     headroom = 1.0 - CONFIDENCE_FLOOR
     if headroom <= 0:
         return None
-    days = half_life_days * math.log2(
-        max((confidence - CONFIDENCE_FLOOR) / headroom, sys.float_info.min)
-    )
+    days = half_life_days * math.log2(max((confidence - CONFIDENCE_FLOOR) / headroom, sys.float_info.min))
     days = max(days, half_life_days)
     now = _as_naive_utc(now) or datetime.now(UTC).replace(tzinfo=None)
     return now + timedelta(days=days)
@@ -394,9 +391,7 @@ def partition_new_memories_with_supersede(
 
     # Never report a fact as superseded while it still appears among the
     # survivors, and de-duplicate (two candidates can replace one stored fact).
-    surviving = {
-        normalize_for_dedupe(s.get("memory") or s.get("text") or "") for s in survivors
-    }
+    surviving = {normalize_for_dedupe(s.get("memory") or s.get("text") or "") for s in survivors}
     seen: set[str] = set()
     unique: list[str] = []
     for content in superseded:

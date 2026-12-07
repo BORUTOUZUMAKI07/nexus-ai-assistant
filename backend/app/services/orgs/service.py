@@ -6,6 +6,7 @@ Users create orgs, invite colleagues by email, and roles gate management
 additive: orgs do not alter existing user-owned conversation queries, so the
 established IDOR guarantees and the live sweep hold unchanged.
 """
+
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -47,12 +48,14 @@ class OrganizationService:
         return org
 
     async def list_my(self, user_id: UUID) -> list[dict]:
-        rows = (await self.session.exec(
-            select(Organization, OrganizationMember.role)
-            .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
-            .where(OrganizationMember.user_id == user_id)
-            .order_by(Organization.created_at.desc())
-        )).all()
+        rows = (
+            await self.session.exec(
+                select(Organization, OrganizationMember.role)
+                .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
+                .where(OrganizationMember.user_id == user_id)
+                .order_by(Organization.created_at.desc())
+            )
+        ).all()
         return [
             {
                 "id": str(org.id),
@@ -74,11 +77,7 @@ class OrganizationService:
         per-org rollups. Semantics mirror HookService.resolve_org_id (hooks
         and usage both scope against a single org per user).
         """
-        res = await self.session.exec(
-            select(OrganizationMember)
-            .where(OrganizationMember.user_id == user_id)
-            .limit(1)
-        )
+        res = await self.session.exec(select(OrganizationMember).where(OrganizationMember.user_id == user_id).limit(1))
         member = res.first()
         return member.organization_id if member else None
 
@@ -156,11 +155,13 @@ class OrganizationService:
         actor_role = await self._role(org_id, actor_id)
         if actor_role not in MANAGE_ROLES:
             raise PermissionError("Only owners and admins can view invites.")
-        rows = (await self.session.exec(
-            select(OrganizationInvite)
-            .where(OrganizationInvite.organization_id == org_id)
-            .order_by(OrganizationInvite.created_at.desc())
-        )).all()
+        rows = (
+            await self.session.exec(
+                select(OrganizationInvite)
+                .where(OrganizationInvite.organization_id == org_id)
+                .order_by(OrganizationInvite.created_at.desc())
+            )
+        ).all()
         expires_cutoff = datetime.now(UTC).replace(tzinfo=None)
         return [
             {
@@ -168,9 +169,7 @@ class OrganizationService:
                 "email": invite.email,
                 "role": invite.role,
                 "status": (
-                    "expired"
-                    if invite.status == "pending" and invite.expires_at < expires_cutoff
-                    else invite.status
+                    "expired" if invite.status == "pending" and invite.expires_at < expires_cutoff else invite.status
                 ),
                 "expires_at": invite.expires_at.isoformat() if invite.expires_at else None,
                 "created_at": invite.created_at.isoformat() if invite.created_at else None,
@@ -179,13 +178,16 @@ class OrganizationService:
         ]
 
     async def list_members(self, org_id: UUID) -> list[dict]:
-        rows = (await self.session.exec(
-            select(OrganizationMember, OrganizationMember.role)
-            .where(OrganizationMember.organization_id == org_id)
-            .order_by(OrganizationMember.created_at.asc())
-        )).all()
+        rows = (
+            await self.session.exec(
+                select(OrganizationMember, OrganizationMember.role)
+                .where(OrganizationMember.organization_id == org_id)
+                .order_by(OrganizationMember.created_at.asc())
+            )
+        ).all()
         members = []
         from backend.app.domain.user.models import User
+
         for member, _ in rows:
             user = await self.session.get(User, member.user_id)
             members.append(
@@ -198,9 +200,7 @@ class OrganizationService:
             )
         return members
 
-    async def invite(
-        self, org_id: UUID, actor_id: UUID, email: str, role: str = "member"
-    ) -> OrganizationInvite | None:
+    async def invite(self, org_id: UUID, actor_id: UUID, email: str, role: str = "member") -> OrganizationInvite | None:
         org = await self._org(org_id)
         if not org:
             return None
@@ -239,12 +239,11 @@ class OrganizationService:
         if invite.expires_at < datetime.now(UTC).replace(tzinfo=None):
             return None
         from backend.app.domain.user.models import User as NexusUser
+
         user = await self.session.get(NexusUser, user_id)
         if not user or user.email.lower() != invite.email.lower():
             raise PermissionError("This invite is addressed to a different email address.")
-        member = OrganizationMember(
-            organization_id=invite.organization_id, user_id=user_id, role=invite.role
-        )
+        member = OrganizationMember(organization_id=invite.organization_id, user_id=user_id, role=invite.role)
         self.session.add(member)
         invite.status = "accepted"
         self.session.add(invite)
@@ -310,12 +309,8 @@ class OrganizationService:
         # every attempt. Detach the history rather than deleting it: those rows
         # are the billing record of the user who spent the tokens, and the
         # organization is only their attribution.
-        await self.session.exec(
-            sq_update(UsageLog).where(UsageLog.org_id == org_id).values(org_id=None)
-        )
-        await self.session.exec(
-            sq_update(CostLog).where(CostLog.org_id == org_id).values(org_id=None)
-        )
+        await self.session.exec(sq_update(UsageLog).where(UsageLog.org_id == org_id).values(org_id=None))
+        await self.session.exec(sq_update(CostLog).where(CostLog.org_id == org_id).values(org_id=None))
         await self.session.delete(org)
         await self.session.commit()
         return True

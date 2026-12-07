@@ -82,8 +82,7 @@ def test_groups_that_share_a_model_are_declared_not_accidental():
 
 def test_group_to_model_covers_exactly_the_deployed_groups():
     assert set(lc._GROUP_TO_MODEL) == set(GROUPS), (
-        "_GROUP_TO_MODEL and model_list disagree; a group missing from one is "
-        "either unroutable or unattributable"
+        "_GROUP_TO_MODEL and model_list disagree; a group missing from one is either unroutable or unattributable"
     )
 
 
@@ -96,9 +95,7 @@ def test_group_to_model_names_the_model_that_group_actually_calls():
     """
     for group, model in lc._GROUP_TO_MODEL.items():
         actual = _model_of(group)
-        assert model == actual, (
-            f"_GROUP_TO_MODEL[{group!r}] says {model!r} but model_list runs {actual!r}"
-        )
+        assert model == actual, f"_GROUP_TO_MODEL[{group!r}] says {model!r} but model_list runs {actual!r}"
 
 
 def test_resolve_provider_model_agrees_with_the_table():
@@ -111,9 +108,7 @@ def test_resolve_provider_model_agrees_with_the_table():
 
 def test_every_alias_points_at_a_real_group():
     for alias, group in lc._MODEL_GROUP_ALIASES.items():
-        assert group in GROUPS, (
-            f"alias {alias!r} -> {group!r}, which is not a deployed model group"
-        )
+        assert group in GROUPS, f"alias {alias!r} -> {group!r}, which is not a deployed model group"
 
 
 def test_current_aliases_resolve_to_the_group_running_that_model():
@@ -129,8 +124,7 @@ def test_current_aliases_resolve_to_the_group_running_that_model():
         # `qwen3.8-27b` both match a served model of `groq/qwen/qwen3.8-27b`.
         bare = alias.split("/", 1)[-1]
         assert bare in served.split("/", 1)[-1], (
-            f"{alias!r} is declared as a currently-deployed model but resolves to "
-            f"{group!r}, which serves {served!r}"
+            f"{alias!r} is declared as a currently-deployed model but resolves to {group!r}, which serves {served!r}"
         )
 
 
@@ -151,9 +145,9 @@ def test_every_deployed_model_is_reachable_by_name():
     for group in GROUPS:
         model = _model_of(group)
         bare = model.split("/", 1)[-1]
-        assert (
-            bare in lc._MODEL_GROUP_ALIASES or model in lc._MODEL_GROUP_ALIASES
-        ), f"deployed model {model!r} has no alias"
+        assert bare in lc._MODEL_GROUP_ALIASES or model in lc._MODEL_GROUP_ALIASES, (
+            f"deployed model {model!r} has no alias"
+        )
 
 
 def test_config_defaults_all_resolve_to_a_deployed_group():
@@ -171,9 +165,7 @@ def test_config_defaults_all_resolve_to_a_deployed_group():
         value = getattr(settings, setting_name, None)
         if not value:
             continue
-        assert lc.resolve_model_group(value) in GROUPS, (
-            f"{setting_name}={value!r} does not resolve to a deployed group"
-        )
+        assert lc.resolve_model_group(value) in GROUPS, f"{setting_name}={value!r} does not resolve to a deployed group"
 
 
 # ── the free fallback layer ──────────────────────────────────────────────────
@@ -189,9 +181,7 @@ def test_the_answer_groups_fall_back_to_gemini_free():
     the request fails even though a free provider is answering. The chain is code,
     so this reads ``router.fallbacks`` rather than trusting the comment above it.
     """
-    by_group = {
-        next(iter(entry)): next(iter(entry.values())) for entry in lc.router.fallbacks
-    }
+    by_group = {next(iter(entry)): next(iter(entry.values())) for entry in lc.router.fallbacks}
     for group in ("fast_chat", "complex_reasoning", "large_context", "vision_analysis"):
         assert "gemini_free" in by_group[group], (
             f"{group} no longer falls back to gemini_free; the free fallback layer "

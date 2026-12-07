@@ -7,6 +7,7 @@ Enforces the 5-step validation ladder:
 4. Rate Limiting (Redis token bucket, in-process fallback on outage)
 5. Execution with Sandbox Isolation, Timeouts & Audit Telemetry
 """
+
 import re
 import time
 from pathlib import Path
@@ -145,9 +146,7 @@ class ToolGateway:
                 return value
         return self._argument_text(arguments)
 
-    def _condition_matches(
-        self, condition: str, arguments: dict[str, Any], code: str
-    ) -> bool:
+    def _condition_matches(self, condition: str, arguments: dict[str, Any], code: str) -> bool:
         """Evaluate one ``requires_approval_if`` condition against a concrete call."""
         if condition in ("contains_system_commands", "contains_socket_calls"):
             scan = scan_effects(code)
@@ -162,9 +161,7 @@ class ToolGateway:
                 return False
         return False
 
-    def requires_approval(
-        self, tool_name: str, arguments: dict[str, Any]
-    ) -> tuple[bool, str | None]:
+    def requires_approval(self, tool_name: str, arguments: dict[str, Any]) -> tuple[bool, str | None]:
         """The full permission-ladder decision for one concrete call.
 
         Returns ``(needs_approval, reason)``. ``check_permission`` only answers
@@ -228,8 +225,7 @@ class ToolGateway:
             return {
                 "status": "blocked",
                 "tool_name": tool_name,
-                "message": pre_verdict.message
-                or f"Execution of tool '{tool_name}' is blocked by policy.",
+                "message": pre_verdict.message or f"Execution of tool '{tool_name}' is blocked by policy.",
             }
         if pre_verdict.redacted is not None:
             arguments = pre_verdict.redacted
@@ -296,8 +292,7 @@ class ToolGateway:
                 return {
                     "status": "blocked",
                     "tool_name": tool_name,
-                    "message": post_verdict.message
-                    or f"Result of tool '{tool_name}' is blocked by policy.",
+                    "message": post_verdict.message or f"Result of tool '{tool_name}' is blocked by policy.",
                 }
             if post_verdict.redacted is not None:
                 result = post_verdict.redacted
@@ -345,6 +340,7 @@ class ToolGateway:
             # Restricted AST interpreter — NEVER eval() (sandbox escape vector).
             # Mirrors mcp/server._safe_math_eval; lazy import avoids cycles.
             from backend.app.mcp.server import _safe_math_eval
+
             expression = args.get("expression", "")
             result = _safe_math_eval(expression)
             return {"expression": expression, "result": result}

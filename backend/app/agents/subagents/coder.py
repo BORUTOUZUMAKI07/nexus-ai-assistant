@@ -3,6 +3,7 @@ Coder Subagent with Automated Self-Correction Loop.
 Generates code, executes it in the E2B sandbox, inspects errors,
 and iteratively fixes bugs before returning results.
 """
+
 import re
 from typing import Any
 from uuid import UUID
@@ -67,9 +68,7 @@ class CoderSubagent:
             # ``tool_node`` raises the HITL interrupt, so a human decides before
             # the sandbox ever sees it. Benign code runs below so the
             # self-correction loop keeps working.
-            needs_approval, approval_reason = tool_gateway.requires_approval(
-                "execute_python", {"code": code}
-            )
+            needs_approval, approval_reason = tool_gateway.requires_approval("execute_python", {"code": code})
             if needs_approval:
                 logger.info("coder_code_requires_hitl_approval", attempt=attempt)
                 return {
@@ -121,10 +120,12 @@ class CoderSubagent:
                 error_msg = execution_res.get("error", "Unknown error")
                 logger.warning("coder_execution_failed_retrying", attempt=attempt, error=error_msg)
                 messages.append({"role": "assistant", "content": f"```python\n{code}\n```"})
-                messages.append({
-                    "role": "user",
-                    "content": f"Execution failed with the following error:\n{error_msg}\n\nPlease analyze this error, fix the bug, and provide corrected Python code in a ```python block.",
-                })
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": f"Execution failed with the following error:\n{error_msg}\n\nPlease analyze this error, fix the bug, and provide corrected Python code in a ```python block.",
+                    }
+                )
 
         return {
             "subagent": "coder",

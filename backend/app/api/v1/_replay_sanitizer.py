@@ -8,6 +8,7 @@ request proceeded — the 422 was unreachable and the comment claiming otherwise
 was false (audit finding #7). `guardrail_service.validate_input` raising
 `ValidationError` on injection is the intended signal; it must propagate.
 """
+
 from typing import Any
 
 from backend.app.core.exceptions import ValidationError

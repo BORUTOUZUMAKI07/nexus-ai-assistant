@@ -11,6 +11,7 @@ compiles avoid disk I/O. It does **not** avoid retrieval; on free tiers it
 only benefits if the provider's automatic prefix caching hits on the stable
 prefix. Deliberately opt-in.
 """
+
 from __future__ import annotations
 
 import hashlib

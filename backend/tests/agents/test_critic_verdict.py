@@ -1,6 +1,7 @@
 """Critic verdict parsing must be structural, and a critic outage must not
 crash the NO_RETRY synthesizer node.
 """
+
 from __future__ import annotations
 
 import pytest

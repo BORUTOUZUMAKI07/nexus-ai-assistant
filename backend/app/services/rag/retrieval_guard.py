@@ -8,6 +8,7 @@ grade: instead of jumping straight to web search, it re-queries local RAG once
 with a refined query variant ("re-retrieve"), re-grades the result, and only if
 still insufficient/unrelated leaves the web-fallback decision to the caller.
 """
+
 from __future__ import annotations
 
 from typing import Any

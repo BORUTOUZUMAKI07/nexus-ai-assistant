@@ -23,6 +23,7 @@ Index names are the exact ``ix_<table>_<column>`` form SQLModel derives from
 
 downgrade(): intentional NO-OP (forward-only). Never drops queued erasure work.
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -56,30 +57,12 @@ def upgrade() -> None:
             CONSTRAINT {_UQ_IDEMPOTENCY} UNIQUE (idempotency_key)
         )
     """)
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_id "
-        "ON erasure_purge_tasks (id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_user_id "
-        "ON erasure_purge_tasks (user_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_kind "
-        "ON erasure_purge_tasks (kind)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_target "
-        "ON erasure_purge_tasks (target)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_status "
-        "ON erasure_purge_tasks (status)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_available_at "
-        "ON erasure_purge_tasks (available_at)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_id ON erasure_purge_tasks (id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_user_id ON erasure_purge_tasks (user_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_kind ON erasure_purge_tasks (kind)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_target ON erasure_purge_tasks (target)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_status ON erasure_purge_tasks (status)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_erasure_purge_tasks_available_at ON erasure_purge_tasks (available_at)")
 
 
 def downgrade() -> None:

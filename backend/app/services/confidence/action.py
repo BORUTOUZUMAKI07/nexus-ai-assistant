@@ -29,6 +29,7 @@ Design constraints, in priority order:
    already has a bounded critic revision loop; adding a second retry here would
    double cost on precisely the turns that can least afford it.
 """
+
 from __future__ import annotations
 
 import re

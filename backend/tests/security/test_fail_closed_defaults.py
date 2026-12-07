@@ -7,6 +7,7 @@ Three guards used to fail open:
 * an ARQ (safety/reasoning constraint check) failure returned all-false flags,
   so the router treated a potentially harmful request as an ordinary ANSWER.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -116,17 +117,12 @@ def test_missing_permissions_file_grants_no_automatic_tools(monkeypatch, tmp_pat
     logger = _RecordingLogger()
     monkeypatch.setattr(gateway_module, "logger", logger)
 
-    gateway = gateway_module.ToolGateway(
-        permissions_config_path=str(tmp_path / "does-not-exist.yaml")
-    )
+    gateway = gateway_module.ToolGateway(permissions_config_path=str(tmp_path / "does-not-exist.yaml"))
 
     assert gateway.permissions_config == {}
     assert gateway.check_permission("web_search") is False
     assert gateway.requires_approval("web_search", {})[0] is True
-    assert any(
-        event == "permissions_config_load_failed_fail_closed"
-        for event, _ in logger.events
-    )
+    assert any(event == "permissions_config_load_failed_fail_closed" for event, _ in logger.events)
 
 
 def test_non_mapping_permissions_file_grants_no_automatic_tools(monkeypatch, tmp_path):
@@ -178,14 +174,10 @@ async def test_rate_limit_outage_degrades_to_a_bounded_in_process_bucket(monkeyp
 
     user_id = uuid.uuid4()
     for _ in range(20):
-        await gateway.execute_tool(
-            "calculator", {"expression": "2+2"}, user_id=user_id, is_user_approved=True
-        )
+        await gateway.execute_tool("calculator", {"expression": "2+2"}, user_id=user_id, is_user_approved=True)
     assert len(dispatched) == 20
 
     with pytest.raises(ToolExecutionError, match="rate limit exceeded"):
-        await gateway.execute_tool(
-            "calculator", {"expression": "2+2"}, user_id=user_id, is_user_approved=True
-        )
+        await gateway.execute_tool("calculator", {"expression": "2+2"}, user_id=user_id, is_user_approved=True)
     assert len(dispatched) == 20
     reset_in_process_state()

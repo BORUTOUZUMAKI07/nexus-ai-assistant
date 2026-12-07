@@ -12,6 +12,7 @@ tested separately:
 2. ``LiteLLMService.complete``/``astream`` actually pass it to the router for
    the attempt group whose provider it belongs to.
 """
+
 from __future__ import annotations
 
 from types import SimpleNamespace

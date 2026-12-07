@@ -19,6 +19,7 @@ Covers, all offline (the provider never hears from these tests):
     route-ordering fact that keeps it from being swallowed by the {provider}
     catch-all declared after it.
 """
+
 import asyncio
 import base64
 import hashlib
@@ -47,6 +48,7 @@ from backend.tests.fakes import FakeSession
 from httpx import ASGITransport, AsyncClient
 
 # ─── fakes ───────────────────────────────────────────────────────────────
+
 
 class MemoryStateStore:
     """In-process one-time PKCE state store (mirrors the Redis-backed one)."""
@@ -140,6 +142,7 @@ def _s256_challenge(verifier: str) -> str:
 
 # ─── Provider registry ────────────────────────────────────────────────────
 
+
 def test_registry_registers_google_and_github():
     assert set(OAuthProviderRegistry.list_providers()) == {"google", "github"}
     assert OAuthProviderRegistry.get("google") is not None
@@ -165,6 +168,7 @@ def test_provider_configured_flags_follow_client_ids(monkeypatch):
 
 
 # ─── Provider authorize-URL builds (offline) ──────────────────────────────
+
 
 def test_google_provider_builds_authorize_url(monkeypatch):
     monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "g-client")
@@ -205,6 +209,7 @@ def test_github_provider_builds_authorize_url(monkeypatch):
 
 # ─── GitHub verified-email selection ──────────────────────────────────────
 
+
 def test_select_verified_email_prefers_verified_primary():
     emails = [
         {"email": "public@example.com", "primary": False, "verified": True},
@@ -237,20 +242,17 @@ def test_select_verified_email_tolerates_missing_fields():
 
 # ─── Google userinfo normalisation ────────────────────────────────────────
 
+
 def test_normalize_google_userinfo_maps_v2_fields():
     """The v2 endpoint returns ``id``/``verified_email``; the gate reads OIDC names."""
-    normalized = _normalize_google_userinfo(
-        {"id": 123, "email": "g@nexus.ai", "verified_email": True, "name": "G"}
-    )
+    normalized = _normalize_google_userinfo({"id": 123, "email": "g@nexus.ai", "verified_email": True, "name": "G"})
     assert normalized["sub"] == "123"
     assert normalized["email"] == "g@nexus.ai"
     assert normalized["email_verified"] is True
 
 
 def test_normalize_google_userinfo_maps_oidc_fields():
-    normalized = _normalize_google_userinfo(
-        {"sub": "456", "email": "g@nexus.ai", "email_verified": True}
-    )
+    normalized = _normalize_google_userinfo({"sub": "456", "email": "g@nexus.ai", "email_verified": True})
     assert normalized["sub"] == "456"
     assert normalized["email_verified"] is True
 
@@ -261,6 +263,7 @@ def test_normalize_google_userinfo_missing_verification_is_false():
 
 
 # ─── provider adapters: real HTTP paths (httpx stubbed) ───────────────────
+
 
 class _FakeResponse:
     """Minimal stand-in for httpx.Response for the adapter paths."""
@@ -312,6 +315,7 @@ class _FakeAsyncClient:
 @pytest.fixture
 def fake_http(monkeypatch):
     """Install a fake httpx.AsyncClient whose routing table the test controls."""
+
     def _install(routes: dict) -> _FakeAsyncClient:
         client = _FakeAsyncClient(routes)
         monkeypatch.setattr(oauth_module.httpx, "AsyncClient", lambda *a, **kw: client)
@@ -351,9 +355,7 @@ def test_github_fetch_userinfo_never_trusts_the_public_email(fake_http):
     fake_http(
         {
             GH.USERINFO_URL: _FakeResponse(200, {"id": 7, "email": "victim@example.com"}),
-            GH.EMAILS_URL: _FakeResponse(
-                200, [{"email": "victim@example.com", "primary": True, "verified": False}]
-            ),
+            GH.EMAILS_URL: _FakeResponse(200, [{"email": "victim@example.com", "primary": True, "verified": False}]),
         }
     )
 
@@ -395,9 +397,7 @@ def test_github_fetch_userinfo_fails_closed_when_emails_unreachable(fake_http):
 def test_github_exchange_code_posts_expected_form(fake_http, monkeypatch):
     monkeypatch.setattr(settings, "GITHUB_OAUTH_CLIENT_ID", "gh-client")
     monkeypatch.setattr(settings, "GITHUB_OAUTH_CLIENT_SECRET", "gh-secret")
-    monkeypatch.setattr(
-        settings, "GITHUB_OAUTH_REDIRECT_URI", "https://app.test/api/auth/oauth/github/callback"
-    )
+    monkeypatch.setattr(settings, "GITHUB_OAUTH_REDIRECT_URI", "https://app.test/api/auth/oauth/github/callback")
     client = fake_http({GH.TOKEN_URL: _FakeResponse(200, {"access_token": "gho_new"})})
 
     token = _await(GH().exchange_code("auth-code", "verifier-123"))
@@ -434,9 +434,7 @@ def test_google_fetch_userinfo_normalizes_v2_shape(fake_http):
 
 
 def test_google_fetch_userinfo_does_not_invent_verification(fake_http):
-    fake_http(
-        {GoogleOAuthProvider.USERINFO_URL: _FakeResponse(200, {"id": 99, "email": "g@nexus.ai"})}
-    )
+    fake_http({GoogleOAuthProvider.USERINFO_URL: _FakeResponse(200, {"id": 99, "email": "g@nexus.ai"})})
 
     info = _await(GoogleOAuthProvider().fetch_userinfo(TOKEN))
 
@@ -444,6 +442,7 @@ def test_google_fetch_userinfo_does_not_invent_verification(fake_http):
 
 
 # ─── OAuthService: PKCE authorize URL ─────────────────────────────────────
+
 
 def test_enabled_false_when_not_configured():
     svc = _make_service(enabled=False)
@@ -476,6 +475,7 @@ def test_create_authorization_url_builds_pkce_request():
 
 
 # ─── OAuthService: complete_login ─────────────────────────────────────────
+
 
 def test_complete_login_exchanges_and_builds_identity():
     store = MemoryStateStore()
@@ -540,6 +540,7 @@ def test_complete_login_uses_the_stored_verifier_for_exchange():
 
 # ─── AuthService.oauth_login ────────────────────────────────────────────────
 
+
 def _identity(**overrides):
     from backend.app.services.auth.oauth import OAuthIdentity
 
@@ -602,8 +603,7 @@ def test_oauth_totp_account_gets_preauth_challenge():
     fake.seed(User, [user])
     fake.seed(
         UserSettings,
-        [UserSettings(user_id=user.id, totp_secret="FAKESECRET",
-                      custom_settings={"two_factor_enabled": True})],
+        [UserSettings(user_id=user.id, totp_secret="FAKESECRET", custom_settings={"two_factor_enabled": True})],
     )
     svc = AuthService(fake)
 
@@ -643,6 +643,7 @@ def test_complete_login_rejects_missing_email_verified_claim():
     response, where ``email_verified`` is absent while the address is
     user-supplied and unverified.
     """
+
     async def no_claim(token):
         return {"sub": "s1", "email": "unverified@nexus.ai"}  # no email_verified
 
@@ -655,6 +656,7 @@ def test_complete_login_rejects_missing_email_verified_claim():
 
 def test_complete_login_accepts_stringified_true_claim():
     """Some providers serialise booleans as strings; "true" still counts."""
+
     async def string_claim(token):
         return {"sub": "s1", "email": "ok@nexus.ai", "email_verified": "true"}
 
@@ -671,10 +673,9 @@ def test_complete_login_accepts_google_v2_shaped_userinfo():
     The gate reads the OIDC names, so an unnormalised v2 response would give an
     empty subject and fail every Google login. The provider normalises it.
     """
+
     async def v2_fetcher(token):
-        return _normalize_google_userinfo(
-            {"id": 42, "email": "g@nexus.ai", "verified_email": True, "name": "G"}
-        )
+        return _normalize_google_userinfo({"id": 42, "email": "g@nexus.ai", "verified_email": True, "name": "G"})
 
     svc = _make_service(fetcher=v2_fetcher)
     _, state = _await(svc.create_authorization_url())
@@ -691,6 +692,7 @@ def test_complete_login_wraps_token_exchange_transport_error():
     The callback route only catches AuthenticationError, so an escaping
     httpx exception would become an unhandled 500 instead of a clean 400.
     """
+
     async def dead_exchanger(code, code_verifier):
         raise httpx.ConnectError("name resolution failed")
 
@@ -703,6 +705,7 @@ def test_complete_login_wraps_token_exchange_transport_error():
 
 def test_complete_login_wraps_unparseable_userinfo():
     """A 200 with a non-JSON body is an upstream fault, not a user error."""
+
     async def bad_json_fetcher(token):
         raise ValueError("Expecting value: line 1 column 1 (char 0)")
 
@@ -888,12 +891,11 @@ def test_redirect_uri_audit_flags_a_placeholder_and_skips_unconfigured(monkeypat
 
     problems = oauth_module.log_oauth_redirect_uris()
 
-    assert [(p["provider"], p["reason"]) for p in problems] == [
-        ("google", "placeholder")
-    ]
+    assert [(p["provider"], p["reason"]) for p in problems] == [("google", "placeholder")]
 
 
 # ─── Routes ───────────────────────────────────────────────────────────────
+
 
 @pytest.mark.asyncio
 async def test_oauth_login_route_404_when_disabled():
@@ -976,6 +978,7 @@ async def test_oauth_callback_route_issues_tokens():
 # localhost:3000) and the error message is URL-encoded (a raw space in a
 # `Location` is not a valid URI).
 
+
 @pytest.mark.asyncio
 async def test_browser_callback_uses_the_configured_public_origin(monkeypatch):
     monkeypatch.setattr(settings, "APP_PUBLIC_URL", "https://app.nexus.example/")
@@ -987,10 +990,7 @@ async def test_browser_callback_uses_the_configured_public_origin(monkeypatch):
             resp = await client.get("/api/v1/auth/oauth/google/callback")
         assert resp.status_code == 302
         # Trailing slash on APP_PUBLIC_URL must not become a double slash.
-        assert (
-            resp.headers["location"]
-            == "https://app.nexus.example/signin?error=oauth_missing_params"
-        )
+        assert resp.headers["location"] == "https://app.nexus.example/signin?error=oauth_missing_params"
     finally:
         app.dependency_overrides.pop(deps.get_oauth_service, None)
 
@@ -1061,6 +1061,7 @@ async def test_browser_callback_success_sets_session_cookies_and_goes_to_app(mon
 # shows Google, and a deployment with neither still shows both -- and the user
 # only discovers it after a round trip to the IdP.
 
+
 @pytest.mark.asyncio
 async def test_providers_route_lists_every_registered_provider():
     transport = ASGITransport(app=app)
@@ -1123,11 +1124,7 @@ async def test_providers_route_is_not_swallowed_by_the_provider_catch_all():
     """
     from backend.app.api.v1 import auth as auth_module
 
-    paths = [
-        route.path
-        for route in auth_module.router.routes
-        if getattr(route, "path", "").startswith("/auth/oauth")
-    ]
+    paths = [route.path for route in auth_module.router.routes if getattr(route, "path", "").startswith("/auth/oauth")]
     literal = paths.index("/auth/oauth/providers")
     catch_all = paths.index("/auth/oauth/{provider}")
     assert literal < catch_all, (
@@ -1146,9 +1143,7 @@ def test_describe_providers_agrees_with_each_adapter_is_configured():
     described = {d["name"]: d["configured"] for d in OAuthProviderRegistry.describe_providers()}
     for name in OAuthProviderRegistry.providers:
         adapter = OAuthProviderRegistry.get(name)
-        assert described[name] == adapter.is_configured(), (
-            f"describe_providers disagrees with {name}.is_configured()"
-        )
+        assert described[name] == adapter.is_configured(), f"describe_providers disagrees with {name}.is_configured()"
     assert set(described) == set(OAuthProviderRegistry.providers)
 
 
@@ -1161,6 +1156,7 @@ def test_describe_providers_agrees_with_each_adapter_is_configured():
 # on one worker and failed on every other (and after any restart) with "Invalid
 # or expired OAuth state". These tests drive the real class against a fake
 # cache, so the import and the shared write are load-bearing.
+
 
 class _FakeCache:
     """Minimal ICacheService stand-in recording set/get/delete."""

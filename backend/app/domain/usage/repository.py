@@ -1,6 +1,7 @@
 """
 Repository for Usage and Telemetry domain operations.
 """
+
 from typing import Any
 from uuid import UUID
 
@@ -21,9 +22,7 @@ class UsageRepository(BaseRepository[UsageLog]):
     def __init__(self, session: AsyncSession):
         super().__init__(session, UsageLog)
 
-    async def log_usage(
-        self, log_in: UsageLogCreate, *, commit: bool = True
-    ) -> UsageLog:
+    async def log_usage(self, log_in: UsageLogCreate, *, commit: bool = True) -> UsageLog:
         db_log = UsageLog(
             user_id=log_in.user_id,
             org_id=log_in.org_id,
@@ -95,21 +94,15 @@ class UsageRepository(BaseRepository[UsageLog]):
         )
 
     async def get_summary(self, user_id: UUID) -> UsageSummaryResponse:
-        result = await self.session.exec(
-            self._aggregate_statement((UsageLog.user_id, user_id))
-        )
+        result = await self.session.exec(self._aggregate_statement((UsageLog.user_id, user_id)))
         return self._summary_from_row(result.first())
 
     async def get_org_summary(self, org_id: UUID) -> UsageSummaryResponse:
         """All-time token/cost rollup for an organization (multi-tenant)."""
-        result = await self.session.exec(
-            self._aggregate_statement((UsageLog.org_id, org_id))
-        )
+        result = await self.session.exec(self._aggregate_statement((UsageLog.org_id, org_id)))
         return self._summary_from_row(result.first())
 
-    async def get_org_cost_summary(
-        self, org_id: UUID, billing_period: str | None = None
-    ) -> dict[str, float | int]:
+    async def get_org_cost_summary(self, org_id: UUID, billing_period: str | None = None) -> dict[str, float | int]:
         """Monthly CostLog rollup for an org (all periods, or one YYYY-MM)."""
         statement = select(
             func.count(CostLog.id).label("entries"),
@@ -129,9 +122,7 @@ class UsageRepository(BaseRepository[UsageLog]):
             "total_cost": float(row[3] or 0.0),
         }
 
-    async def log_evaluation(
-        self, eval_in: EvaluationLogCreate, *, commit: bool = True
-    ) -> EvaluationLog:
+    async def log_evaluation(self, eval_in: EvaluationLogCreate, *, commit: bool = True) -> EvaluationLog:
         db_eval = EvaluationLog(
             trace_id=eval_in.trace_id,
             conversation_id=eval_in.conversation_id,
@@ -151,7 +142,9 @@ class UsageRepository(BaseRepository[UsageLog]):
             await self.session.flush()
         return db_eval
 
-    async def get_evaluations(self, user_id: UUID, conversation_id: UUID | None = None, limit: int = 50) -> list[EvaluationLog]:
+    async def get_evaluations(
+        self, user_id: UUID, conversation_id: UUID | None = None, limit: int = 50
+    ) -> list[EvaluationLog]:
         # EvaluationLog has no user_id column, so ownership flows through the
         # conversation it is attached to: conversation-scoped evaluations are
         # only visible to their conversation's owner (IDOR guard), while

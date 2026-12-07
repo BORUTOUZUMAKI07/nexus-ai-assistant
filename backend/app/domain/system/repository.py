@@ -1,6 +1,7 @@
 """
 Repository for System and Audit domain operations.
 """
+
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -20,7 +21,15 @@ class SystemRepository(BaseRepository[SystemConfig]):
         result = await self.session.exec(statement)
         return result.first()
 
-    async def set_config(self, key: str, value: dict, category: str = "general", description: str | None = None, is_secret: bool = False, updated_by: UUID | None = None) -> SystemConfig:
+    async def set_config(
+        self,
+        key: str,
+        value: dict,
+        category: str = "general",
+        description: str | None = None,
+        is_secret: bool = False,
+        updated_by: UUID | None = None,
+    ) -> SystemConfig:
         config = await self.get_config(key)
         if config:
             config.value_json = value
@@ -61,9 +70,7 @@ class SystemRepository(BaseRepository[SystemConfig]):
         await self.session.refresh(db_audit)
         return db_audit
 
-    async def get_audit_logs(
-        self, limit: int = 100, offset: int = 0, user_id: UUID | None = None
-    ) -> list[AuditLog]:
+    async def get_audit_logs(self, limit: int = 100, offset: int = 0, user_id: UUID | None = None) -> list[AuditLog]:
         statement = select(AuditLog)
         if user_id:
             statement = statement.where(AuditLog.user_id == user_id)

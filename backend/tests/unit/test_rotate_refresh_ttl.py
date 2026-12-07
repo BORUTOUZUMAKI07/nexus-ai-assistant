@@ -83,10 +83,7 @@ async def test_a_cached_result_is_ignored_when_the_window_is_disabled():
 
 
 async def test_a_cached_result_is_replayed_inside_the_window():
-    cached = (
-        '{"access_token": "a", "refresh_token": "r",'
-        ' "expires_in": 1, "refresh_expires_in": 2}'
-    )
+    cached = '{"access_token": "a", "refresh_token": "r", "expires_in": 1, "refresh_expires_in": 2}'
     result, _stub = await _rotate([1, cached], grace=10)
 
     assert result == {"action": "race_replay", "data": cached}

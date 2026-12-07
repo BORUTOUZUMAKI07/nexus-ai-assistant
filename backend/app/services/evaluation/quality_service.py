@@ -2,6 +2,7 @@
 Quality & Token Efficiency Service.
 Monitors output conciseness, formatting compliance, token efficiency, and hallucination bounds.
 """
+
 from typing import Any
 
 import structlog
@@ -13,14 +14,10 @@ class QualityService:
     """Computes generation quality metrics and formatting adherence."""
 
     @staticmethod
-    def evaluate_response_quality(
-        prompt: str, response: str, tokens_used: int, latency_ms: float
-    ) -> dict[str, Any]:
+    def evaluate_response_quality(prompt: str, response: str, tokens_used: int, latency_ms: float) -> dict[str, Any]:
         char_count = len(response)
         word_count = len(response.split())
-        tokens_per_sec = (
-            round((tokens_used / (latency_ms / 1000.0)), 2) if latency_ms > 0 else 0.0
-        )
+        tokens_per_sec = round((tokens_used / (latency_ms / 1000.0)), 2) if latency_ms > 0 else 0.0
 
         # Basic formatting checks
         has_markdown = any(md in response for md in ["#", "```", "*", "-", "|", ">"])

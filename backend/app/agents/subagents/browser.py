@@ -9,6 +9,7 @@ etc.).
 Designed as a LangGraph subagent node invoked by the orchestrator's
 subagent_dispatcher.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -17,6 +18,7 @@ from dataclasses import dataclass, field
 @dataclass
 class BrowserAction:
     """A single browser action the agent may take."""
+
     action: str  # "navigate", "click", "type", "scroll", "screenshot", "extract", "go_back"
     selector: str | None = None
     value: str | None = None
@@ -26,6 +28,7 @@ class BrowserAction:
 @dataclass
 class BrowserResult:
     """Result of a browser subagent run."""
+
     success: bool
     content: str  # extracted text/markdown
     url: str

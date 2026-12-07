@@ -2,6 +2,7 @@
 Audio Transcription API Router.
 Provides fast, free speech-to-text using Groq Whisper.
 """
+
 import io
 
 import structlog
@@ -16,9 +17,7 @@ logger = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/audio", tags=["audio"])
 
-ALLOWED_AUDIO_EXTENSIONS = {
-    ".webm", ".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac", ".mp4"
-}
+ALLOWED_AUDIO_EXTENSIONS = {".webm", ".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac", ".mp4"}
 
 
 @router.post("/transcribe", status_code=status.HTTP_200_OK)

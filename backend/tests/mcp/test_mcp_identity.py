@@ -4,6 +4,7 @@ argument. Before this, ``create_artifact(user_id=...)`` and
 so any authenticated MCP client could act as any user (broken object-level
 authorization). These tests pin the binding and the ownership check.
 """
+
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -89,9 +90,7 @@ class _RecordingArtifacts:
         pass
 
     async def create(self, user_id, payload):
-        artifact = SimpleNamespace(
-            id=uuid4(), title=payload.title, version=1, language=payload.language
-        )
+        artifact = SimpleNamespace(id=uuid4(), title=payload.title, version=1, language=payload.language)
         _RecordingArtifacts.last = SimpleNamespace(user_id=user_id, artifact=artifact)
         return artifact
 
@@ -205,9 +204,7 @@ async def test_request_user_input_refuses_a_conversation_the_caller_does_not_own
     monkeypatch.setattr(conv_mod, "ConversationRepository", _NotOwnedRepo)
     monkeypatch.setattr(sess_mod, "async_session_factory", lambda: _Ctx(object()))
 
-    res = await server.request_user_input(
-        conversation_id=str(uuid4()), message="?", schema_json="{}"
-    )
+    res = await server.request_user_input(conversation_id=str(uuid4()), message="?", schema_json="{}")
 
     assert "conversation not found" in res
     assert parked["n"] == 0
@@ -233,9 +230,7 @@ async def test_request_user_input_refuses_the_shared_key_path(monkeypatch):
     monkeypatch.setattr(elic_mod, "ElicitationService", _ElicitationService)
     monkeypatch.setattr(sess_mod, "async_session_factory", lambda: _Ctx(object()))
 
-    res = await server.request_user_input(
-        conversation_id=str(uuid4()), message="?", schema_json="{}"
-    )
+    res = await server.request_user_input(conversation_id=str(uuid4()), message="?", schema_json="{}")
 
     assert "requires an authenticated user" in res
     assert parked["n"] == 0

@@ -8,6 +8,7 @@ the renderer/reader in :mod:`backend.app.services.tools.pdf_vision`, and the
 decision to use it (only for a thin text layer, only for PDFs, only when
 enabled, and never worse than the text layer).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -115,9 +116,7 @@ async def test_a_hung_page_read_is_bounded_by_the_timeout(tmp_path):
         await asyncio.sleep(5)
         return "too late"
 
-    result = await pdf_vision.extract_text_from_pdf(
-        pdf, reader=slow_reader, timeout_seconds=0.05
-    )
+    result = await pdf_vision.extract_text_from_pdf(pdf, reader=slow_reader, timeout_seconds=0.05)
 
     assert result == ""
 

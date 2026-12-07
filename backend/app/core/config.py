@@ -2,6 +2,7 @@
 Application Settings — loaded from environment / .env file.
 All optional keys default to None (free-tier compatible).
 """
+
 import json
 import logging
 import os
@@ -61,8 +62,7 @@ PUBLISHED_EXAMPLE_SECRETS: frozenset[str] = frozenset(
 # the keys explicitly is unaffected. Override the location with
 # ``NEXUS_DEV_SECRETS_FILE`` (tests point it at a temp path).
 _DEV_SECRETS_PATH = Path(
-    os.environ.get("NEXUS_DEV_SECRETS_FILE")
-    or (Path(__file__).resolve().parents[2] / ".dev_secrets.json")
+    os.environ.get("NEXUS_DEV_SECRETS_FILE") or (Path(__file__).resolve().parents[2] / ".dev_secrets.json")
 )
 
 
@@ -83,9 +83,7 @@ def _store_dev_secret(name: str, value: str) -> None:
         _DEV_SECRETS_PATH.parent.mkdir(parents=True, exist_ok=True)
         _DEV_SECRETS_PATH.write_text(json.dumps(data), encoding="utf-8")
     except Exception as exc:
-        logger.warning(
-            "dev_secret_not_persisted name=%s error_type=%s", name, type(exc).__name__
-        )
+        logger.warning("dev_secret_not_persisted name=%s error_type=%s", name, type(exc).__name__)
 
 
 def _stable_dev_secret(name: str, generator: Callable[[], str]) -> str:
@@ -131,7 +129,7 @@ class Settings(BaseSettings):
     # the same default, used in exactly one place (a Location header). Changing
     # API_V1_PREFIX left that header pointing at the old prefix, so the two are
     # now merged — every caller reads API_V1_PREFIX.
-    API_V1_PREFIX: str = Field(default="/api/v1")         # used in main.py include_router
+    API_V1_PREFIX: str = Field(default="/api/v1")  # used in main.py include_router
 
     # ── Security ───────────────────────────────────────────────────────────────
     # No built-in defaults: secrets must come from the environment. In
@@ -188,9 +186,7 @@ class Settings(BaseSettings):
     # Single source for the browser allow-list. A second ALLOWED_ORIGINS field
     # with identical defaults used to sit here; only CORS_ORIGINS was ever read,
     # so an operator who edited ALLOWED_ORIGINS saw no effect and had no warning.
-    CORS_ORIGINS: list[str] = Field(
-        default=["http://localhost:3000", "http://127.0.0.1:3000"]
-    )
+    CORS_ORIGINS: list[str] = Field(default=["http://localhost:3000", "http://127.0.0.1:3000"])
 
     # ── Trusted proxies ────────────────────────────────────────────────────────
     # Comma-separated IPs/CIDRs of reverse proxies whose ``X-Forwarded-For`` is
@@ -223,9 +219,7 @@ class Settings(BaseSettings):
         return v
 
     # ── Database ───────────────────────────────────────────────────────────────
-    DATABASE_URL: str = Field(
-        default="postgresql+asyncpg://nexus:nexus@localhost:5432/nexus_dev"
-    )
+    DATABASE_URL: str = Field(default="postgresql+asyncpg://nexus:nexus@localhost:5432/nexus_dev")
     # Optional read-replica DSN. When set, read-only queries route to a separate
     # engine so read traffic does not contend with writes on the primary.
     # Left unset, reads fall back to DATABASE_URL (single-engine behaviour).
@@ -650,8 +644,7 @@ class Settings(BaseSettings):
     # None -- a heuristic that may not be promoted into a probability.
     DECISION_MODEL: str = Field(
         default="fast_chat",
-        description="Cheap model group for decisions. One word out, so latency "
-        "and cost both stay negligible.",
+        description="Cheap model group for decisions. One word out, so latency and cost both stay negligible.",
     )
     DECISION_MAX_TOKENS: int = Field(
         default=8,
@@ -737,7 +730,9 @@ class Settings(BaseSettings):
     )
 
     # ── Self-Refinement (Critic Subagent) ─────────────────────────────────────
-    CRITIC_MAX_REVISIONS: int = Field(default=2, description="Max revision passes of the critic subagent before a draft is accepted as-is")
+    CRITIC_MAX_REVISIONS: int = Field(
+        default=2, description="Max revision passes of the critic subagent before a draft is accepted as-is"
+    )
 
     # ── Research depth (D1) ───────────────────────────────────────────────────
     # The researcher used to be exactly one search plus one synthesis call, so
@@ -955,7 +950,9 @@ class Settings(BaseSettings):
     )
 
     # ── HITL Approvals ────────────────────────────────────────────────────────
-    HITL_APPROVAL_TIMEOUT_SECONDS: int = Field(default=900, description="How long a parked HITL approval stays valid before auto-expiring")
+    HITL_APPROVAL_TIMEOUT_SECONDS: int = Field(
+        default=900, description="How long a parked HITL approval stays valid before auto-expiring"
+    )
 
     # ── Two-Factor Authentication (TOTP, RFC 6238) ────────────────────────────
     TOTP_ISSUER: str = Field(default="Nexus AI Assistant")
@@ -963,7 +960,10 @@ class Settings(BaseSettings):
     TOTP_PREAUTH_MINUTES: int = Field(default=5, description="Lifetime of the 2FA challenge (preauth) token")
 
     # ── Email verification / password reset ───────────────────────────────────
-    EMAIL_VERIFICATION_REQUIRED: bool = Field(default=False, description="When True, new users cannot authenticate until email is verified (off preserves the current free-tier flow)")
+    EMAIL_VERIFICATION_REQUIRED: bool = Field(
+        default=False,
+        description="When True, new users cannot authenticate until email is verified (off preserves the current free-tier flow)",
+    )
     FIRST_USER_IS_ADMIN: bool = Field(
         default=True,
         description=(
@@ -983,13 +983,17 @@ class Settings(BaseSettings):
     # is a full credential for that account. Default-off is the security
     # boundary -- without it, POST /auth/forgot-password hands any caller the
     # reset link for any address (unauthenticated account takeover).
-    EMAIL_DEV_LINK_ENABLED: bool = Field(default=False, description="DEV ONLY: include raw reset/verify links in HTTP responses (default off)")
+    EMAIL_DEV_LINK_ENABLED: bool = Field(
+        default=False, description="DEV ONLY: include raw reset/verify links in HTTP responses (default off)"
+    )
 
     # ── Outbound webhooks ─────────────────────────────────────────────────────
     WEBHOOK_MAX_ATTEMPTS: int = Field(default=3, description="Delivery attempts before a webhook delivery is terminal")
 
     # ── Read-only conversation shares ─────────────────────────────────────────
-    SHARE_DEFAULT_TTL_SECONDS: int | None = Field(default=None, description="Optional global expiry for new share links (None = no expiry)")
+    SHARE_DEFAULT_TTL_SECONDS: int | None = Field(
+        default=None, description="Optional global expiry for new share links (None = no expiry)"
+    )
 
     # ── Text-to-speech (TTS) ──────────────────────────────────────────────────
     # Key-less Microsoft Edge neural voices (edge-tts) — free, no API key,
@@ -1079,9 +1083,7 @@ class Settings(BaseSettings):
         default=None, description="Admin Gmail refresh token granted the gmail.send scope"
     )
     GMAIL_TOKEN_URL: str = Field(default="https://oauth2.googleapis.com/token")
-    GMAIL_API_URL: str = Field(
-        default="https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
-    )
+    GMAIL_API_URL: str = Field(default="https://gmail.googleapis.com/gmail/v1/users/me/messages/send")
     # Accepted alias for deployments that follow the other Nexus projects'
     # GMAIL_FROM naming. EMAIL_FROM remains the default so existing configs work.
     GMAIL_FROM: str | None = Field(default=None)
@@ -1120,6 +1122,7 @@ class Settings(BaseSettings):
     def parse_cors(cls, v: str | list[str]) -> list[str]:
         if isinstance(v, str):
             import json
+
             try:
                 return cast("list[str]", json.loads(v))
             except Exception:
@@ -1178,18 +1181,15 @@ class Settings(BaseSettings):
                 )
         else:
             if not self.SECRET_KEY or self.SECRET_KEY in PUBLISHED_EXAMPLE_SECRETS:
-                self.SECRET_KEY = _stable_dev_secret(
-                    "SECRET_KEY", lambda: secrets.token_urlsafe(48)
-                )
+                self.SECRET_KEY = _stable_dev_secret("SECRET_KEY", lambda: secrets.token_urlsafe(48))
                 logger.info("using_stable_development_secret_key")
             if not self.JWT_SECRET_KEY or self.JWT_SECRET_KEY in PUBLISHED_EXAMPLE_SECRETS:
-                self.JWT_SECRET_KEY = _stable_dev_secret(
-                    "JWT_SECRET_KEY", lambda: secrets.token_urlsafe(48)
-                )
+                self.JWT_SECRET_KEY = _stable_dev_secret("JWT_SECRET_KEY", lambda: secrets.token_urlsafe(48))
                 logger.info("using_stable_development_jwt_secret_key")
             if not self.ENCRYPTION_KEY or self.ENCRYPTION_KEY in PUBLISHED_EXAMPLE_SECRETS:
                 self.ENCRYPTION_KEY = _stable_dev_secret(
-                    "ENCRYPTION_KEY", lambda: secrets.token_hex(32)  # 64 hex chars → 32 bytes
+                    "ENCRYPTION_KEY",
+                    lambda: secrets.token_hex(32),  # 64 hex chars → 32 bytes
                 )
                 logger.info("using_stable_development_encryption_key")
 

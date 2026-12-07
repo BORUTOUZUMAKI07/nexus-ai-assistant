@@ -7,6 +7,7 @@ Covered:
   * the /plan, /plans, approve, reject routes via ASGI dependency overrides
     (IDOR-scoped, consumed-transition 409s included)
 """
+
 import uuid
 
 import pytest
@@ -37,6 +38,7 @@ def _make_conversation(user_id: uuid.UUID) -> Conversation:
 def _fake_planner(task, history):
     async def _gen(t, h):
         return "Ship the feature", "Context", ["Step one", "Step two", "Step three"]
+
     return _gen(task, history)
 
 
@@ -44,10 +46,10 @@ def _fake_planner(task, history):
 # Planner parsing + heuristic
 # ─────────────────────────────────────────────────────────────────────
 
+
 def test_parse_plan_json_valid():
     parsed = _parse_plan_json(
-        '{"title": "Migrate DB", "summary": "Move to Postgres", '
-        '"steps": ["Audit schema", "Write migration", "Verify"]}'
+        '{"title": "Migrate DB", "summary": "Move to Postgres", "steps": ["Audit schema", "Write migration", "Verify"]}'
     )
     assert parsed is not None
     title, summary, steps = parsed
@@ -87,6 +89,7 @@ def test_heuristic_plan_single_short_sentence():
 # ─────────────────────────────────────────────────────────────────────
 # PlanService (FakeSession)
 # ─────────────────────────────────────────────────────────────────────
+
 
 @pytest.mark.asyncio
 async def test_prepare_plan_creates_pending_plan():
@@ -175,6 +178,7 @@ async def test_list_plans_scoped_to_conversation_and_user():
 # API routes (ASGI overrides)
 # ─────────────────────────────────────────────────────────────────────
 
+
 def _apply_overrides(fake: FakeSession, user, planner=None):
     async def _override_db():
         yield fake
@@ -209,9 +213,7 @@ async def test_create_plan_returns_201_pending():
 
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.post(
-                f"/api/v1/conversations/{conv.id}/plan", json={"task": "Build the thing"}
-            )
+            resp = await client.post(f"/api/v1/conversations/{conv.id}/plan", json={"task": "Build the thing"})
         assert resp.status_code == 201
         data = resp.json()
         assert data["status"] == "pending"
@@ -231,9 +233,7 @@ async def test_create_plan_for_foreign_conversation_404():
 
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.post(
-                f"/api/v1/conversations/{stranger_conv.id}/plan", json={"task": "x"}
-            )
+            resp = await client.post(f"/api/v1/conversations/{stranger_conv.id}/plan", json={"task": "x"})
         assert resp.status_code == 404
     finally:
         await _clear_overrides(deps.get_current_user, deps.get_db, deps.get_plan_service, deps.get_conversation_service)
@@ -249,9 +249,7 @@ async def test_approve_reject_flow_and_idor():
 
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            created = await client.post(
-                f"/api/v1/conversations/{conv.id}/plan", json={"task": "Task"}
-            )
+            created = await client.post(f"/api/v1/conversations/{conv.id}/plan", json={"task": "Task"})
             plan_id = created.json()["id"]
 
             approved = await client.post(f"/api/v1/plans/{plan_id}/approve")
@@ -268,8 +266,10 @@ async def test_approve_reject_flow_and_idor():
 
             # a stranger cannot approve the plan (IDOR → 404)
             stranger = _make_user()
+
             async def _override_stranger():
                 return stranger
+
             app.dependency_overrides[deps.get_current_user] = _override_stranger
             foreign = await client.post(f"/api/v1/plans/{plan_id}/approve")
             assert foreign.status_code == 404
@@ -320,6 +320,7 @@ def test_plan_response_serialization():
 # Plan mode execution preamble (bootstrap_node threading)
 # ─────────────────────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_bootstrap_node_appends_plan_preamble_to_system_prompt(monkeypatch):
     """An approved plan's preamble is prepended to the agent system prompt."""
@@ -339,9 +340,7 @@ async def test_bootstrap_node_appends_plan_preamble_to_system_prompt(monkeypatch
     )
     r = await nodes.bootstrap_node({})
     assert r["system_prompt"].startswith("You are Nexus AI")
-    assert r["system_prompt"].endswith(
-        "APPROVED PLAN — execute:\n1. Do X\n2. Verify\nDo not deviate."
-    )
+    assert r["system_prompt"].endswith("APPROVED PLAN — execute:\n1. Do X\n2. Verify\nDo not deviate.")
 
 
 @pytest.mark.asyncio

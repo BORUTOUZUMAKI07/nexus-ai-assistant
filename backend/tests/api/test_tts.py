@@ -3,6 +3,7 @@ Unit tests for text-to-speech synthesis via Microsoft Edge neural voices
 (edge-tts): free and key-less — no provider key is ever required — with a
 stubbed edge_tts.Communicate for the audio-stream path.
 """
+
 import edge_tts
 import pytest
 from backend.app.core.config import settings

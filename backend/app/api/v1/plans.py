@@ -10,6 +10,7 @@ Endpoint surface:
 Every read/mutation is owner-scoped (IDOR): plans belong to the requesting user
 and only pending plans can transition.
 """
+
 from uuid import UUID
 
 from backend.app.api.deps import (
@@ -111,9 +112,7 @@ async def reject_plan(
 ) -> PlanDetailResponse:
     """Reject a pending plan (optional human reason recorded)."""
     try:
-        plan = await plan_svc.reject(
-            plan_id, current_user.id, reason=body.reason if body else None
-        )
+        plan = await plan_svc.reject(plan_id, current_user.id, reason=body.reason if body else None)
     except ResourceNotFoundError:
         raise _not_found("Plan")
     except ApprovalConsumedError as exc:

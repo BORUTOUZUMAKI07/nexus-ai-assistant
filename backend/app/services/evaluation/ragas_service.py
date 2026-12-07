@@ -2,6 +2,7 @@
 RAGAS Synthetic & Semantic RAG Evaluation.
 Evaluates Context Precision, Context Recall, Faithfulness, and Answer Relevance.
 """
+
 import structlog
 from backend.app.core.config import settings
 from backend.app.infrastructure.ai.litellm_client import ai_client

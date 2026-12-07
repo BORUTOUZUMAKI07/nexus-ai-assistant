@@ -10,6 +10,7 @@ The rule implemented is deliberately narrow -- possessive attributes only --
 because a verb-keyed rule would retire "I prefer tabs" when "I prefer dark mode"
 arrived. These tests pin the sound cases *and* the cases the rule must refuse.
 """
+
 from __future__ import annotations
 
 from uuid import uuid4
@@ -118,9 +119,7 @@ async def test_mirror_memories_deactivates_the_superseded_row():
     old = UserMemory(user_id=user_id, content="My timezone is EST", is_active=True)
     session.seed(UserMemory, [old])
 
-    created, skipped = await UserRepository(session).mirror_memories(
-        user_id, [{"memory": "My timezone is PST"}]
-    )
+    created, skipped = await UserRepository(session).mirror_memories(user_id, [{"memory": "My timezone is PST"}])
 
     assert skipped == 0
     assert [m.content for m in created] == ["My timezone is PST"]
@@ -133,9 +132,7 @@ async def test_mirror_memories_leaves_an_unrelated_fact_alone():
     old = UserMemory(user_id=user_id, content="My language is Python", is_active=True)
     session.seed(UserMemory, [old])
 
-    await UserRepository(session).mirror_memories(
-        user_id, [{"memory": "My editor is vim"}]
-    )
+    await UserRepository(session).mirror_memories(user_id, [{"memory": "My editor is vim"}])
 
     assert old.is_active is True
 
@@ -153,9 +150,7 @@ async def test_a_failed_write_does_not_retire_the_old_fact(monkeypatch):
     monkeypatch.setattr(UserRepository, "create_memory", boom)
 
     with pytest.raises(RuntimeError):
-        await UserRepository(session).mirror_memories(
-            user_id, [{"memory": "My timezone is PST"}]
-        )
+        await UserRepository(session).mirror_memories(user_id, [{"memory": "My timezone is PST"}])
 
     assert old.is_active is True, "a failed replacement must not retire the old fact"
 
@@ -166,9 +161,7 @@ async def test_deactivate_matches_on_the_normalised_form():
     stale = UserMemory(user_id=user_id, content="My timezone is EST.", is_active=True)
     session.seed(UserMemory, [stale])
 
-    count = await UserRepository(session).deactivate_memories_by_contents(
-        user_id, ["my timezone is est"]
-    )
+    count = await UserRepository(session).deactivate_memories_by_contents(user_id, ["my timezone is est"])
 
     assert count == 1
     assert stale.is_active is False
@@ -180,9 +173,7 @@ async def test_deactivate_never_touches_another_users_memory():
     other = UserMemory(user_id=uuid4(), content="My timezone is EST", is_active=True)
     session.seed(UserMemory, [other])
 
-    count = await UserRepository(session).deactivate_memories_by_contents(
-        owner, ["My timezone is EST"]
-    )
+    count = await UserRepository(session).deactivate_memories_by_contents(owner, ["My timezone is EST"])
 
     assert count == 0
     assert other.is_active is True

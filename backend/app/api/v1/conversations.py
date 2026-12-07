@@ -2,6 +2,7 @@
 Conversations API Router.
 Pure HTTP transport layer — delegates all conversation use cases to ConversationService (SRP + DIP).
 """
+
 import asyncio
 import json
 from collections.abc import AsyncGenerator
@@ -115,11 +116,13 @@ async def list_conversations(
     # Return envelope when cursor pagination is used, plain list for backward compat
     if cursor is not None or next_cursor is not None:
         return Response(
-            content=json.dumps({
-                "items": [ConversationResponse.model_validate(c).model_dump(mode="json") for c in items],
-                "next_cursor": next_cursor,
-                "has_more": len(items) == limit,
-            }),
+            content=json.dumps(
+                {
+                    "items": [ConversationResponse.model_validate(c).model_dump(mode="json") for c in items],
+                    "next_cursor": next_cursor,
+                    "has_more": len(items) == limit,
+                }
+            ),
             media_type="application/json",
         )
     return items
@@ -210,14 +213,13 @@ async def fork_conversation(
     conv_svc: ConversationService = Depends(get_conversation_service),
 ):
     try:
-        return await conv_svc.fork_conversation(
-            conversation_id, user_id=current_user.id, branch_in=branch_in
-        )
+        return await conv_svc.fork_conversation(conversation_id, user_id=current_user.id, branch_in=branch_in)
     except ResourceNotFoundError as exc:
         raise HTTPException(status_code=400, detail=exc.message)
 
 
 # ─── Request / Response schemas ──────────────────────────────────────────────
+
 
 class StreamChatRequest(BaseModel):
     model_config = {"extra": "forbid"}
@@ -267,6 +269,7 @@ class HITLFeedbackRequest(BaseModel):
 
 
 # ─── Streaming Chat Endpoint ─────────────────────────────────────────────────
+
 
 @router.post("/{conversation_id}/stream")
 async def stream_conversation(
@@ -395,20 +398,14 @@ async def stream_conversation(
         persist_content: str
         if isinstance(raw_content, list):
             # Extract text component for guardrailing and text persistence
-            text_parts = [
-                p.get("text", "")
-                for p in raw_content
-                if isinstance(p, dict) and p.get("type") == "text"
-            ]
+            text_parts = [p.get("text", "") for p in raw_content if isinstance(p, dict) and p.get("type") == "text"]
             text_to_validate = " ".join(text_parts).strip()
             sanitized_text = guardrail_service.validate_input(text_to_validate) if text_to_validate else ""
             # In-place rewrite of the text parts so the graph never sees the
             # original (unsanitized) content — parity with the text branch.
             if isinstance(user_messages[-1], dict) and isinstance(user_messages[-1].get("content"), list):
                 user_messages[-1]["content"] = [
-                    {**p, "text": sanitized_text}
-                    if isinstance(p, dict) and p.get("type") == "text"
-                    else p
+                    {**p, "text": sanitized_text} if isinstance(p, dict) and p.get("type") == "text" else p
                     for p in user_messages[-1]["content"]
                 ]
             persist_content = sanitized_text or "[Image attached]"
@@ -434,9 +431,7 @@ async def stream_conversation(
                     user_id=current_user.id,
                 )
             except ResourceNotFoundError:
-                raise HTTPException(
-                    status_code=404, detail="Message to reuse not found"
-                )
+                raise HTTPException(status_code=404, detail="Message to reuse not found")
             except ValueError as exc:
                 raise HTTPException(status_code=409, detail=str(exc))
         else:
@@ -592,9 +587,7 @@ async def rejoin_run_stream(
     conversation_id: str,
     run_id: UUID,
     after_seq: int | None = Query(None, ge=0, description="Resume after this frame sequence"),
-    last_event_id: str | None = Header(
-        None, alias="Last-Event-ID", description="SSE-standard resume cursor"
-    ),
+    last_event_id: str | None = Header(None, alias="Last-Event-ID", description="SSE-standard resume cursor"),
     current_user: User = Depends(get_current_user),
 ) -> StreamingResponse:
     """Tail a run's frames, replaying whatever the client missed.
@@ -642,9 +635,7 @@ async def frame_stream(run_id: UUID, *, after_seq: int) -> AsyncGenerator[str, N
     same frames and then gets its own ``[DONE]``.
     """
     try:
-        async for frame in tail_run(
-            run_id, after_seq=after_seq, session_factory=async_session_factory
-        ):
+        async for frame in tail_run(run_id, after_seq=after_seq, session_factory=async_session_factory):
             yield encode_frame(frame)
     except asyncio.CancelledError:
         # The reader went away. The run did not: it is a durable row with its own
@@ -674,6 +665,7 @@ def parse_last_event_id(raw: str | None) -> int:
 
 
 # ─── HITL Feedback Endpoint ──────────────────────────────────────────────────
+
 
 @router.post("/{conversation_id}/hitl")
 async def hitl_feedback(
@@ -778,9 +770,7 @@ async def hitl_feedback(
             None,
         )
         user_messages = (
-            [{"role": "user", "content": getattr(last_user, "content", "")}]
-            if last_user is not None
-            else []
+            [{"role": "user", "content": getattr(last_user, "content", "")}] if last_user is not None else []
         )
 
         async def _release() -> None:
@@ -794,9 +784,7 @@ async def hitl_feedback(
                 # Injected rather than imported so this module's test seam keeps
                 # intercepting the graph (project guidelines §9.14).
                 graph=orchestrator_graph,
-                config={
-                    "configurable": {"thread_id": thread_id, "user_id": str(current_user.id)}
-                },
+                config={"configurable": {"thread_id": thread_id, "user_id": str(current_user.id)}},
                 graph_input=Command(resume={"action": body.action, "data": body.data}),
                 conversation_id=convo_uuid,
                 user_id=current_user.id,

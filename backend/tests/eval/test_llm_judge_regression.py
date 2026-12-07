@@ -8,6 +8,7 @@ preventing model/provider changes from silently degrading answer quality.
 Gated by RUN_LLM_EVAL_GATES env var so it does not run on every PR unless
 explicitly enabled (judge calls cost money).
 """
+
 from __future__ import annotations
 
 import json
@@ -66,9 +67,7 @@ class TestLLMJudgeRegression:
             sources=[],  # real sources would come from the RAG pipeline
         )
 
-        assert (
-            result.overall >= min_score
-        ), (
+        assert result.overall >= min_score, (
             f"Answer quality {result.overall} below threshold {min_score} "
             f"for question: {question}. Reasons: {result.reasons}"
         )

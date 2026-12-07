@@ -6,6 +6,7 @@ but the APM semantic convention reads ``error.type`` (dotted) — without it an
 errored span carries no machine-readable error category. These tests inject a
 fake tracer rather than requiring the OTel SDK, so they hold on a bare install.
 """
+
 from __future__ import annotations
 
 import sys
@@ -69,9 +70,7 @@ async def test_an_errored_chat_span_carries_a_bounded_error_type(fake_tracer):
     secret = "the user's unredacted prompt"
 
     with pytest.raises(ValueError):
-        async with tracing_mod.trace_span(
-            "chat.persist.usage_log", {"run_id": "r-1"}
-        ):
+        async with tracing_mod.trace_span("chat.persist.usage_log", {"run_id": "r-1"}):
             raise ValueError(secret)
 
     assert span.attributes["error.type"] == "ValueError"

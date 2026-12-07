@@ -2,6 +2,7 @@
 Unit tests for signed outbound webhooks: endpoint management, HMAC signatures,
 owner-scoped dispatch, redelivery, and bounded retries.
 """
+
 import asyncio
 import hashlib
 import hmac
@@ -171,12 +172,18 @@ def test_retry_failed_deliveries_is_bounded(monkeypatch):
         WebhookDelivery,
         [
             WebhookDelivery(
-                endpoint_id=ep.id, event="message.completed", payload_json={},
-                status="failed", attempts=1,
+                endpoint_id=ep.id,
+                event="message.completed",
+                payload_json={},
+                status="failed",
+                attempts=1,
             ),
             WebhookDelivery(
-                endpoint_id=ep.id, event="message.completed", payload_json={},
-                status="failed", attempts=settings.WEBHOOK_MAX_ATTEMPTS,  # at the cap
+                endpoint_id=ep.id,
+                event="message.completed",
+                payload_json={},
+                status="failed",
+                attempts=settings.WEBHOOK_MAX_ATTEMPTS,  # at the cap
             ),
         ],
     )
@@ -235,9 +242,7 @@ def test_redeliver_route_relies_on_the_owner_scoped_service_call_alone():
     user_id = uuid4()
     endpoint_id = uuid4()
     delivery_id = uuid4()
-    spy = _SpyWebhookService(
-        SimpleNamespace(id=delivery_id, status="delivered", http_status=200)
-    )
+    spy = _SpyWebhookService(SimpleNamespace(id=delivery_id, status="delivered", http_status=200))
 
     result = _await(
         route_module.redeliver(
@@ -374,12 +379,18 @@ def test_retry_failed_deliveries_honours_an_explicit_max_attempts(monkeypatch):
         WebhookDelivery,
         [
             WebhookDelivery(
-                endpoint_id=ep.id, event="message.completed", payload_json={},
-                status="failed", attempts=1,
+                endpoint_id=ep.id,
+                event="message.completed",
+                payload_json={},
+                status="failed",
+                attempts=1,
             ),
             WebhookDelivery(
-                endpoint_id=ep.id, event="message.completed", payload_json={},
-                status="failed", attempts=3,
+                endpoint_id=ep.id,
+                event="message.completed",
+                payload_json={},
+                status="failed",
+                attempts=3,
             ),
         ],
     )

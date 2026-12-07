@@ -22,6 +22,7 @@ anything, and it skips a NOT NULL column that has no default because a
 populated table cannot accept one without a backfill. That makes it safe to run
 on every boot: when there is nothing to do it issues no DDL at all.
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -86,11 +87,7 @@ def _literal_default(column: sa.Column, dialect) -> str | None:
     if default is None or not getattr(default, "is_scalar", False):
         return None
     try:
-        return str(
-            sa.literal(default.arg).compile(
-                dialect=dialect, compile_kwargs={"literal_binds": True}
-            )
-        )
+        return str(sa.literal(default.arg).compile(dialect=dialect, compile_kwargs={"literal_binds": True}))
     except Exception:  # pragma: no cover - exotic default types
         return None
 
@@ -126,7 +123,7 @@ def _reconcile_sync(connection: sa.Connection) -> list[str]:
                 sa.text(
                     f'ALTER TABLE "{table.name}" ADD COLUMN '
                     f'"{column.name}" {type_sql}{default_sql}'
-                    f'{"" if column.nullable else " NOT NULL"}'
+                    f"{'' if column.nullable else ' NOT NULL'}"
                 )
             )
             added.append(f"{table.name}.{column.name}")
@@ -148,13 +145,9 @@ async def reconcile_missing_columns(engine: AsyncEngine) -> list[str]:
         # Start-up must not fail because the repair could not run: serving with
         # a known-missing column is recoverable (the error names it), refusing
         # to boot is not.
-        logger.error(
-            "database_schema_reconcile_failed", error_type=type(exc).__name__
-        )
+        logger.error("database_schema_reconcile_failed", error_type=type(exc).__name__)
         RECONCILE_STATE["status"] = "failed"
-        RECONCILE_STATE["error"] = (
-            f"{type(exc).__name__}: {str(exc).splitlines()[0][:200]}"
-        )
+        RECONCILE_STATE["error"] = f"{type(exc).__name__}: {str(exc).splitlines()[0][:200]}"
         return []
 
     RECONCILE_STATE["status"] = "ok"

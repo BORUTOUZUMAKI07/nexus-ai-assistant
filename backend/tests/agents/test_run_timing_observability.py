@@ -10,6 +10,7 @@ field, without moving any of the work those numbers describe.
 All collaborators are recorders (not mocks of the code under test): the spans,
 the structured events and the frames are the observable outputs asserted here.
 """
+
 from __future__ import annotations
 
 import sys
@@ -222,9 +223,7 @@ async def _status(session_factory, run_id):
 # ── the spans ────────────────────────────────────────────────────────────────
 
 
-async def test_every_tail_stage_has_a_named_span_with_bounded_attributes(
-    session_factory, broker, recorded
-):
+async def test_every_tail_stage_has_a_named_span_with_bounded_attributes(session_factory, broker, recorded):
     """The gap in the live trace is split into stages an APM view can rank."""
     run = await _new_run(session_factory)
     graph = _Graph(values={"artifact_id": "doc-1", "answer_model": "gpt-x"})
@@ -271,9 +270,7 @@ async def test_every_tail_stage_has_a_named_span_with_bounded_attributes(
         assert all("message_id" in span["attrs"] for span in by_name[name]), name
 
 
-async def test_post_run_frame_emission_is_spanned_on_the_empty_answer_path_too(
-    session_factory, broker, recorded
-):
+async def test_post_run_frame_emission_is_spanned_on_the_empty_answer_path_too(session_factory, broker, recorded):
     """The failing turn still emits its post-run frames; that loop is measurable."""
     run = await _new_run(session_factory)
     await _execute(session_factory, broker, _Graph(text=""), run)
@@ -290,9 +287,7 @@ async def test_post_run_frame_emission_is_spanned_on_the_empty_answer_path_too(
 # ── the events ───────────────────────────────────────────────────────────────
 
 
-async def test_chat_lifecycle_events_are_logged_in_execution_order(
-    session_factory, broker, recorded
-):
+async def test_chat_lifecycle_events_are_logged_in_execution_order(session_factory, broker, recorded):
     """The four named events mark the moments the live trace could not see."""
     run = await _new_run(session_factory)
     await _execute(session_factory, broker, _Graph(), run)
@@ -312,9 +307,7 @@ async def test_chat_lifecycle_events_are_logged_in_execution_order(
             assert fields.get("run_id") == str(run.id), fields
 
 
-async def test_answer_emitted_fires_once_when_text_first_reaches_the_stream(
-    session_factory, broker, recorded
-):
+async def test_answer_emitted_fires_once_when_text_first_reaches_the_stream(session_factory, broker, recorded):
     """Two text deltas are one answer; the marker is at the first one."""
     run = await _new_run(session_factory)
 
@@ -339,9 +332,7 @@ async def test_answer_emitted_fires_once_when_text_first_reaches_the_stream(
 # ── the timing field ─────────────────────────────────────────────────────────
 
 
-async def test_done_keeps_latency_ms_and_adds_a_non_negative_bookkeeping_ms(
-    session_factory, broker, recorded
-):
+async def test_done_keeps_latency_ms_and_adds_a_non_negative_bookkeeping_ms(session_factory, broker, recorded):
     """Contract compatibility: the old field stays; the honest one is added."""
     run = await _new_run(session_factory)
     await _execute(session_factory, broker, _Graph(), run)
@@ -377,9 +368,7 @@ async def test_a_failed_persist_reports_bookkeeping_timing_on_the_existing_failu
 # ── the paths that must not change ───────────────────────────────────────────
 
 
-async def test_an_empty_answer_still_fails_without_a_done_frame(
-    session_factory, broker, recorded
-):
+async def test_an_empty_answer_still_fails_without_a_done_frame(session_factory, broker, recorded):
     """No answer means no persistence and no bookkeeping events."""
     run = await _new_run(session_factory)
     await _execute(session_factory, broker, _Graph(text=""), run)
@@ -391,9 +380,7 @@ async def test_an_empty_answer_still_fails_without_a_done_frame(
     assert not recorded["observed"]["messages"]
 
 
-async def test_a_hitl_parked_run_still_completes_with_a_timed_done_frame(
-    session_factory, broker, recorded
-):
+async def test_a_hitl_parked_run_still_completes_with_a_timed_done_frame(session_factory, broker, recorded):
     """No answer text yet is legitimate when a pause frame is present."""
     run = await _new_run(session_factory)
     graph = _Graph(

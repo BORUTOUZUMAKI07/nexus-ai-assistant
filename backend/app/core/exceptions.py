@@ -12,6 +12,7 @@ because ``retry_policy.py`` names litellm's like-named ``AuthenticationError`` /
 ``ContextWindowExceededError``. Re-add a class when a caller needs it; do not
 re-create the vocabulary for its own sake.
 """
+
 from typing import Any
 
 from fastapi import status
@@ -22,6 +23,7 @@ class NexusException(Exception):
     Base domain exception for all Nexus AI Assistant operations.
     Conforms to RFC-7807 Problem Details format.
     """
+
     status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR
     error_code: str = "INTERNAL_SERVER_ERROR"
     message: str = "An unexpected error occurred."
@@ -53,6 +55,7 @@ class NexusException(Exception):
 # 1. Authentication & Security Exceptions (401 / 409)
 # =====================================================================
 
+
 class AuthenticationError(NexusException):
     status_code = status.HTTP_401_UNAUTHORIZED
     error_code = "AUTHENTICATION_FAILED"
@@ -74,6 +77,7 @@ class UserAlreadyExistsError(NexusException):
 # 2. Resource & Entity Exceptions (404)
 # =====================================================================
 
+
 class ResourceNotFoundError(NexusException):
     status_code = status.HTTP_404_NOT_FOUND
     error_code = "RESOURCE_NOT_FOUND"
@@ -88,6 +92,7 @@ class ResourceNotFoundError(NexusException):
 # 3. Validation & Guardrail Exceptions (422)
 # =====================================================================
 
+
 class ValidationError(NexusException):
     # Using HTTP_422_UNPROCESSABLE_ENTITY without deprecation
     status_code = 422
@@ -99,6 +104,7 @@ class ValidationError(NexusException):
 # 4. Storage & File Payload Exceptions (415)
 # =====================================================================
 
+
 class UnsupportedFileTypeError(NexusException):
     status_code = status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
     error_code = "UNSUPPORTED_FILE_TYPE"
@@ -108,6 +114,7 @@ class UnsupportedFileTypeError(NexusException):
 # =====================================================================
 # 5. Tool, Agent & Approval Exceptions (502 / 403 / 410 / 409)
 # =====================================================================
+
 
 class ToolExecutionError(NexusException):
     status_code = status.HTTP_502_BAD_GATEWAY
@@ -136,6 +143,7 @@ class ApprovalConsumedError(NexusException):
 # 6. Dependency-capacity exceptions (503)
 # =====================================================================
 
+
 class EmbeddingsUnavailableError(NexusException):
     """The configured embedding backend cannot run on this host.
 
@@ -144,6 +152,7 @@ class EmbeddingsUnavailableError(NexusException):
     configure an API key or move to a larger instance -- whereas the OOM it
     replaces took the whole API down with every in-flight request.
     """
+
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     error_code = "EMBEDDINGS_UNAVAILABLE"
     message = "Embeddings are not available on this deployment."

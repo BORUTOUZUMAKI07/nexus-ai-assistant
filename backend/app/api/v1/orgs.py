@@ -3,6 +3,7 @@ Organizations / workspaces API (multi-tenant layer).
 
 members can view their orgs; owners/admins manage invites and memberships.
 """
+
 from uuid import UUID
 
 import structlog
@@ -91,9 +92,7 @@ async def update_org(
 ):
     """Rename / re-describe an organization (owner or admin)."""
     try:
-        org = await org_svc.update(
-            org_id, current_user.id, name=body.name, description=body.description
-        )
+        org = await org_svc.update(org_id, current_user.id, name=body.name, description=body.description)
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
     except ValueError as exc:
@@ -191,10 +190,7 @@ async def invite_member(
                 f'<p><a href="{escape_html(accept_url)}">Accept the invitation</a></p>'
                 f"<p>This link expires {escape_html(result['expires_at'] or 'in 7 days')}.</p>"
             ),
-            body_text=(
-                f"You have been invited to join {org_name}.\n\n"
-                f"Accept: {accept_url}\n"
-            ),
+            body_text=(f"You have been invited to join {org_name}.\n\nAccept: {accept_url}\n"),
         )
         # The delivery outcome travels with the invite: `failed` means a provider
         # is configured but rejected the message, `dev` means none is configured.

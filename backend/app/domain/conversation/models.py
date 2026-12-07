@@ -82,7 +82,9 @@ class ConversationBranch(SQLModel, table=True):
     __tablename__ = "conversation_branches"
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    conversation_id: uuid.UUID = Field(foreign_key="conversations.id", unique=True, nullable=False, description="Child (forked) conversation")
+    conversation_id: uuid.UUID = Field(
+        foreign_key="conversations.id", unique=True, nullable=False, description="Child (forked) conversation"
+    )
     parent_conversation_id: uuid.UUID = Field(foreign_key="conversations.id", index=True, nullable=False)
     fork_message_id: uuid.UUID = Field(foreign_key="messages.id", nullable=False)
     branch_name: str | None = Field(default=None)

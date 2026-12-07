@@ -1,4 +1,5 @@
 """Best-effort failures are allowed, but they must never be silent."""
+
 from __future__ import annotations
 
 import pytest
@@ -28,10 +29,7 @@ async def test_compaction_failure_is_logged(monkeypatch):
     monkeypatch.setattr(graph, "logger", logger)
     monkeypatch.setattr(litellm_client.ai_client, "completion", _fail)
 
-    messages = [
-        HumanMessage(content=f"q{i}") if i % 2 == 0 else AIMessage(content=f"a{i}")
-        for i in range(30)
-    ]
+    messages = [HumanMessage(content=f"q{i}") if i % 2 == 0 else AIMessage(content=f"a{i}") for i in range(30)]
     result = await graph._maybe_compact(messages)
 
     assert result is None

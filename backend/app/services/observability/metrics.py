@@ -7,6 +7,7 @@ pipeline is wired (``services/observability/otel.py``); the in-process
 aggregation here stays as the source for the ``/metrics`` debug endpoint and the
 admin viewer. Forwarding is best-effort and never raises into a caller.
 """
+
 import re
 from collections import defaultdict
 from typing import Any
@@ -22,9 +23,7 @@ _METER_NAME = "backend.app"
 # must never mint a new time series; only the router's template is a label.
 UNMATCHED_ROUTE = "unmatched"
 _UNMATCHED_TASK_TYPE = "unmatched"
-_UUID_PATH_RE = re.compile(
-    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
-)
+_UUID_PATH_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
 _LONG_NUMERIC_SEGMENT_RE = re.compile(r"/\d{6,}(?:/|$)")
 _TASK_TYPE_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
 # Fixed enum from docs/observability-per-stage.md. A value outside this set is
@@ -148,9 +147,7 @@ class MetricsCollector:
         self._otel_instruments()
         if self._otel_requests is not None:
             try:
-                self._otel_requests.add(
-                    count, {"operation": counter_name, **(attributes or {})}
-                )
+                self._otel_requests.add(count, {"operation": counter_name, **(attributes or {})})
             except Exception:  # noqa: BLE001 - observability must not raise
                 return
 
@@ -164,9 +161,7 @@ class MetricsCollector:
         self._otel_instruments()
         if self._otel_errors is not None:
             try:
-                self._otel_errors.add(
-                    count, {"error": error_type, **(attributes or {})}
-                )
+                self._otel_errors.add(count, {"error": error_type, **(attributes or {})})
             except Exception:  # noqa: BLE001 - observability must not raise
                 return
 
@@ -274,16 +269,12 @@ def render_prometheus_text(collector: "MetricsCollector | None" = None) -> str:
     lines.append("# HELP nexus_requests_total Requests recorded by the metrics collector.")
     lines.append("# TYPE nexus_requests_total counter")
     for name, value in sorted(collector._counts.items()):
-        lines.append(
-            f'nexus_requests_total{{operation="{_escape_label_value(name)}"}} {value}'
-        )
+        lines.append(f'nexus_requests_total{{operation="{_escape_label_value(name)}"}} {value}')
 
     lines.append("# HELP nexus_errors_total Errors recorded by exception spans / gateways.")
     lines.append("# TYPE nexus_errors_total counter")
     for name, value in sorted(collector._errors.items()):
-        lines.append(
-            f'nexus_errors_total{{error="{_escape_label_value(name)}"}} {value}'
-        )
+        lines.append(f'nexus_errors_total{{error="{_escape_label_value(name)}"}} {value}')
 
     for op, stats in sorted(collector.get_summary()["latency_stats"].items()):
         label = f'operation="{_escape_label_value(op)}"'
@@ -292,10 +283,7 @@ def render_prometheus_text(collector: "MetricsCollector | None" = None) -> str:
         lines.append("# HELP nexus_latency_seconds Latency distribution per operation (seconds).")
         lines.append("# TYPE nexus_latency_seconds summary")
         for quantile, key in (("0.5", "p50_ms"), ("0.95", "p95_ms"), ("0.99", "p99_ms")):
-            lines.append(
-                f'nexus_latency_seconds{{{label},quantile="{quantile}"}} '
-                f'{float(stats[key]) / 1000.0}'
-            )
+            lines.append(f'nexus_latency_seconds{{{label},quantile="{quantile}"}} {float(stats[key]) / 1000.0}')
         lines.append(f"nexus_latency_seconds_sum{{{label}}} {avg_s * count}")
         lines.append(f"nexus_latency_seconds_count{{{label}}} {count}")
         lines.append("# HELP nexus_latency_avg_seconds Average latency per operation (seconds).")

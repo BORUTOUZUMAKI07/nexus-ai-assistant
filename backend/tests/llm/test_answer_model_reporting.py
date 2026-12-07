@@ -102,6 +102,7 @@ async def test_a_child_task_cannot_overwrite_the_parents_resolved_model():
     """
     token = lc._last_resolved_model.set("parent-model")
     try:
+
         async def _child() -> str | None:
             lc._last_resolved_model.set("child-model")
             return lc.get_last_resolved_model()
@@ -175,13 +176,9 @@ async def test_complete_records_the_resolved_provider_slug_not_the_requested_gro
     # Asked for `fast_chat`, but the provider that answered was a *different*
     # model -- exactly what a fallback produces.
     router = _router_returning(_Resp("hello", model="groq/openai/gpt-oss-120b"))
-    service = lc.LiteLLMService(
-        llm_router=router, circuit_breaker=_OkBreaker(), in_flight_limiter=_NoInflight()
-    )
+    service = lc.LiteLLMService(llm_router=router, circuit_breaker=_OkBreaker(), in_flight_limiter=_NoInflight())
 
-    out = await service.complete(
-        messages=[{"role": "user", "content": "hi"}], model="fast_chat"
-    )
+    out = await service.complete(messages=[{"role": "user", "content": "hi"}], model="fast_chat")
 
     assert out["model"] == "groq/openai/gpt-oss-120b"
     assert lc.get_last_resolved_model() == "groq/openai/gpt-oss-120b"
@@ -208,13 +205,9 @@ async def test_an_empty_response_does_not_overwrite_the_resolved_model(monkeypat
                 return _Resp(None, model="empty-attempt")
             return _Resp("real answer", model="the-answer-model")
 
-    service = lc.LiteLLMService(
-        llm_router=_Router(), circuit_breaker=_OkBreaker(), in_flight_limiter=_NoInflight()
-    )
+    service = lc.LiteLLMService(llm_router=_Router(), circuit_breaker=_OkBreaker(), in_flight_limiter=_NoInflight())
 
-    out = await service.complete(
-        messages=[{"role": "user", "content": "hi"}], model="fast_chat"
-    )
+    out = await service.complete(messages=[{"role": "user", "content": "hi"}], model="fast_chat")
 
     assert out["content"] == "real answer"
     assert lc.get_last_resolved_model() == "the-answer-model"

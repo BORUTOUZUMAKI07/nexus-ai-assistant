@@ -10,6 +10,7 @@ the thing that decides whether a human is asked -- reverting it to its previous
 regex behaviour turns ``test_the_gateway_asks_for_approval_on_every_obfuscated_effect``
 red while the benign control stays green.
 """
+
 import pytest
 from backend.app.services.tools.effect_scan import scan_effects
 from backend.app.services.tools.tool_gateway import tool_gateway
@@ -39,10 +40,10 @@ EVASIONS = [
 
 # Unresolvable targets must fail closed: an effect we cannot rule out asks.
 FAIL_CLOSED = [
-    'getattr(module, "system")("id")',          # object has no import behind it
-    'import os\ngetattr(os, name)("id")',       # attribute name is dynamic
-    "__import__(name).run([])",                 # imported module is dynamic
-    "eval(user_input)",                         # exec/eval payload is dynamic
+    'getattr(module, "system")("id")',  # object has no import behind it
+    'import os\ngetattr(os, name)("id")',  # attribute name is dynamic
+    "__import__(name).run([])",  # imported module is dynamic
+    "eval(user_input)",  # exec/eval payload is dynamic
 ]
 
 

@@ -27,6 +27,7 @@ correctness: ``bool("false")`` is ``True``, so coercing an ARQ flag with a raw
 ``bool()`` silently flips a "no" into a "yes". A validating model rejects the
 string rather than misreading it.
 """
+
 from __future__ import annotations
 
 import json

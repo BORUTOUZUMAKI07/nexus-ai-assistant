@@ -11,6 +11,7 @@ Timestamps are naive UTC, matching the rest of the schema's
 ``ddl_command_end`` event trigger installed in ``a7b8c9d0e1f2``; do not repeat
 those statements here.
 """
+
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -33,9 +34,7 @@ class PostAnswerTask(SQLModel, table=True):
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
     # ON DELETE CASCADE: a deleted run must not leave undeliverable work behind.
-    run_id: uuid.UUID = Field(
-        foreign_key="agent_runs.id", ondelete="CASCADE", index=True, nullable=False
-    )
+    run_id: uuid.UUID = Field(foreign_key="agent_runs.id", ondelete="CASCADE", index=True, nullable=False)
     message_id: uuid.UUID | None = Field(default=None, index=True)
     task_type: str = Field(nullable=False)
     # Shaped as "<run_id>:<message_id>:<task_type>" by the service, so a retried
@@ -43,9 +42,7 @@ class PostAnswerTask(SQLModel, table=True):
     idempotency_key: str = Field(nullable=False)
     payload: dict[str, Any] = Field(
         default_factory=dict,
-        sa_column=Column(
-            JSONB, nullable=False, server_default=text("'{}'::jsonb")
-        ),
+        sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     )
     # pending -> running -> succeeded | failed -> dead_letter (failed is a
     # transient marker on the way back to pending or into dead_letter).

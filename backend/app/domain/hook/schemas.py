@@ -1,6 +1,7 @@
 """
 Pydantic Schemas for Hook Domain (Pydantic V2 Standard).
 """
+
 from uuid import UUID
 
 from pydantic import BaseModel, Field

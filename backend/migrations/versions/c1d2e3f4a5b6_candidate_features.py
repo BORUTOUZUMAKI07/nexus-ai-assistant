@@ -21,6 +21,7 @@ Safety notes:
     created these tables.
   * Foreign keys match the existing NO-ACTION convention (no cascades).
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -45,18 +46,10 @@ def upgrade() -> None:
         )
         """
     )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_bandit_rewards_experiment_key ON bandit_rewards (experiment_key)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_bandit_rewards_variant ON bandit_rewards (variant)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_bandit_rewards_user_id ON bandit_rewards (user_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_bandit_rewards_created_at ON bandit_rewards (created_at)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_bandit_rewards_experiment_key ON bandit_rewards (experiment_key)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_bandit_rewards_variant ON bandit_rewards (variant)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_bandit_rewards_user_id ON bandit_rewards (user_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_bandit_rewards_created_at ON bandit_rewards (created_at)")
 
     # ── prompt_optimization_runs ──────────────────────────────────────────────
     op.execute(
@@ -96,9 +89,7 @@ def upgrade() -> None:
         )
         """
     )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_redteam_runs_created_at ON redteam_runs (created_at)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_redteam_runs_created_at ON redteam_runs (created_at)")
 
 
 def downgrade() -> None:

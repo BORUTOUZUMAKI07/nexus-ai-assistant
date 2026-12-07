@@ -1,6 +1,7 @@
 """
 Outbound webhook API — signed event delivery to consumer URLs.
 """
+
 from uuid import UUID
 
 import structlog

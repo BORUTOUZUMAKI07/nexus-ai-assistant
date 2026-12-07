@@ -5,6 +5,7 @@ Every mutation re-snapshots the in-memory HookRegistry so the gateway has fresh
 policy within the same request. ``reload_registry`` is also invoked at app
 startup (main.py lifespan) so a restart never leaves the registry empty.
 """
+
 from uuid import UUID
 
 import structlog

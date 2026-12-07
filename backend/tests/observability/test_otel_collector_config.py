@@ -46,6 +46,7 @@ Neither proves telemetry reaches New Relic. That needs a live ingest key and
 network, which is a deployment step (`docs/observability-deployment.md` §5),
 not something a test should depend on.
 """
+
 from __future__ import annotations
 
 import shutil
@@ -203,11 +204,7 @@ def test_collector_hardening_is_wired() -> None:
         "extensions.basicauth/server is missing; the OTLP receiver is a public "
         "endpoint on Render and would accept unauthenticated writes"
     )
-    http_protocol = (
-        ((config.get("receivers") or {}).get("otlp") or {})
-        .get("protocols", {})
-        .get("http", {})
-    )
+    http_protocol = ((config.get("receivers") or {}).get("otlp") or {}).get("protocols", {}).get("http", {})
     assert (http_protocol.get("auth") or {}).get("authenticator") == "basicauth/server", (
         "receivers.otlp.protocols.http.auth.authenticator must name "
         "basicauth/server, or the extension above enforces nothing"
@@ -233,9 +230,7 @@ def test_collector_hardening_is_wired() -> None:
     # 3. service.version stamps every signal, so a release is identifiable.
     attributes = ((config.get("processors") or {}).get("resource") or {}).get("attributes") or []
     keys = {entry.get("key") for entry in attributes}
-    assert "service.version" in keys, (
-        "processors.resource.attributes must set service.version"
-    )
+    assert "service.version" in keys, "processors.resource.attributes must set service.version"
 
     # 4. Compress the payload. Free-tier egress is metered, and an uncompressed
     # OTLP body is several times larger for identical spans; dropping this is
@@ -249,9 +244,7 @@ def test_collector_hardening_is_wired() -> None:
     # deliberate migration: reverting to the prometheus receiver silently
     # restores the per-worker undercount and the public scrape target.
     metrics = config.get("service", {}).get("pipelines", {}).get("metrics") or {}
-    assert "otlp" in (metrics.get("receivers") or []), (
-        "the metrics pipeline must use the otlp receiver"
-    )
+    assert "otlp" in (metrics.get("receivers") or []), "the metrics pipeline must use the otlp receiver"
     assert "prometheus" not in (metrics.get("receivers") or []), (
         "the metrics pipeline must not use the prometheus receiver"
     )
@@ -269,11 +262,7 @@ def test_basicauth_htpasswd_inline_is_an_env_substitution_not_a_literal() -> Non
     settings. Pin the exact shape; no real credential ever appears in a test.
     """
     config = yaml.safe_load(COLLECTOR_CONFIG.read_text(encoding="utf-8"))
-    inline = (
-        ((config.get("extensions") or {}).get("basicauth/server") or {})
-        .get("htpasswd", {})
-        .get("inline")
-    )
+    inline = ((config.get("extensions") or {}).get("basicauth/server") or {}).get("htpasswd", {}).get("inline")
     assert inline == "${env:OTLP_AUTH_USER}:${env:OTLP_AUTH_PASSWORD}", (
         "basicauth/server.htpasswd.inline must be exactly the env substitution "
         "'${env:OTLP_AUTH_USER}:${env:OTLP_AUTH_PASSWORD}'. The collector expands "
@@ -284,9 +273,7 @@ def test_basicauth_htpasswd_inline_is_an_env_substitution_not_a_literal() -> Non
 
 def test_collector_auth_credentials_are_not_literals_in_compose() -> None:
     """docker-compose injects credentials via env_file, never as literal values."""
-    compose = yaml.safe_load(
-        (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-    )
+    compose = yaml.safe_load((REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     collector = (compose.get("services") or {}).get("otel-collector") or {}
     env_file = collector.get("env_file") or []
     if isinstance(env_file, str):
@@ -337,10 +324,7 @@ def test_tail_sampling_keeps_errors_and_a_sample_of_the_rest() -> None:
     healthy status would otherwise hide. Static, so it runs with no daemon.
     """
     config = yaml.safe_load(COLLECTOR_CONFIG.read_text(encoding="utf-8"))
-    policies = {
-        policy["name"]: policy
-        for policy in config["processors"]["tail_sampling"]["policies"]
-    }
+    policies = {policy["name"]: policy for policy in config["processors"]["tail_sampling"]["policies"]}
 
     errors = policies["keep-all-errors"]
     assert errors["type"] == "status_code"
@@ -370,8 +354,7 @@ def test_tail_sampling_keeps_errors_and_a_sample_of_the_rest() -> None:
     assert "tail_sampling" in pipelines["traces"]["processors"]
     for name in ("logs", "metrics"):
         assert "tail_sampling" not in pipelines[name]["processors"], (
-            f"{name} has no trace to sample; attaching tail_sampling there is a "
-            "configuration error"
+            f"{name} has no trace to sample; attaching tail_sampling there is a configuration error"
         )
 
 
@@ -391,12 +374,8 @@ def test_three_signals_share_one_receiver_and_no_prometheus_exporter() -> None:
     pipelines = config["service"]["pipelines"]
     assert set(pipelines) == {"logs", "metrics", "traces"}
     for name, pipeline in pipelines.items():
-        assert pipeline.get("receivers") == ["otlp"], (
-            f"{name} must use only the otlp receiver"
-        )
-        assert "otlphttp/newrelic" in pipeline.get("exporters", []), (
-            f"{name} must forward to the primary sink"
-        )
+        assert pipeline.get("receivers") == ["otlp"], f"{name} must use only the otlp receiver"
+        assert "otlphttp/newrelic" in pipeline.get("exporters", []), f"{name} must forward to the primary sink"
     prometheus = [key for key in config.get("exporters", {}) if key.startswith("prometheus")]
     assert prometheus == [], f"a Prometheus exporter would bypass the collector's auth: {prometheus}"
 
@@ -481,10 +460,7 @@ def test_grafana_overlay_is_mounted_but_not_loaded_by_default() -> None:
     assert collector.get("command") == ["--config=/etc/otelcol-contrib/config.yaml"]
     volumes = collector.get("volumes") or []
     assert "./docker/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro" in volumes
-    assert (
-        "./docker/otel-collector-config.grafana.yaml:/etc/otelcol-contrib/config.grafana.yaml:ro"
-        in volumes
-    )
+    assert "./docker/otel-collector-config.grafana.yaml:/etc/otelcol-contrib/config.grafana.yaml:ro" in volumes
     environment = collector.get("environment") or []
     entries = environment.items() if isinstance(environment, dict) else environment
     assert [str(entry) for entry in entries if str(entry).startswith("GRAFANA_OTLP_")] == [], (

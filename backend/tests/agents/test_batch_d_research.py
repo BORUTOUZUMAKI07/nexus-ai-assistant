@@ -215,9 +215,7 @@ async def test_reflection_is_skipped_when_evidence_is_sufficient(monkeypatch):
     sub._ask = lambda *a, **k: pytest.fail("must not spend a call on reflection")
 
     evidence = [f"Source (u):\n{'x' * 400}"]
-    out_ev, out_src, follow, spent, refl = await sub._reflect(
-        "topic", ["topic"], evidence, scrape_budget=2
-    )
+    out_ev, out_src, follow, spent, refl = await sub._reflect("topic", ["topic"], evidence, scrape_budget=2)
     assert follow == []
     assert spent == 0
     assert refl["reason"] == "evidence_sufficient"
@@ -261,9 +259,7 @@ async def test_gap_filling_is_skipped_when_the_budget_is_spent(monkeypatch):
 
     sub = ResearcherSubagent()
     sub.calls_used = 1  # one left for reflection, none for the synthesis
-    out_ev, out_src, follow, spent, refl = await sub._reflect(
-        "t", ["t"], ["short"], scrape_budget=1
-    )
+    out_ev, out_src, follow, spent, refl = await sub._reflect("t", ["t"], ["short"], scrape_budget=1)
     assert follow == []
     assert service.searches == []
 
@@ -274,9 +270,7 @@ async def test_reflection_claiming_insufficient_with_no_gaps_does_nothing(monkey
     _install(monkeypatch, service, ['{"sufficient": false, "gaps": [], "reason": "vibes"}'])
 
     sub = ResearcherSubagent()
-    _ev, _src, follow, spent, _refl = await sub._reflect(
-        "t", ["t"], ["short"], scrape_budget=2
-    )
+    _ev, _src, follow, spent, _refl = await sub._reflect("t", ["t"], ["short"], scrape_budget=2)
     assert follow == [] and spent == 0
     assert service.searches == []
 
@@ -310,9 +304,7 @@ async def test_scrape_concurrency_is_actually_bounded(monkeypatch):
     """Unbounded gather() is a good way to get rate-limited and lose every page."""
     monkeypatch.setattr(r.settings, "RESEARCH_MAX_SCRAPES", 6)
     monkeypatch.setattr(r.settings, "RESEARCH_SCRAPE_CONCURRENCY", 2)
-    service = FakeSearch(
-        results=[_result(f"https://{i}") for i in range(6)]
-    )
+    service = FakeSearch(results=[_result(f"https://{i}") for i in range(6)])
     _install(monkeypatch, service, [])
 
     sub = ResearcherSubagent()

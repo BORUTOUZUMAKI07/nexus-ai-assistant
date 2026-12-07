@@ -80,9 +80,7 @@ def _langsmith_roundtrip() -> bool:
         start_time=now,
         end_time=now,
     )
-    read_back = _read_run_with_retry(
-        client, run_id, settings.STARTUP_TELEMETRY_TIMEOUT_SECONDS
-    )
+    read_back = _read_run_with_retry(client, run_id, settings.STARTUP_TELEMETRY_TIMEOUT_SECONDS)
     return read_back is not None
 
 

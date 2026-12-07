@@ -1,4 +1,5 @@
 """Usage & telemetry endpoints integration tests."""
+
 import uuid
 
 import pytest
@@ -152,9 +153,7 @@ async def test_org_usage_summary_rolls_up_per_org(client, user_auth_headers, db_
 @pytest.mark.asyncio
 async def test_org_usage_summary_hidden_from_non_members(client, user_auth_headers):
     """Non-members get 404 (org existence kept private), never a summary."""
-    resp = await client.get(
-        f"/api/v1/orgs/{uuid.uuid4()}/usage-summary", headers=user_auth_headers
-    )
+    resp = await client.get(f"/api/v1/orgs/{uuid.uuid4()}/usage-summary", headers=user_auth_headers)
     assert resp.status_code == 404
 
 

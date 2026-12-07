@@ -79,9 +79,7 @@ def test_a_regeneration_is_reported_as_not_created():
 
 def test_a_missing_created_flag_defaults_to_created():
     """Absent means new. Defaulting to False would mislabel every first save."""
-    frames = finished_run_events(
-        {"artifact_id": "art-1", "artifact_title": "T", "artifact_version": 1}
-    )
+    frames = finished_run_events({"artifact_id": "art-1", "artifact_title": "T", "artifact_version": 1})
     artifact = [p for p in payloads(frames) if p["type"] == "artifact"][0]
     assert artifact["created"] is True
 
@@ -158,9 +156,7 @@ def test_an_empty_snapshot_still_reports_quality():
 def test_frames_are_json_encoded_not_string_interpolated():
     """A title containing a quote must not be able to break the frame."""
     nasty = 'He said "hi"\nand left\\'
-    frames = finished_run_events(
-        {"artifact_id": "a", "artifact_title": nasty, "artifact_version": 1}
-    )
+    frames = finished_run_events({"artifact_id": "a", "artifact_title": nasty, "artifact_version": 1})
     artifact = [p for p in payloads(frames) if p["type"] == "artifact"][0]
     assert artifact["title"] == nasty
 
@@ -175,7 +171,7 @@ def test_a_newline_in_a_title_cannot_inject_a_second_frame():
     frames = finished_run_events(
         {
             "artifact_id": "a",
-            "artifact_title": "x\n\ndata: {\"type\":\"injected\"}\n\n",
+            "artifact_title": 'x\n\ndata: {"type":"injected"}\n\n',
             "artifact_version": 1,
         }
     )

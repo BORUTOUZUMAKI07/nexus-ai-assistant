@@ -4,6 +4,7 @@ Two drifts were found by the audit: prose still claimed Next.js 16.4.2 while the
 manifest declares 16.4.6, and one section called the Docker image the
 "recommended deployment" even though production runs the frontend on Vercel.
 """
+
 import json
 import re
 from pathlib import Path
@@ -97,6 +98,7 @@ def test_observability_docs_do_not_present_a_prometheus_scrape_as_deployed():
     to a signal that does not exist while the real outage is a silent OTLP
     pipeline.
     """
+
     def flat(relative: str) -> str:
         # Prose is wrapped at 80 columns; phrase checks must not depend on a
         # line break landing in the middle of the term. Strip Markdown

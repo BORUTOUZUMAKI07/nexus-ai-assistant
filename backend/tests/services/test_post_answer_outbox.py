@@ -7,6 +7,7 @@ against a real Postgres (the same dialect as the hosted database), because
 ``FOR UPDATE SKIP LOCKED`` and ``ON CONFLICT DO NOTHING`` are database semantics,
 not something a fake can prove.
 """
+
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -77,9 +78,7 @@ def _now() -> datetime:
 
 
 async def _make_run(session, user_id, conversation_id=None):
-    conversation = Conversation(
-        id=conversation_id or uuid4(), user_id=user_id, title="outbox test"
-    )
+    conversation = Conversation(id=conversation_id or uuid4(), user_id=user_id, title="outbox test")
     session.add(conversation)
     await session.flush()
     run = AgentRun(
@@ -128,9 +127,7 @@ async def _isolated_outbox(db_session):
 # ── enqueue ───────────────────────────────────────────────────────────────────
 
 
-async def test_enqueue_is_idempotent_per_run_message_and_task_type(
-    db_session, test_user, monkeypatch
-):
+async def test_enqueue_is_idempotent_per_run_message_and_task_type(db_session, test_user, monkeypatch):
     logs = _LogRecorder()
     monkeypatch.setattr(outbox_service, "logger", logs)
     run, conversation = await _make_run(db_session, test_user.id)
@@ -147,11 +144,7 @@ async def test_enqueue_is_idempotent_per_run_message_and_task_type(
     first = await outbox_service.enqueue_post_answer_tasks(db_session, **kwargs)
     second = await outbox_service.enqueue_post_answer_tasks(db_session, **kwargs)
 
-    rows = (
-        await db_session.exec(
-            select(PostAnswerTask).where(PostAnswerTask.run_id == run.id)
-        )
-    ).scalars().all()
+    rows = (await db_session.exec(select(PostAnswerTask).where(PostAnswerTask.run_id == run.id))).scalars().all()
     assert first == 2
     assert second == 0
     assert sorted(row.task_type for row in rows) == sorted(
@@ -186,13 +179,17 @@ async def test_cache_invalidation_payload_carries_conversation_and_variant(db_se
         task_types=(outbox_service.TASK_CACHE_INVALIDATION,),
     )
     row = (
-        await db_session.exec(
-            select(PostAnswerTask).where(
-                PostAnswerTask.run_id == run.id,
-                PostAnswerTask.task_type == outbox_service.TASK_CACHE_INVALIDATION,
+        (
+            await db_session.exec(
+                select(PostAnswerTask).where(
+                    PostAnswerTask.run_id == run.id,
+                    PostAnswerTask.task_type == outbox_service.TASK_CACHE_INVALIDATION,
+                )
             )
         )
-    ).scalars().one()
+        .scalars()
+        .one()
+    )
 
     assert row.payload == {
         "user_id": str(test_user.id),
@@ -212,24 +209,16 @@ async def test_a_new_message_gets_its_own_tasks(db_session, test_user):
         content="answer",
     )
     await outbox_service.enqueue_post_answer_tasks(db_session, message_id=uuid4(), **common)
-    inserted = await outbox_service.enqueue_post_answer_tasks(
-        db_session, message_id=uuid4(), **common
-    )
+    inserted = await outbox_service.enqueue_post_answer_tasks(db_session, message_id=uuid4(), **common)
     assert inserted == 2
-    rows = (
-        await db_session.exec(
-            select(PostAnswerTask).where(PostAnswerTask.run_id == run.id)
-        )
-    ).scalars().all()
+    rows = (await db_session.exec(select(PostAnswerTask).where(PostAnswerTask.run_id == run.id))).scalars().all()
     assert len(rows) == 4
 
 
 # ── claim ─────────────────────────────────────────────────────────────────────
 
 
-async def test_claim_uses_skip_locked_so_two_workers_never_take_the_same_row(
-    db_session, test_user, session_factory
-):
+async def test_claim_uses_skip_locked_so_two_workers_never_take_the_same_row(db_session, test_user, session_factory):
     run, _conversation = await _make_run(db_session, test_user.id)
     db_session.add_all(
         [
@@ -240,9 +229,7 @@ async def test_claim_uses_skip_locked_so_two_workers_never_take_the_same_row(
     await db_session.commit()
 
     async with session_factory() as holder:
-        held = (
-            await holder.execute(outbox_service.claim_statement().limit(1))
-        ).scalars().first()
+        held = (await holder.execute(outbox_service.claim_statement().limit(1))).scalars().first()
         assert held is not None
         # The holder's transaction stays open, so its row remains locked while
         # the second session claims. SKIP LOCKED is what keeps this from blocking.
@@ -256,13 +243,9 @@ async def test_claim_uses_skip_locked_so_two_workers_never_take_the_same_row(
         await holder.rollback()
 
 
-async def test_claim_ignores_tasks_that_are_not_yet_available(
-    db_session, test_user
-):
+async def test_claim_ignores_tasks_that_are_not_yet_available(db_session, test_user):
     run, _conversation = await _make_run(db_session, test_user.id)
-    db_session.add(
-        _task(run, task_type="cache", key="not-yet", available_at=_now() + timedelta(hours=1))
-    )
+    db_session.add(_task(run, task_type="cache", key="not-yet", available_at=_now() + timedelta(hours=1)))
     await db_session.commit()
 
     assert await outbox_service.claim_next(db_session) is None
@@ -271,9 +254,7 @@ async def test_claim_ignores_tasks_that_are_not_yet_available(
 # ── retry / dead letter ───────────────────────────────────────────────────────
 
 
-async def test_failure_requeues_with_backoff_then_dead_letters(
-    db_session, test_user, monkeypatch
-):
+async def test_failure_requeues_with_backoff_then_dead_letters(db_session, test_user, monkeypatch):
     logs = _LogRecorder()
     monkeypatch.setattr(outbox_service, "logger", logs)
     run, _conversation = await _make_run(db_session, test_user.id)
@@ -323,9 +304,7 @@ async def test_success_marks_row_succeeded_and_finishes(db_session, test_user):
 # ── worker ────────────────────────────────────────────────────────────────────
 
 
-async def test_worker_processes_both_task_types_with_registered_handlers(
-    db_session, test_user, monkeypatch
-):
+async def test_worker_processes_both_task_types_with_registered_handlers(db_session, test_user, monkeypatch):
     run, conversation = await _make_run(db_session, test_user.id)
     await outbox_service.enqueue_post_answer_tasks(
         db_session,
@@ -365,11 +344,7 @@ async def test_worker_processes_both_task_types_with_registered_handlers(
 
     assert processed == 2
     assert sorted(name for name, _ in called) == ["cache", "webhook"]
-    rows = (
-        await db_session.exec(
-            select(PostAnswerTask).where(PostAnswerTask.run_id == run.id)
-        )
-    ).scalars().all()
+    rows = (await db_session.exec(select(PostAnswerTask).where(PostAnswerTask.run_id == run.id))).scalars().all()
     assert all(row.status == "succeeded" and row.finished_at for row in rows)
     assert logs.names().count("outbox.claim") == 2
     assert logs.names().count("outbox.deliver") == 2
@@ -380,9 +355,7 @@ async def test_worker_processes_both_task_types_with_registered_handlers(
         assert span["attrs"]["run_id"] == str(run.id)
 
 
-async def test_a_failing_handler_retries_and_eventually_dead_letters(
-    db_session, test_user, monkeypatch
-):
+async def test_a_failing_handler_retries_and_eventually_dead_letters(db_session, test_user, monkeypatch):
     logs = _LogRecorder()
     monkeypatch.setattr(outbox_service, "logger", logs)
     run, _conversation = await _make_run(db_session, test_user.id)
@@ -403,9 +376,7 @@ async def test_a_failing_handler_retries_and_eventually_dead_letters(
     assert "outbox.dead_letter" in logs.names()
 
 
-async def test_real_handlers_invalidate_cache_and_dispatch_webhook(
-    db_session, test_user, monkeypatch
-):
+async def test_real_handlers_invalidate_cache_and_dispatch_webhook(db_session, test_user, monkeypatch):
     run, conversation = await _make_run(db_session, test_user.id)
     message_id = uuid4()
     observed: dict[str, dict] = {}
@@ -463,9 +434,7 @@ async def test_real_handlers_invalidate_cache_and_dispatch_webhook(
 
 
 async def test_worker_start_and_stop_are_graceful(session_factory):
-    worker = outbox_worker.OutboxWorker(
-        session_factory=session_factory, poll_interval_seconds=0.01
-    )
+    worker = outbox_worker.OutboxWorker(session_factory=session_factory, poll_interval_seconds=0.01)
     worker.start()
     assert worker.task is not None
     await worker.stop()

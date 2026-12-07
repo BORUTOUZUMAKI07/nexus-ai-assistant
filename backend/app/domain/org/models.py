@@ -1,4 +1,5 @@
 """Domain models for organizations / workspaces (multi-tenant layer)."""
+
 import uuid
 from datetime import UTC, datetime
 

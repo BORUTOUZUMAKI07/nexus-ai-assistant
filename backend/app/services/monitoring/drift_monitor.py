@@ -17,6 +17,7 @@ Design rules applied here:
 
 All functions are pure/deterministic so they are unit-testable without a DB.
 """
+
 from __future__ import annotations
 
 import math
@@ -95,7 +96,9 @@ def rate_drift_report(
     report["zscore"] = float("inf") if ratio > threshold else 0.0
     report["drifting"] = ratio > threshold
     report["direction"] = "up" if r_mean > b_mean else "down"
-    report["detail"] = "baseline had zero variance; flagged on relative shift" if report["drifting"] else "small absolute shift"
+    report["detail"] = (
+        "baseline had zero variance; flagged on relative shift" if report["drifting"] else "small absolute shift"
+    )
     return report
 
 
@@ -159,7 +162,11 @@ def sliding_window_pairs(
     """
     if now_ts is None:
         now_ts = max((float(s.get(ts_key, 0.0)) for s in samples), default=0.0)
-    recent = [float(s[value_key]) for s in samples if now_ts - float(s.get(ts_key, 0.0)) <= recent_seconds and float(s.get(ts_key, 0.0)) <= now_ts]
+    recent = [
+        float(s[value_key])
+        for s in samples
+        if now_ts - float(s.get(ts_key, 0.0)) <= recent_seconds and float(s.get(ts_key, 0.0)) <= now_ts
+    ]
     baseline = [
         float(s[value_key])
         for s in samples

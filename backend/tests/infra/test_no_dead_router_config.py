@@ -47,6 +47,7 @@ It claims the specific thing: no file anywhere in the tree may declare LiteLLM
 `model_list` or `fallbacks` policy for the app's router, because the router's
 policy is code.
 """
+
 from __future__ import annotations
 
 import subprocess
@@ -92,11 +93,7 @@ def _tracked_yaml_files() -> list[Path]:
         return [REPO / line for line in out.splitlines() if line.strip()]
     except (OSError, subprocess.SubprocessError):
         skip = {".git", ".venv", "node_modules", ".next", ".kilo"}
-        return [
-            p
-            for p in sorted(REPO.rglob("*.y*ml"))
-            if not (skip & set(p.parts))
-        ]
+        return [p for p in sorted(REPO.rglob("*.y*ml")) if not (skip & set(p.parts))]
 
 
 def test_no_yaml_declares_router_policy() -> None:
@@ -120,9 +117,7 @@ def test_no_yaml_declares_router_policy() -> None:
         # router's policy is being declared outside Python.
         for marker in ("model_list:", "routing_strategy:", "fallback_tiers:"):
             if marker in text:
-                offenders.append(
-                    f"{yaml_path.relative_to(REPO)} declares {marker.rstrip(':')}"
-                )
+                offenders.append(f"{yaml_path.relative_to(REPO)} declares {marker.rstrip(':')}")
                 break
 
     assert not offenders, (
@@ -139,9 +134,7 @@ def test_router_is_built_without_a_config_path() -> None:
     file's contents start winning over the literals, silently, and the contract
     test that pins `model_list` starts describing a file it does not read.
     """
-    source = (BACKEND / "app" / "infrastructure" / "ai" / "litellm_client.py").read_text(
-        encoding="utf-8"
-    )
+    source = (BACKEND / "app" / "infrastructure" / "ai" / "litellm_client.py").read_text(encoding="utf-8")
     assert "config_path" not in source, (
         "litellm_client.py passes config_path to Router(); the yaml it names "
         "now takes precedence over the Python literals and this module's "

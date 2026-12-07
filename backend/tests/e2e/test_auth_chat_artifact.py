@@ -4,6 +4,7 @@ Backend integration tests against real Postgres/Redis via testcontainers.
 These run only when TESTCONTAINERS_AVAILABLE=1 or in CI with the
 backend-e2e job. They verify full auth + chat + artifact flows end-to-end.
 """
+
 from __future__ import annotations
 
 import os

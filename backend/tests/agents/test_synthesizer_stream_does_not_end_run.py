@@ -23,6 +23,7 @@ order a real run produces them: a framing event, the synthesizer's raw token
 stream, then the writer's sanitised frame. It asserts on the frame that comes
 *after* the raw stream, which is exactly what the ``return`` swallowed.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -95,11 +96,7 @@ def test_raw_synthesizer_stream_does_not_end_the_frame_stream() -> None:
 
     frames = _collect(events)
     payloads = [frame for frame, _is_text in frames]
-    text = "".join(
-        str(frame.get("content", ""))
-        for frame, is_text in frames
-        if is_text
-    )
+    text = "".join(str(frame.get("content", "")) for frame, is_text in frames if is_text)
 
     assert "Final answer." in text, f"sanitised frame lost: {payloads}"
     assert "RAW UNSANITISED DRAFT" not in text, "raw draft must never be forwarded"

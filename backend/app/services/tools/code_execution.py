@@ -3,6 +3,7 @@ E2B Code Interpreter Service.
 Executes Python code in an isolated microVM sandbox with support for
 data science packages, stdout/stderr streaming, and Matplotlib chart extraction.
 """
+
 from typing import Any
 
 import structlog
@@ -55,6 +56,7 @@ class CodeExecutionService:
         Captures console outputs and chart visualizations.
         """
         import time
+
         start_time = time.time()
 
         if not self.api_key or self.api_key.startswith("e2b_placeholder"):
@@ -89,15 +91,19 @@ class CodeExecutionService:
                 # Process results and charts
                 for res in execution.results:
                     if hasattr(res, "chart") and res.chart:
-                        charts.append({
-                            "type": "chart",
-                            "data": res.chart.to_dict() if hasattr(res.chart, "to_dict") else str(res.chart),
-                        })
+                        charts.append(
+                            {
+                                "type": "chart",
+                                "data": res.chart.to_dict() if hasattr(res.chart, "to_dict") else str(res.chart),
+                            }
+                        )
                     elif hasattr(res, "png") and res.png:
-                        charts.append({
-                            "type": "image/png",
-                            "data_base64": res.png,
-                        })
+                        charts.append(
+                            {
+                                "type": "image/png",
+                                "data_base64": res.png,
+                            }
+                        )
                     elif hasattr(res, "text") and res.text:
                         stdout_lines.append(res.text)
 

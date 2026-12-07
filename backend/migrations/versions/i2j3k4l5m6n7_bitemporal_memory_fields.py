@@ -4,6 +4,7 @@ Revision ID: i2j3k4l5m6n7
 Revises: h1i2j3k4l5m6
 Create Date: 2026-12-05
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -59,9 +60,7 @@ def upgrade() -> None:
             if column.name not in present_columns:
                 op.add_column(table, column)
 
-        present_indexes = {
-            index["name"] for index in inspector.get_indexes(table) if index.get("name")
-        }
+        present_indexes = {index["name"] for index in inspector.get_indexes(table) if index.get("name")}
         for column_name in ("valid_from", "valid_to", "source_type"):
             index_name = f"ix_{table}_{column_name}"
             if index_name not in present_indexes:

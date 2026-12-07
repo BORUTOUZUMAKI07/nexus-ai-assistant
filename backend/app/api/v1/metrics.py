@@ -12,6 +12,7 @@ In production the endpoint *always* requires a bearer token: an unset
 ``METRICS_TOKEN`` is a hard 401 so internal latency/error histograms are never
 exposed unauthenticated on a public origin.
 """
+
 import secrets
 
 import structlog
@@ -29,9 +30,7 @@ def _authorized(request: Request) -> bool:
     token = settings.METRICS_TOKEN
     if not token:
         return True
-    return secrets.compare_digest(
-        request.headers.get("Authorization", ""), f"Bearer {token}"
-    )
+    return secrets.compare_digest(request.headers.get("Authorization", ""), f"Bearer {token}")
 
 
 @router.get("/metrics", include_in_schema=False)

@@ -25,6 +25,7 @@ Safety notes:
   * Index-only change, so the operation is fast and does not lock the tables
     for a rewrite.
 """
+
 from typing import Sequence, Union
 
 from alembic import op

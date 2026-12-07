@@ -26,6 +26,7 @@ populated database, and it is idempotent: a second run finds nothing to do.
 Columns that are NOT NULL without a default are skipped, because they cannot be
 added to a table that already has rows; those need a hand-written backfill.
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -112,11 +113,7 @@ def upgrade() -> None:
             if transient_default is not None:
                 # Keep schema close to model (no server default) while having
                 # satisfied existing rows during ADD COLUMN.
-                bind.execute(
-                    sa.text(
-                        f'ALTER TABLE "{table.name}" ALTER COLUMN "{column.name}" DROP DEFAULT'
-                    )
-                )
+                bind.execute(sa.text(f'ALTER TABLE "{table.name}" ALTER COLUMN "{column.name}" DROP DEFAULT'))
             added.append(f"{table.name}.{column.name}")
 
     if added:

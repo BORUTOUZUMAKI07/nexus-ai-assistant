@@ -5,6 +5,7 @@ All reads and writes are owner-scoped (IDOR guard): every method takes a
 ``user_id`` and the repository filters by it, so a user can never touch a
 stranger's artifact.
 """
+
 from uuid import UUID
 
 import structlog
@@ -42,9 +43,7 @@ class ArtifactService:
         conversation_id: UUID | None = None,
         limit: int = 50,
     ) -> list[Artifact]:
-        return await self._repo.list_for_user(
-            user_id, conversation_id=conversation_id, limit=limit
-        )
+        return await self._repo.list_for_user(user_id, conversation_id=conversation_id, limit=limit)
 
     async def get(self, artifact_id: UUID, user_id: UUID) -> Artifact:
         artifact = await self._repo.get_by_id(artifact_id, user_id=user_id)
@@ -55,9 +54,7 @@ class ArtifactService:
     async def list_versions(self, artifact_id: UUID) -> list[ArtifactVersion]:
         return await self._repo.list_versions(artifact_id)
 
-    async def add_version(
-        self, artifact_id: UUID, user_id: UUID, body: ArtifactVersionCreate
-    ) -> Artifact:
+    async def add_version(self, artifact_id: UUID, user_id: UUID, body: ArtifactVersionCreate) -> Artifact:
         artifact = await self.get(artifact_id, user_id)
         patch = {
             "title": body.title,

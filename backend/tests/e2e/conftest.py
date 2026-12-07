@@ -6,6 +6,7 @@ database inside a real PostgreSQL testcontainer; external providers (LLM, MCP,
 tool sandbox) are stubbed autouse so the honest network + server + DB lifecycle
 is what runs.
 """
+
 import sys
 from pathlib import Path
 
@@ -76,9 +77,7 @@ def _stub_mcp_discovery(monkeypatch):
 def _stub_tool_gateway(monkeypatch):
     """Canned tool execution result (no network/sandbox)."""
 
-    async def _execute(
-        *, tool_name, arguments, user_id, org_id=None, is_user_approved=False
-    ):
+    async def _execute(*, tool_name, arguments, user_id, org_id=None, is_user_approved=False):
         return {
             "status": "completed",
             "tool_name": tool_name,

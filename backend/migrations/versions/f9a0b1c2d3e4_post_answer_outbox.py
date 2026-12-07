@@ -26,6 +26,7 @@ Index names are the exact `ix_<table>_<column>` form SQLModel derives from
 
 downgrade(): intentional NO-OP (forward-only). Never drops queued work.
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -63,23 +64,11 @@ def upgrade() -> None:
             CONSTRAINT {_IDEMPOTENCY_UQ} UNIQUE (idempotency_key)
         )
     """)
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_post_answer_tasks_id ON post_answer_tasks (id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_post_answer_tasks_run_id ON post_answer_tasks (run_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_post_answer_tasks_status ON post_answer_tasks (status)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_post_answer_tasks_available_at "
-        "ON post_answer_tasks (available_at)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_post_answer_tasks_message_id "
-        "ON post_answer_tasks (message_id)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_post_answer_tasks_id ON post_answer_tasks (id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_post_answer_tasks_run_id ON post_answer_tasks (run_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_post_answer_tasks_status ON post_answer_tasks (status)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_post_answer_tasks_available_at ON post_answer_tasks (available_at)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_post_answer_tasks_message_id ON post_answer_tasks (message_id)")
 
 
 def downgrade() -> None:

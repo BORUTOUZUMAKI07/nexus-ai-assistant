@@ -5,6 +5,7 @@ Covers the data gatherer against the shared in-memory FakeSession, the
 self-contained HTML renderer (escaping included), and the admin route wiring
 (200/403) via ASGI dependency overrides — no database, no network.
 """
+
 import uuid
 
 import pytest
@@ -87,9 +88,30 @@ def _seed_viewer(fake: FakeSession) -> None:
     fake.seed(
         EvaluationLog,
         [
-            EvaluationLog(trace_id="t-1", metric_name="faithfulness", score=0.9, passed=True, evaluator="heuristic", reason="grounded"),
-            EvaluationLog(trace_id="t-2", metric_name="faithfulness", score=0.4, passed=False, evaluator="heuristic", reason="hallucinated <script>alert(1)</script>"),
-            EvaluationLog(trace_id="t-3", metric_name="answer_relevancy", score=0.95, passed=True, evaluator="heuristic", reason="on-topic"),
+            EvaluationLog(
+                trace_id="t-1",
+                metric_name="faithfulness",
+                score=0.9,
+                passed=True,
+                evaluator="heuristic",
+                reason="grounded",
+            ),
+            EvaluationLog(
+                trace_id="t-2",
+                metric_name="faithfulness",
+                score=0.4,
+                passed=False,
+                evaluator="heuristic",
+                reason="hallucinated <script>alert(1)</script>",
+            ),
+            EvaluationLog(
+                trace_id="t-3",
+                metric_name="answer_relevancy",
+                score=0.95,
+                passed=True,
+                evaluator="heuristic",
+                reason="on-topic",
+            ),
         ],
     )
 
@@ -175,15 +197,9 @@ def test_observability_stack_status_reports_newrelic_honestly():
 
 def _configure_new_relic(monkeypatch, startup_status, *, resolvable=True, credentials=True):
     monkeypatch.setattr(viewer_module.settings, "NEW_RELIC_ENABLED", True)
-    monkeypatch.setattr(
-        viewer_module.settings, "NEW_RELIC_OTLP_ENDPOINT", "http://collector:4318"
-    )
-    monkeypatch.setattr(
-        viewer_module.settings, "OTLP_AUTH_USER", "user" if credentials else ""
-    )
-    monkeypatch.setattr(
-        viewer_module.settings, "OTLP_AUTH_PASSWORD", "pass" if credentials else ""
-    )
+    monkeypatch.setattr(viewer_module.settings, "NEW_RELIC_OTLP_ENDPOINT", "http://collector:4318")
+    monkeypatch.setattr(viewer_module.settings, "OTLP_AUTH_USER", "user" if credentials else "")
+    monkeypatch.setattr(viewer_module.settings, "OTLP_AUTH_PASSWORD", "pass" if credentials else "")
     startup = {"status": startup_status}
     if startup_status == "degraded":
         startup["detail"] = "flush_failed"
@@ -193,9 +209,7 @@ def _configure_new_relic(monkeypatch, startup_status, *, resolvable=True, creden
         lambda: {"new_relic": startup},
         raising=False,
     )
-    monkeypatch.setattr(
-        viewer_module, "collector_endpoint_resolvable", lambda: resolvable, raising=False
-    )
+    monkeypatch.setattr(viewer_module, "collector_endpoint_resolvable", lambda: resolvable, raising=False)
 
 
 def test_config_alone_is_not_reported_as_live(monkeypatch):

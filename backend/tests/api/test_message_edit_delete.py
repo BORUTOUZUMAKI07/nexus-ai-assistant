@@ -25,6 +25,7 @@ endpoint test, so it is pinned here directly against the in-memory ``FakeSession
 
 Run from ``backend/``.
 """
+
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -76,9 +77,7 @@ def _turn(
     )
 
 
-def _seed_turn(
-    fake: FakeSession, user_id: uuid.UUID, texts: list[tuple[str, str]]
-) -> tuple[uuid.UUID, list[Message]]:
+def _seed_turn(fake: FakeSession, user_id: uuid.UUID, texts: list[tuple[str, str]]) -> tuple[uuid.UUID, list[Message]]:
     """Seed a conversation of alternating user/assistant turns.
 
     ``texts`` is a list of ``(role, content)`` and is laid out 100ms apart, which
@@ -87,8 +86,7 @@ def _seed_turn(
     """
     conversation_id = uuid.uuid4()
     rows = [
-        _turn(conversation_id, role=role, content=content, offset_ms=i * 100)
-        for i, (role, content) in enumerate(texts)
+        _turn(conversation_id, role=role, content=content, offset_ms=i * 100) for i, (role, content) in enumerate(texts)
     ]
     fake.seed(Message, rows)
     return conversation_id, rows
@@ -126,9 +124,7 @@ async def test_deleting_a_user_turn_takes_its_reply_and_everything_after():
 @pytest.mark.asyncio
 async def test_deleting_the_last_reply_leaves_the_question_intact():
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")])
     repo = ConversationRepository(fake)
 
     deleted = await repo.delete_message(rows[1].id, conversation_id)
@@ -143,9 +139,7 @@ async def test_cascade_does_not_cross_conversations():
     """A cascade is scoped to its own conversation, even at a shared timestamp."""
     fake = FakeSession()
     other_conv = uuid.uuid4()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")])
     # Same timestamps, different conversation. A cascade keyed only on
     # ``created_at`` would delete these too.
     strangers = [
@@ -190,9 +184,7 @@ async def test_same_timestamp_rows_are_split_by_the_id_tiebreaker():
 @pytest.mark.asyncio
 async def test_unknown_message_id_is_a_zero_not_a_cross_tenant_delete():
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")])
     repo = ConversationRepository(fake)
 
     deleted = await repo.delete_message(uuid.uuid4(), conversation_id)
@@ -283,9 +275,7 @@ async def test_delete_purges_every_child_table_and_orders_them_before_the_messag
     500 again on the real one.
     """
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")])
     children = _seed_fk_children(fake, rows[1].id, conversation_id)
     repo = ConversationRepository(fake)
 
@@ -352,9 +342,7 @@ async def test_single_statement_delete_of_a_parent_and_its_linked_child_is_the_s
     previous test pins for cascades holds here too.
     """
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")])
     rows[1].parent_message_id = rows[0].id
     repo = ConversationRepository(fake)
 
@@ -429,9 +417,7 @@ async def test_edit_keeps_the_rows_place_in_the_transcript():
     miss them.
     """
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")])
     original_created = rows[0].created_at
     repo = ConversationRepository(fake)
 
@@ -454,14 +440,10 @@ async def test_edit_of_unknown_message_returns_none():
 async def test_edit_can_be_scoped_to_the_last_turn_without_truncating():
     """``truncate_after=False`` edits in place — the seam a future branch uses."""
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a"), ("user", "next")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a"), ("user", "next")])
     repo = ConversationRepository(fake)
 
-    edited = await repo.update_message_content(
-        rows[0].id, "q2", conversation_id, truncate_after=False
-    )
+    edited = await repo.update_message_content(rows[0].id, "q2", conversation_id, truncate_after=False)
 
     assert edited is not None
     assert len(fake.rows[Message]) == 3  # nothing removed
@@ -475,9 +457,7 @@ async def test_edit_can_be_scoped_to_the_last_turn_without_truncating():
 @pytest.mark.asyncio
 async def test_service_delete_reports_the_row_count_and_404s_on_a_miss():
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")])
     svc = ConversationService(fake)
 
     assert await svc.delete_message(rows[0].id, conversation_id) == 2
@@ -506,9 +486,7 @@ async def test_regenerate_returns_the_stored_prompt_and_drops_the_reply():
     reply before deleting it.
     """
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "what is the capital"), ("assistant", "Paris")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "what is the capital"), ("assistant", "Paris")])
     svc = ConversationService(fake)
 
     target = await svc.prepare_regeneration(rows[1].id, conversation_id)
@@ -551,9 +529,7 @@ async def test_regenerate_refuses_a_user_turn_even_with_a_prompt_above_it():
     missing-prompt path so the two cannot stand in for each other.
     """
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "first"), ("user", "second")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "first"), ("user", "second")])
     svc = ConversationService(fake)
 
     with pytest.raises(ValueError, match="[Oo]nly an assistant message"):
@@ -564,9 +540,7 @@ async def test_regenerate_refuses_a_user_turn_even_with_a_prompt_above_it():
 @pytest.mark.asyncio
 async def test_regenerate_404s_on_an_unknown_message():
     fake = FakeSession()
-    conversation_id, _ = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")]
-    )
+    conversation_id, _ = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")])
     svc = ConversationService(fake)
 
     with pytest.raises(ResourceNotFoundError):
@@ -658,9 +632,7 @@ async def test_reuse_refuses_a_row_that_is_not_the_latest_turn():
     turn the client never asked to remove. The only safe answer is a refusal.
     """
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")])
     svc = ConversationService(fake)
 
     with pytest.raises(ValueError, match="latest turn"):
@@ -675,9 +647,7 @@ async def test_reuse_refuses_a_row_that_is_not_the_latest_turn():
 async def test_reuse_refuses_an_assistant_row():
     """Only a user turn can be re-asked; reusing a reply would store it as input."""
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")])
     svc = ConversationService(fake)
 
     with pytest.raises(ValueError, match="[Oo]nly a user message"):
@@ -709,15 +679,11 @@ async def test_regenerate_then_reuse_leaves_one_prompt_row_not_two():
     asserts the transcript did not grow a duplicate question.
     """
     fake = FakeSession()
-    conversation_id, rows = _seed_turn(
-        fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")]
-    )
+    conversation_id, rows = _seed_turn(fake, uuid.uuid4(), [("user", "q"), ("assistant", "a")])
     svc = ConversationService(fake)
 
     target = await svc.prepare_regeneration(rows[1].id, conversation_id)
-    reused = await svc.reuse_user_turn(
-        conversation_id, target.prompt, target.user_message_id
-    )
+    reused = await svc.reuse_user_turn(conversation_id, target.prompt, target.user_message_id)
 
     assert reused.id == rows[0].id
     assert [m.id for m in fake.rows[Message]] == [rows[0].id]
@@ -741,4 +707,3 @@ async def test_edit_then_reuse_keeps_the_edited_row_and_its_place():
     assert reused.created_at == rows[0].created_at
     assert [m.id for m in fake.rows[Message]] == [rows[0].id]
     assert [m.id for m in fake.rows[Message]].count(rows[0].id) == 1
-

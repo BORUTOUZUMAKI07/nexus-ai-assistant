@@ -6,6 +6,7 @@ frames, their persisted row and their cache/webhook payloads all carried raw
 model text. This file pins the shared primitive both paths must use, including
 the incremental variant needed when tokens arrive one at a time.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -16,9 +17,7 @@ from backend.app.services.evaluation.guardrail_service import (
 
 
 def test_sanitize_output_redacts_pii_and_reports_counts():
-    result = guardrail_service.sanitize_output(
-        "Email alice@example.com or call 415-555-2671."
-    )
+    result = guardrail_service.sanitize_output("Email alice@example.com or call 415-555-2671.")
 
     assert "alice@example.com" not in result.text
     assert "415-555-2671" not in result.text
@@ -38,10 +37,7 @@ def test_sanitize_output_fails_open(monkeypatch):
 
 
 def test_incremental_sanitizer_matches_whole_text_redaction():
-    full = (
-        "Contact alice@example.com or call 415-555-2671. "
-        "SSN 123-45-6789. Card 4111 1111 1111 1111. Done."
-    )
+    full = "Contact alice@example.com or call 415-555-2671. SSN 123-45-6789. Card 4111 1111 1111 1111. Done."
     chunks = [
         "Contact alice@",
         "example.com or call 415-",
@@ -68,16 +64,11 @@ def test_incremental_sanitizer_matches_whole_text_redaction():
 def test_incremental_sanitizer_does_not_buffer_the_whole_answer():
     sanitizer = StreamingOutputSanitizer()
 
-    first = sanitizer.feed(
-        "This is a long opening paragraph with many ordinary words. "
-    )
+    first = sanitizer.feed("This is a long opening paragraph with many ordinary words. ")
     rest = sanitizer.feed("And the conclusion.\n") + sanitizer.finish()
 
     assert first.strip(), "tokens must flow before the stream ends"
-    assert first + rest == (
-        "This is a long opening paragraph with many ordinary words. "
-        "And the conclusion.\n"
-    )
+    assert first + rest == ("This is a long opening paragraph with many ordinary words. And the conclusion.\n")
 
 
 def test_incremental_sanitizer_fails_open(monkeypatch):

@@ -7,6 +7,7 @@ all sat between "answer is ready" and "answer is visible". Those operations are
 best-effort (the code already fails open), so they must not tax time-to-first-
 token. This pins the ordering, not just the presence of both calls.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -67,6 +68,4 @@ async def test_answer_is_emitted_before_the_memory_write(monkeypatch):
 
     await nodes.synthesizer_node(state)
 
-    assert order == ["emit", "memory"], (
-        f"answer must reach the client before the best-effort write: {order}"
-    )
+    assert order == ["emit", "memory"], f"answer must reach the client before the best-effort write: {order}"

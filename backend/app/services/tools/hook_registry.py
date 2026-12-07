@@ -6,6 +6,7 @@ HookService (admin CRUD + app startup both call ``set_snapshot``), so no
 database or ORM object is touched per tool call. Fail-open semantics: an empty
 registry or a malformed policy simply evaluates to no-op.
 """
+
 import threading
 from dataclasses import dataclass, field
 from typing import Any
@@ -77,9 +78,7 @@ class HookRegistry:
             action = policy.get("action", "log")
             name = policy.get("name") or "?"
             if action == "block":
-                message = policy.get("message") or (
-                    f"Tool '{tool_name}' is blocked by hook policy '{name}'."
-                )
+                message = policy.get("message") or (f"Tool '{tool_name}' is blocked by hook policy '{name}'.")
                 return HookVerdict(blocked=True, message=message)
             if action == "redact":
                 field = policy.get("field")
@@ -106,9 +105,7 @@ class HookRegistry:
             action = policy.get("action", "log")
             name = policy.get("name") or "?"
             if action == "block":
-                message = policy.get("message") or (
-                    f"Tool '{tool_name}' result blocked by hook policy '{name}'."
-                )
+                message = policy.get("message") or (f"Tool '{tool_name}' result blocked by hook policy '{name}'.")
                 return HookVerdict(blocked=True, message=message)
             if action == "redact":
                 field = policy.get("field")

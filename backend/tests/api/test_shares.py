@@ -2,6 +2,7 @@
 Unit tests for read-only conversation sharing: owner-gated minting, public
 reads, expiry/deactivation, and revocation.
 """
+
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta

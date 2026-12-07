@@ -43,6 +43,7 @@ Safety notes:
   * Indexes are created separately after the columns, since Postgres cannot
     build an index over a column that does not exist yet.
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -94,21 +95,16 @@ _INITIAL_CONFIDENCE = 0.7
 
 def upgrade() -> None:
     for column_name, column_type in _NEW_COLUMNS:
-        op.execute(
-            f"ALTER TABLE user_memories ADD COLUMN IF NOT EXISTS {column_name} {column_type}"
-        )
+        op.execute(f"ALTER TABLE user_memories ADD COLUMN IF NOT EXISTS {column_name} {column_type}")
     for index_name, table, column in _NEW_INDEXES:
         op.execute(f"CREATE INDEX IF NOT EXISTS {index_name} ON {table} ({column})")
 
     # Reset the never-meaningful 1.0 that the old default stamped on every row.
     op.execute(
-        f"UPDATE user_memories SET confidence = {_INITIAL_CONFIDENCE} "
-        "WHERE confidence > 1.0 OR confidence < 0.0"
+        f"UPDATE user_memories SET confidence = {_INITIAL_CONFIDENCE} WHERE confidence > 1.0 OR confidence < 0.0"
     )
     # Rows written before lifecycle tracking existed were never counted.
-    op.execute(
-        "UPDATE user_memories SET retrieval_count = 0 WHERE retrieval_count IS NULL"
-    )
+    op.execute("UPDATE user_memories SET retrieval_count = 0 WHERE retrieval_count IS NULL")
 
 
 def downgrade() -> None:

@@ -3,6 +3,7 @@ FastMCP Server Implementation for Nexus AI.
 Exposes Tools, Resources, and Prompts following official Model Context Protocol (MCP) standards.
 Can run standalone or mount into FastAPI via SSE transport.
 """
+
 try:
     from fastmcp import FastMCP
 except ImportError:
@@ -12,22 +13,35 @@ except ImportError:
         try:
             from mcp.server.fastmcp import FastMCP
         except (ImportError, ModuleNotFoundError):
+
             class FastMCP:
                 def __init__(self, name: str, **kwargs):
                     self.name = name
                     self.version = kwargs.get("version")
+
                 def tool(self):
-                    def decorator(fn): return fn
+                    def decorator(fn):
+                        return fn
+
                     return decorator
+
                 def resource(self, uri: str):
-                    def decorator(fn): return fn
+                    def decorator(fn):
+                        return fn
+
                     return decorator
+
                 def prompt(self):
-                    def decorator(fn): return fn
+                    def decorator(fn):
+                        return fn
+
                     return decorator
+
                 def sse_app(self):
                     from fastapi import FastAPI
+
                     return FastAPI()
+
 
 import ast
 import json
@@ -86,6 +100,7 @@ def _authenticated_user_id():
     except Exception:
         return None
 
+
 # Initialize FastMCP Server.
 #
 # Identity comes from settings so the name MCP clients see in the initialize
@@ -116,11 +131,7 @@ _DISALLOWED_MATH_FUNCS = {
     "log1p",  # not a problem usually, but just in case; others vary
     "expm1",
 }
-_ALLOWED_MATH_NAMES = {
-    name: fn
-    for name, fn in _ALLOWED_MATH_NAMES.items()
-    if name not in _DISALLOWED_MATH_FUNCS
-}
+_ALLOWED_MATH_NAMES = {name: fn for name, fn in _ALLOWED_MATH_NAMES.items() if name not in _DISALLOWED_MATH_FUNCS}
 
 
 # ==========================================
@@ -169,9 +180,7 @@ async def execute_python_code(code: str, timeout_seconds: int = 30) -> str:
         is_user_approved=True,
     )
     if result.get("status") != "success":
-        return "Code execution failed: " + str(
-            result.get("message") or result.get("error") or result.get("status")
-        )
+        return "Code execution failed: " + str(result.get("message") or result.get("error") or result.get("status"))
     res = result.get("result") or {}
     output = []
     if res.get("stdout"):
@@ -332,57 +341,63 @@ def get_advanced_capabilities() -> str:
     A capabilities endpoint that overclaims is worse than one that admits a
     limit: the failure surfaces in someone else's client, not in ours.
     """
-    return json.dumps({
-        # Same source as the FastMCP handshake identity above, so the two can
-        # no longer disagree about what this server is called.
-        "server": settings.MCP_SERVER_NAME,
-        "version": settings.MCP_SERVER_VERSION,
-        "capabilities": {
-            "tools": True,
-            "resources": True,
-            "prompts": True,
-            # MCP elicitation is a PROTOCOL capability: the server calls
-            # ctx.elicit() on the client mid-tool-call. This server does no
-            # such thing -- FastMCP 4 removed ctx.elicit() from the server API
-            # this app targets. `request_user_input` parks the question in our
-            # own table and returns immediately; the answer arrives out-of-band
-            # on a REST endpoint. Reporting protocol elicitations here would be
-            # a client-visible claim about a capability we do not have, so the
-            # key is named for what it actually is.
-            "human_input_bridge": {
-                "supported": True,
-                "description": "Structured human-input requests parked server-side; "
-                               "answers are accepted only from the owning user via the "
-                               "authenticated REST endpoint POST /api/v1/tools/elicitations/{id}/respond.",
-            },
-            # Roots are CLIENT-declared in MCP: the client advertises which
-            # filesystem roots it exposes, and the server may read within them.
-            # A server cannot declare roots -- there is nothing for a client to
-            # act on. These are the data sources this server reads FROM, which is
-            # the opposite direction, so it is reported as a resource inventory.
-            "server_resources": {
-                "reads_from": [
-                    {"uri": "database://conversations", "description": "Conversation/usage telemetry tables"},
-                    {"uri": "qdrant://nexus_knowledge", "description": "Embedded document corpus"},
-                    {"uri": "e2b://sandbox", "description": "Ephemeral code-execution microVMs (no filesystem persistence)"},
-                ],
-                "description": "Backing data sources this server reads from. Not MCP roots: "
-                               "roots are declared by the client and constrain what the server may read.",
-            },
-            "sampling": {
-                "supported": False,
-                "description": "Sampling is a client-owned primitive; this server never delegates generation to a host LLM.",
-            },
-            "protocol_elicitations": {
-                "supported": False,
-                "description": "MCP protocol elicitations are not used; see human_input_bridge.",
-            },
-            "roots": {
-                "supported": False,
-                "description": "Roots are a client-owned primitive; this server declares none.",
+    return json.dumps(
+        {
+            # Same source as the FastMCP handshake identity above, so the two can
+            # no longer disagree about what this server is called.
+            "server": settings.MCP_SERVER_NAME,
+            "version": settings.MCP_SERVER_VERSION,
+            "capabilities": {
+                "tools": True,
+                "resources": True,
+                "prompts": True,
+                # MCP elicitation is a PROTOCOL capability: the server calls
+                # ctx.elicit() on the client mid-tool-call. This server does no
+                # such thing -- FastMCP 4 removed ctx.elicit() from the server API
+                # this app targets. `request_user_input` parks the question in our
+                # own table and returns immediately; the answer arrives out-of-band
+                # on a REST endpoint. Reporting protocol elicitations here would be
+                # a client-visible claim about a capability we do not have, so the
+                # key is named for what it actually is.
+                "human_input_bridge": {
+                    "supported": True,
+                    "description": "Structured human-input requests parked server-side; "
+                    "answers are accepted only from the owning user via the "
+                    "authenticated REST endpoint POST /api/v1/tools/elicitations/{id}/respond.",
+                },
+                # Roots are CLIENT-declared in MCP: the client advertises which
+                # filesystem roots it exposes, and the server may read within them.
+                # A server cannot declare roots -- there is nothing for a client to
+                # act on. These are the data sources this server reads FROM, which is
+                # the opposite direction, so it is reported as a resource inventory.
+                "server_resources": {
+                    "reads_from": [
+                        {"uri": "database://conversations", "description": "Conversation/usage telemetry tables"},
+                        {"uri": "qdrant://nexus_knowledge", "description": "Embedded document corpus"},
+                        {
+                            "uri": "e2b://sandbox",
+                            "description": "Ephemeral code-execution microVMs (no filesystem persistence)",
+                        },
+                    ],
+                    "description": "Backing data sources this server reads from. Not MCP roots: "
+                    "roots are declared by the client and constrain what the server may read.",
+                },
+                "sampling": {
+                    "supported": False,
+                    "description": "Sampling is a client-owned primitive; this server never delegates generation to a host LLM.",
+                },
+                "protocol_elicitations": {
+                    "supported": False,
+                    "description": "MCP protocol elicitations are not used; see human_input_bridge.",
+                },
+                "roots": {
+                    "supported": False,
+                    "description": "Roots are a client-owned primitive; this server declares none.",
+                },
             },
         },
-    }, indent=2)
+        indent=2,
+    )
 
 
 @mcp.tool()
@@ -435,8 +450,12 @@ async def request_user_input(conversation_id: str, message: str, schema_json: st
 
 @mcp.tool()
 async def create_artifact(
-    user_id: str, title: str, content: str, language: str = "markdown",
-    conversation_id: str | None = None, message_id: str | None = None,
+    user_id: str,
+    title: str,
+    content: str,
+    language: str = "markdown",
+    conversation_id: str | None = None,
+    message_id: str | None = None,
 ) -> str:
     """
     Persist an AI-generated artifact (document/spec/code) for a user.
@@ -475,14 +494,15 @@ async def create_artifact(
         return f"Error: conversation_id and message_id must be UUIDs — {exc}"
 
     payload = ArtifactCreate(
-        title=title, language=language, content=content,
-        conversation_id=conversation_uuid, message_id=message_uuid,
+        title=title,
+        language=language,
+        content=content,
+        conversation_id=conversation_uuid,
+        message_id=message_uuid,
     )
     async with async_session_factory() as session:
         if conversation_uuid is not None:
-            owned = await ConversationRepository(session).get_by_id(
-                conversation_uuid, user_id=caller_id
-            )
+            owned = await ConversationRepository(session).get_by_id(conversation_uuid, user_id=caller_id)
             if owned is None:
                 return "Error: conversation not found for the authenticated user"
         artifact = await ArtifactService(session).create(user_uuid, payload)

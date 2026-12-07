@@ -1,6 +1,7 @@
 """
 Repository for HookPolicy domain operations.
 """
+
 from datetime import UTC, datetime
 from uuid import UUID
 

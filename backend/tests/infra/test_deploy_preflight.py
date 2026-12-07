@@ -32,9 +32,7 @@ def _run(*args: str) -> subprocess.CompletedProcess:
 
 def test_static_preflight_passes():
     result = _run("--static")
-    assert result.returncode == 0, (
-        "the repo's own deploy artifacts do not validate:\n" + result.stdout + result.stderr
-    )
+    assert result.returncode == 0, "the repo's own deploy artifacts do not validate:\n" + result.stdout + result.stderr
     assert "PREFLIGHT PASSED" in result.stdout
 
 

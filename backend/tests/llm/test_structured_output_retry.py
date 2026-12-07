@@ -2,6 +2,7 @@
 Unit tests for schema-enforced structured output with retry-with-repair
 in the plan-service planner (JSON schema first, repair pass second, heuristic last).
 """
+
 import json
 
 import pytest
@@ -20,9 +21,7 @@ async def _fake_completion(sequence, captured=None):
     return completion
 
 
-_VALID_PLAN = json.dumps(
-    {"title": "Build Thing", "summary": "one sentence", "steps": ["Step one", "Step two"]}
-)
+_VALID_PLAN = json.dumps({"title": "Build Thing", "summary": "one sentence", "steps": ["Step one", "Step two"]})
 
 
 @pytest.mark.asyncio

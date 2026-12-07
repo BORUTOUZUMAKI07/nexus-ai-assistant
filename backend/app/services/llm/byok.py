@@ -19,6 +19,7 @@ before. A broken BYOK lookup must never take a run down, and a *raised* meter
 bug is the only thing this layer lets surface (there is nothing to hide here --
 the raw key either decrypts or it does not).
 """
+
 from __future__ import annotations
 
 from contextvars import ContextVar, Token
@@ -41,13 +42,7 @@ def bind_byok_keys(keys: dict[str, str] | None) -> Token[dict[str, str]]:
     lowercases its argument) matches a row stored as ``"Groq"``. Normalising at
     the one write point keeps the read a plain dict lookup rather than a scan.
     """
-    return _byok_keys.set(
-        {
-            str(k).strip().lower(): v
-            for k, v in (keys or {}).items()
-            if k and v
-        }
-    )
+    return _byok_keys.set({str(k).strip().lower(): v for k, v in (keys or {}).items() if k and v})
 
 
 def reset_byok_keys(token: Token[dict[str, str]]) -> None:
@@ -115,9 +110,7 @@ async def load_user_byok_keys(session: Any, user_id: UUID | None) -> dict[str, s
         )
         rows = list(result.all())
     except Exception as exc:
-        logger.warning(
-            "byok_load_failed", user_id=str(user_id), error_type=type(exc).__name__
-        )
+        logger.warning("byok_load_failed", user_id=str(user_id), error_type=type(exc).__name__)
         return {}
 
     for row in rows:

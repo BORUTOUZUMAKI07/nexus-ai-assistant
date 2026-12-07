@@ -2,6 +2,7 @@
 Prompt Application Service.
 Owns prompt template and skill management use cases (SRP).
 """
+
 from uuid import UUID
 
 import structlog
@@ -29,9 +30,7 @@ _STARTER_TEMPLATES: tuple[dict[str, object], ...] = (
             "security issues and performance problems in that order, each with the "
             "line it applies to and a concrete fix."
         ),
-        "user_prompt_template": (
-            "Review this code for correctness, security and performance:\n\n```\n{{code}}\n```"
-        ),
+        "user_prompt_template": ("Review this code for correctness, security and performance:\n\n```\n{{code}}\n```"),
         "input_variables": ["code"],
     },
     {
@@ -42,8 +41,7 @@ _STARTER_TEMPLATES: tuple[dict[str, object], ...] = (
             "what is contested, what is unknown, and the sources behind each claim."
         ),
         "user_prompt_template": (
-            "Write a research brief on {{topic}}. Separate established findings from "
-            "open questions and cite sources."
+            "Write a research brief on {{topic}}. Separate established findings from open questions and cite sources."
         ),
         "input_variables": ["topic"],
     },
@@ -55,10 +53,7 @@ _STARTER_TEMPLATES: tuple[dict[str, object], ...] = (
             "evidence for it, then the cheapest experiment that would confirm or "
             "refute it."
         ),
-        "user_prompt_template": (
-            "Here is the error and the surrounding context. What is the root cause?\n\n"
-            "{{error}}"
-        ),
+        "user_prompt_template": ("Here is the error and the surrounding context. What is the root cause?\n\n{{error}}"),
         "input_variables": ["error"],
     },
     {
@@ -69,8 +64,7 @@ _STARTER_TEMPLATES: tuple[dict[str, object], ...] = (
             "analogies, trade-offs and failure modes front and centre."
         ),
         "user_prompt_template": (
-            "Explain {{topic}} to a staff engineer: the mental model, the trade-offs, "
-            "and where it breaks."
+            "Explain {{topic}} to a staff engineer: the mental model, the trade-offs, and where it breaks."
         ),
         "input_variables": ["topic"],
     },
@@ -86,9 +80,7 @@ class PromptService:
         self._repo = PromptRepository(session)
 
     async def list_templates(self, user_id: UUID, include_public: bool = True):
-        templates = await self._repo.get_templates(
-            user_id=user_id, include_public=include_public
-        )
+        templates = await self._repo.get_templates(user_id=user_id, include_public=include_public)
         # Emptiness is about the user's OWN library, not the listing. Another
         # account's public template makes the combined result non-empty while
         # this user still has nothing of their own, which is exactly the account
@@ -108,13 +100,9 @@ class PromptService:
         try:
             await self._repo.lock_library_seeding(user_id)
             if await self._repo.get_templates(user_id=user_id, include_public=False):
-                return await self._repo.get_templates(
-                    user_id=user_id, include_public=include_public
-                )
+                return await self._repo.get_templates(user_id=user_id, include_public=include_public)
             await self._repo.create_templates_atomic(user_id, list(_STARTER_TEMPLATES))
-            templates = await self._repo.get_templates(
-                user_id=user_id, include_public=include_public
-            )
+            templates = await self._repo.get_templates(user_id=user_id, include_public=include_public)
             logger.info("prompt_starters_seeded", user_id=str(user_id), count=len(templates))
         except Exception as exc:
             logger.warning("prompt_starter_seed_failed", error=type(exc).__name__)
@@ -123,13 +111,9 @@ class PromptService:
             # stale value is what a racing request returned in the concurrent run,
             # so a seeded library looked empty to the user who triggered it.
             try:
-                templates = await self._repo.get_templates(
-                    user_id=user_id, include_public=include_public
-                )
+                templates = await self._repo.get_templates(user_id=user_id, include_public=include_public)
             except Exception as read_exc:
-                logger.warning(
-                    "prompt_library_reread_failed", error=type(read_exc).__name__
-                )
+                logger.warning("prompt_library_reread_failed", error=type(read_exc).__name__)
         return templates
 
     async def create_template(self, user_id: UUID, template_in: PromptTemplateCreate):

@@ -44,9 +44,7 @@ def test_worktree_isolation_is_verified():
         errors="replace",
         timeout=180,
     )
-    assert result.returncode == 0, (
-        "worktree isolation check failed:\n" + result.stdout + result.stderr
-    )
+    assert result.returncode == 0, "worktree isolation check failed:\n" + result.stdout + result.stderr
     assert "verified" in result.stdout.lower()
 
 

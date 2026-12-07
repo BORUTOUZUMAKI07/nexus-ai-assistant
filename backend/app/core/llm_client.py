@@ -6,6 +6,7 @@ fallback chain, circuit breaker, bulkhead, BYOK per-attempt, and cost
 metering) instead of raw ``litellm.acompletion``. This keeps eval on the
 free tier and consistent with every other LLM call in the system.
 """
+
 from __future__ import annotations
 
 from typing import Any

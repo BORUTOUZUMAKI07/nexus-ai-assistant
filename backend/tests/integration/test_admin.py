@@ -1,4 +1,5 @@
 """Admin endpoints integration tests: user management, audit, health, evaluations."""
+
 import uuid
 from unittest.mock import AsyncMock
 
@@ -79,12 +80,8 @@ async def test_admin_audit_logs(client, admin_auth_headers, db_session, admin_us
 
 
 @pytest.mark.asyncio
-async def test_admin_system_status_healthy(
-    client, admin_auth_headers, monkeypatch
-):
-    monkeypatch.setattr(
-        admin_module, "check_database_health", AsyncMock(return_value=True)
-    )
+async def test_admin_system_status_healthy(client, admin_auth_headers, monkeypatch):
+    monkeypatch.setattr(admin_module, "check_database_health", AsyncMock(return_value=True))
     monkeypatch.setattr(admin_module.redis_client, "ping", AsyncMock(return_value=True))
 
     resp = await client.get("/api/v1/admin/system-status", headers=admin_auth_headers)
@@ -96,12 +93,8 @@ async def test_admin_system_status_healthy(
 
 
 @pytest.mark.asyncio
-async def test_admin_system_status_degrades_when_cache_down(
-    client, admin_auth_headers, monkeypatch
-):
-    monkeypatch.setattr(
-        admin_module, "check_database_health", AsyncMock(return_value=True)
-    )
+async def test_admin_system_status_degrades_when_cache_down(client, admin_auth_headers, monkeypatch):
+    monkeypatch.setattr(admin_module, "check_database_health", AsyncMock(return_value=True))
     monkeypatch.setattr(admin_module.redis_client, "ping", AsyncMock(return_value=False))
 
     resp = await client.get("/api/v1/admin/system-status", headers=admin_auth_headers)
@@ -147,9 +140,7 @@ async def test_admin_trace_routes_require_admin(client, user_auth_headers, path)
 
 
 @pytest.mark.asyncio
-async def test_trace_routes_read_real_evaluation_logs(
-    client, admin_auth_headers, db_session
-):
+async def test_trace_routes_read_real_evaluation_logs(client, admin_auth_headers, db_session):
     """RED: traces must come from evaluation_logs, not an unconditional 404."""
     for trace_id, cost in (("trace-a", 0.01), ("trace-b", 0.03)):
         db_session.add(
@@ -173,9 +164,7 @@ async def test_trace_routes_read_real_evaluation_logs(
         )
     await db_session.commit()
 
-    single = await client.get(
-        "/api/v1/admin/evaluation/traces/trace-a", headers=admin_auth_headers
-    )
+    single = await client.get("/api/v1/admin/evaluation/traces/trace-a", headers=admin_auth_headers)
     assert single.status_code == 200
     span = single.json()
     assert span["trace_id"] == "trace-a"
@@ -196,7 +185,5 @@ async def test_trace_routes_read_real_evaluation_logs(
     assert body["delta"]["cost_usd"] == 0.02
     assert body["delta"]["confidence"] == 0.3
 
-    missing = await client.get(
-        "/api/v1/admin/evaluation/traces/no-such-trace", headers=admin_auth_headers
-    )
+    missing = await client.get("/api/v1/admin/evaluation/traces/no-such-trace", headers=admin_auth_headers)
     assert missing.status_code == 404

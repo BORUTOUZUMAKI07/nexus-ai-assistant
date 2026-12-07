@@ -13,6 +13,7 @@ The gate is deliberately a *decision recorder* at the orchestrator level
 is recorded on the state so any upstream consumer (HITL, admin dashboards) can
 act on it.
 """
+
 from __future__ import annotations
 
 from statistics import mean
@@ -38,9 +39,7 @@ class ConfidenceService:
     """Composite confidence scoring + calibrated decision boundary."""
 
     def __init__(self, threshold: float | None = None) -> None:
-        self._default_threshold = (
-            threshold if threshold is not None else settings.CONFIDENCE_THRESHOLD
-        )
+        self._default_threshold = threshold if threshold is not None else settings.CONFIDENCE_THRESHOLD
 
     def score(
         self,
@@ -73,11 +72,7 @@ class ConfidenceService:
         grounding = _grounding_score(response_text, normalized["contents"])
         coverage = _clamp(mean(normalized["scores"]) if normalized["scores"] else 0.0)
         verbosity = _verbosity_score(response_text)
-        confidence = _clamp(
-            _GROUNDING_WEIGHT * grounding
-            + _COVERAGE_WEIGHT * coverage
-            + _VERBOSITY_WEIGHT * verbosity
-        )
+        confidence = _clamp(_GROUNDING_WEIGHT * grounding + _COVERAGE_WEIGHT * coverage + _VERBOSITY_WEIGHT * verbosity)
         return {
             "grounded": True,
             "grounding": round(grounding, 4),
@@ -86,9 +81,7 @@ class ConfidenceService:
             "confidence": round(confidence, 4),
         }
 
-    def calibrated_threshold(
-        self, samples: list[dict[str, Any]] | None = None
-    ) -> tuple[float, bool]:
+    def calibrated_threshold(self, samples: list[dict[str, Any]] | None = None) -> tuple[float, bool]:
         """
         Returns ``(threshold, calibrated)``.
 

@@ -1,6 +1,7 @@
 """
 Repository for File and Chunk domain operations.
 """
+
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -21,7 +22,9 @@ class FileRepository(BaseRepository[File]):
         result = await self.session.exec(statement)
         return result.first()
 
-    async def get_by_user(self, user_id: UUID, conversation_id: UUID | None = None, limit: int = 50, offset: int = 0) -> list[File]:
+    async def get_by_user(
+        self, user_id: UUID, conversation_id: UUID | None = None, limit: int = 50, offset: int = 0
+    ) -> list[File]:
         statement = select(File).where(File.user_id == user_id)
         if conversation_id:
             statement = statement.where(File.conversation_id == conversation_id)
@@ -56,7 +59,9 @@ class FileRepository(BaseRepository[File]):
         await self.session.refresh(db_file)
         return db_file
 
-    async def update_status(self, file_id: UUID, status: str, chunk_count: int | None = None, error_message: str | None = None) -> File | None:
+    async def update_status(
+        self, file_id: UUID, status: str, chunk_count: int | None = None, error_message: str | None = None
+    ) -> File | None:
         db_file = await self.get_by_id(file_id)
         if db_file:
             db_file.status = status
@@ -102,9 +107,7 @@ class FileRepository(BaseRepository[File]):
 
     async def delete_chunks_by_file(self, file_id: UUID) -> None:
         """Removes every chunk row for a file (idempotent re-ingest support)."""
-        await self.session.exec(
-            delete(FileChunk).where(FileChunk.file_id == file_id)
-        )
+        await self.session.exec(delete(FileChunk).where(FileChunk.file_id == file_id))
         await self.session.commit()
 
     async def delete_file(self, file_id: UUID, user_id: UUID) -> bool:
@@ -114,14 +117,10 @@ class FileRepository(BaseRepository[File]):
         # Delete associated chunks first. A single bulk DELETE removes parent
         # and child chunks in one statement (satisfies the self-referential
         # parent_chunk_id FK) before the file row is removed.
-        await self.session.exec(
-            delete(FileChunk).where(FileChunk.file_id == file_id)
-        )
+        await self.session.exec(delete(FileChunk).where(FileChunk.file_id == file_id))
         # FileMetadata rows carry a live FK to files.id — remove them too or
         # Postgres raises an IntegrityError on any file with metadata rows.
-        await self.session.exec(
-            delete(FileMetadata).where(FileMetadata.file_id == file_id)
-        )
+        await self.session.exec(delete(FileMetadata).where(FileMetadata.file_id == file_id))
         await self.session.delete(db_file)
         await self.session.commit()
         return True

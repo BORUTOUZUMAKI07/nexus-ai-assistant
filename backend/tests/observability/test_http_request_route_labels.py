@@ -9,6 +9,7 @@ anything that did not match a route is one constant ``unmatched`` series.
 These tests are deliberately about the *application's* call path: a helper in
 isolation would not catch a middleware that forgets to pass the scope.
 """
+
 from types import SimpleNamespace
 from typing import Any
 
@@ -106,9 +107,7 @@ def test_record_http_request_sends_only_bounded_otel_labels(monkeypatch):
     assert attrs, "the collector must forward HTTP samples to OTel"
     assert all(attribute["http.route"] == TEMPLATE for attribute in attrs)
     assert all(attribute["http.request.method"] == "GET" for attribute in attrs)
-    assert any(
-        attribute.get("http.response.status_class") == "5xx" for attribute in attrs
-    )
+    assert any(attribute.get("http.response.status_class") == "5xx" for attribute in attrs)
     assert UUID_A not in str(attrs)
     # The in-process keys stay stable: /metrics consumers and existing SLOs use
     # them, and an exact status code there is bounded by HTTP itself.
@@ -128,11 +127,7 @@ async def test_uuid_heavy_paths_collapse_to_one_route_series(monkeypatch):
         assert (await ac.get(f"/api/v1/conversations/{UUID_A}")).status_code == 200
         assert (await ac.get(f"/api/v1/conversations/{UUID_B}")).status_code == 200
 
-    requests = [
-        (value, attributes)
-        for name, value, attributes in records
-        if name == "nexus_requests_total"
-    ]
+    requests = [(value, attributes) for name, value, attributes in records if name == "nexus_requests_total"]
     assert len(requests) == 2
     assert sum(value for value, _attributes in requests) == 2
     assert {attributes["http.route"] for _value, attributes in requests} == {TEMPLATE}
@@ -150,11 +145,7 @@ async def test_unmatched_path_is_labelled_unmatched(monkeypatch):
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         assert (await ac.get(f"/api/v1/not-a-route/{UUID_A}")).status_code == 404
 
-    requests = [
-        attributes
-        for name, _value, attributes in records
-        if name == "nexus_requests_total"
-    ]
+    requests = [attributes for name, _value, attributes in records if name == "nexus_requests_total"]
     assert requests
     assert all(attributes["http.route"] == metrics_mod.UNMATCHED_ROUTE for attributes in requests)
     assert UUID_A not in str(requests)
@@ -171,14 +162,8 @@ async def test_raising_handler_still_records_a_5xx_sample(monkeypatch):
         with pytest.raises(RuntimeError, match="boom"):
             await ac.get("/api/v1/boom")
 
-    errors = [
-        attributes
-        for name, _value, attributes in records
-        if name == "nexus_errors_total"
-    ]
+    errors = [attributes for name, _value, attributes in records if name == "nexus_errors_total"]
     assert errors
-    assert all(
-        attributes.get("http.response.status_class") == "5xx" for attributes in errors
-    )
+    assert all(attributes.get("http.response.status_class") == "5xx" for attributes in errors)
     assert all(attributes.get("http.route") == "/api/v1/boom" for attributes in errors)
     assert collector._latencies["http_request"]

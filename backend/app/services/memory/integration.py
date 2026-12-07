@@ -15,6 +15,7 @@ mirror the same facts for durability, export and the settings API, but injecting
 both copies would duplicate context. If mem0 returns nothing the caller may ask
 for the canonical semantic slot as a fallback.
 """
+
 from __future__ import annotations
 
 from typing import Any, Iterable
@@ -282,8 +283,7 @@ async def learn_procedure_from_tools(
         return False
     conv_uuid = as_uuid(conversation_id)
     success = bool(results) and all(
-        str(r.get("status") or "success") not in {"error", "denied", "requires_approval"}
-        for r in results
+        str(r.get("status") or "success") not in {"error", "denied", "requires_approval"} for r in results
     )
     name = _procedure_name(task_type or "general", distinct)
     provenance = MemoryProvenance(
@@ -308,9 +308,7 @@ async def learn_procedure_from_tools(
                 )
                 if record is None:
                     return False
-            return await service.record_procedure_outcome(
-                user_uuid, name=name, success=success
-            )
+            return await service.record_procedure_outcome(user_uuid, name=name, success=success)
     except Exception as exc:
         logger.warning("canonical_procedure_write_failed", error=str(exc))
         count_fallback("canonical_procedure_write")

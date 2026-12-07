@@ -74,9 +74,7 @@ _SYSTEM_MEMBERS: dict[str, frozenset[str]] = {
             "forkpty",
         }
     ),
-    "shutil": frozenset(
-        {"rmtree", "move", "copy", "copy2", "copyfile", "copytree", "unpack_archive"}
-    ),
+    "shutil": frozenset({"rmtree", "move", "copy", "copy2", "copyfile", "copytree", "unpack_archive"}),
 }
 
 # Modules whose every use is a network effect, plus the effectful members of

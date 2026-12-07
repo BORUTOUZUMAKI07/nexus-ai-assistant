@@ -5,6 +5,7 @@ Implements the priority ladder:
   2. Firecrawl v2 Search API (secondary, when FIRECRAWL_API_KEY is configured)
   3. DuckDuckGo (zero-key resilient fallback)
 """
+
 import asyncio
 import ipaddress
 import socket
@@ -36,6 +37,7 @@ def _bounded_text(value: Any, limit: int) -> str:
     """Return a bounded string from untrusted provider output."""
     return value[:limit] if isinstance(value, str) else ""
 
+
 # Protected network ranges an SSRF-mitigated fetch must never connect to.
 _PRIVATE_NETS = [
     ipaddress.ip_network("0.0.0.0/8"),
@@ -49,11 +51,11 @@ _PRIVATE_NETS = [
     ipaddress.ip_network("198.18.0.0/15"),
     ipaddress.ip_network("224.0.0.0/4"),
     ipaddress.ip_network("240.0.0.0/4"),
-    ipaddress.ip_network("::/128"),       # unspecified
-    ipaddress.ip_network("::1/128"),      # loopback
-    ipaddress.ip_network("fc00::/7"),     # unique local
-    ipaddress.ip_network("fe80::/10"),    # link-local
-    ipaddress.ip_network("ff00::/8"),     # multicast
+    ipaddress.ip_network("::/128"),  # unspecified
+    ipaddress.ip_network("::1/128"),  # loopback
+    ipaddress.ip_network("fc00::/7"),  # unique local
+    ipaddress.ip_network("fe80::/10"),  # link-local
+    ipaddress.ip_network("ff00::/8"),  # multicast
 ]
 _SSRF_BLOCKED_HOSTS = {"localhost", "localhost.localdomain", "metadata.google.internal"}
 
@@ -107,7 +109,9 @@ async def _validate_public_url(url: str) -> str:
     return url
 
 
-async def _fetch_with_ssrf_guard(url: str, *, timeout: float = 10.0, max_bytes: int = 1_500_000) -> tuple[int, str, bytes]:
+async def _fetch_with_ssrf_guard(
+    url: str, *, timeout: float = 10.0, max_bytes: int = 1_500_000
+) -> tuple[int, str, bytes]:
     """
     Fetches ``url`` while re-validating every redirect against the SSRF guard.
     Returns (status_code, final_url, body).
@@ -143,9 +147,7 @@ class WebSearchService:
         firecrawl_key: str | None = None,
     ):
         self.tavily_key = tavily_key if tavily_key is not None else settings.TAVILY_API_KEY
-        self.firecrawl_key = (
-            firecrawl_key if firecrawl_key is not None else settings.FIRECRAWL_API_KEY
-        )
+        self.firecrawl_key = firecrawl_key if firecrawl_key is not None else settings.FIRECRAWL_API_KEY
 
     async def search(self, query: str, max_results: int = 5) -> list[dict[str, Any]]:
         """
@@ -243,15 +245,17 @@ class WebSearchService:
         for item in search_res.get("data", [])[:max_results]:
             markdown = _bounded_text(item.get("markdown"), SEARCH_CONTENT_LIMIT)
             snippet = _bounded_text(item.get("description"), SEARCH_SNIPPET_LIMIT) or markdown[:300]
-            results.append(mark_requires_scraping(
-                {
-                    "title": _bounded_text(item.get("title"), SEARCH_TITLE_LIMIT),
-                    "url": _bounded_text(item.get("url"), SEARCH_URL_LIMIT),
-                    "snippet": snippet,
-                    "content": markdown,
-                },
-                "firecrawl_markdown_may_be_extract",
-            ))
+            results.append(
+                mark_requires_scraping(
+                    {
+                        "title": _bounded_text(item.get("title"), SEARCH_TITLE_LIMIT),
+                        "url": _bounded_text(item.get("url"), SEARCH_URL_LIMIT),
+                        "snippet": snippet,
+                        "content": markdown,
+                    },
+                    "firecrawl_markdown_may_be_extract",
+                )
+            )
         return results
 
     async def _search_duckduckgo(self, query: str, max_results: int, retries: int = 3) -> list[dict[str, Any]]:
@@ -292,10 +296,17 @@ class WebSearchService:
                     for r in raw_results
                 ]
             except DDGSException as exc:
-                logger.warning("duckduckgo_blocked_retrying", query_length=len(query), attempt=attempt, error_type=type(exc).__name__)
+                logger.warning(
+                    "duckduckgo_blocked_retrying",
+                    query_length=len(query),
+                    attempt=attempt,
+                    error_type=type(exc).__name__,
+                )
                 await asyncio.sleep(attempt)
             except Exception as exc:
-                logger.warning("duckduckgo_error_retrying", query_length=len(query), attempt=attempt, error_type=type(exc).__name__)
+                logger.warning(
+                    "duckduckgo_error_retrying", query_length=len(query), attempt=attempt, error_type=type(exc).__name__
+                )
                 await asyncio.sleep(attempt)
         return []
 
@@ -322,9 +333,7 @@ class WebSearchService:
 
                 app = FirecrawlApp(api_key=self.firecrawl_key)
                 # SDK v1: keyword args, not params dict. Blocking SDK → run off-loop.
-                scrape_res = await asyncio.to_thread(
-                    app.scrape_url, url, formats=["markdown"]
-                )
+                scrape_res = await asyncio.to_thread(app.scrape_url, url, formats=["markdown"])
                 if hasattr(scrape_res, "markdown"):
                     markdown_content = scrape_res.markdown or ""
                     metadata = getattr(scrape_res, "metadata", None)

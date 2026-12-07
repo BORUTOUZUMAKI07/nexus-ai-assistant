@@ -6,6 +6,7 @@ were assumed globally unique; a canonical store cannot carry that assumption
 into a public API. There is deliberately no method here that fetches a memory
 by id alone.
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -88,9 +89,7 @@ class MemoryRepository:
         return item
 
     # ── episodes ──────────────────────────────────────────────────────────────
-    async def get_episode_by_key(
-        self, user_id: UUID, idempotency_key: str
-    ) -> MemoryEpisode | None:
+    async def get_episode_by_key(self, user_id: UUID, idempotency_key: str) -> MemoryEpisode | None:
         result = await self.session.exec(
             select(MemoryEpisode).where(
                 MemoryEpisode.user_id == user_id,
@@ -139,9 +138,7 @@ class MemoryRepository:
         return episode
 
     # ── procedures ────────────────────────────────────────────────────────────
-    async def get_procedure_by_key(
-        self, user_id: UUID, idempotency_key: str
-    ) -> MemoryProcedure | None:
+    async def get_procedure_by_key(self, user_id: UUID, idempotency_key: str) -> MemoryProcedure | None:
         result = await self.session.exec(
             select(MemoryProcedure).where(
                 MemoryProcedure.user_id == user_id,
@@ -191,9 +188,7 @@ class MemoryRepository:
         return procedure
 
     # ── working memory ────────────────────────────────────────────────────────
-    async def get_working_set(
-        self, user_id: UUID, conversation_id: UUID
-    ) -> MemoryWorkingSet | None:
+    async def get_working_set(self, user_id: UUID, conversation_id: UUID) -> MemoryWorkingSet | None:
         result = await self.session.exec(
             select(MemoryWorkingSet).where(
                 MemoryWorkingSet.user_id == user_id,
@@ -275,9 +270,7 @@ class MemoryRepository:
         return edge
 
     # ── outbox + audit ────────────────────────────────────────────────────────
-    async def get_outbox_by_key(
-        self, user_id: UUID, idempotency_key: str
-    ) -> MemoryWriteOutbox | None:
+    async def get_outbox_by_key(self, user_id: UUID, idempotency_key: str) -> MemoryWriteOutbox | None:
         result = await self.session.exec(
             select(MemoryWriteOutbox).where(
                 MemoryWriteOutbox.user_id == user_id,
@@ -345,9 +338,7 @@ class MemoryRepository:
         await self.session.refresh(row)
         return row
 
-    async def list_audit(
-        self, user_id: UUID, *, limit: int = 50, offset: int = 0
-    ) -> list[MemoryAuditLog]:
+    async def list_audit(self, user_id: UUID, *, limit: int = 50, offset: int = 0) -> list[MemoryAuditLog]:
         statement = (
             select(MemoryAuditLog)
             .where(MemoryAuditLog.user_id == user_id)
@@ -366,10 +357,7 @@ class MemoryRepository:
         models: tuple[type[Any], ...] = (MemoryItem, MemoryEpisode, MemoryProcedure)
         for model in models:
             statement = (
-                select(model)
-                .where(model.status == "active")
-                .order_by(model.updated_at.asc())
-                .limit(batch_limit)
+                select(model).where(model.status == "active").order_by(model.updated_at.asc()).limit(batch_limit)
             )
             result = await self.session.exec(statement)
             for row in result.all():
@@ -412,9 +400,7 @@ class MemoryRepository:
         model = _MODEL_BY_KIND.get(kind)
         if model is None:
             return False
-        result = await self.session.exec(
-            select(model).where(model.user_id == user_id, model.id == memory_id)
-        )
+        result = await self.session.exec(select(model).where(model.user_id == user_id, model.id == memory_id))
         row = result.first()
         if row is None:
             return False
@@ -428,9 +414,7 @@ class MemoryRepository:
         model = _MODEL_BY_KIND.get(kind)
         if model is None:
             return False
-        result = await self.session.exec(
-            select(model).where(model.user_id == user_id, model.id == memory_id)
-        )
+        result = await self.session.exec(select(model).where(model.user_id == user_id, model.id == memory_id))
         row = result.first()
         if row is None:
             return False
@@ -451,9 +435,7 @@ class MemoryRepository:
             MemoryItem,
         ):
             count = (
-                await self.session.exec(
-                    select(func.count()).select_from(model).where(model.user_id == user_id)
-                )
+                await self.session.exec(select(func.count()).select_from(model).where(model.user_id == user_id))
             ).one()
             await self.session.exec(delete(model).where(model.user_id == user_id))
             deleted += int(count or 0)

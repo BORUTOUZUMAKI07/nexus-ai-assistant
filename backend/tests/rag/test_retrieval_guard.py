@@ -1,6 +1,7 @@
 """
 Unit tests for CRAG-style corrective retrieval (retreiver-grader + re-retrieve).
 """
+
 import uuid
 
 import pytest
@@ -58,8 +59,11 @@ async def test_relevant_grade_is_never_requeried():
     citations = [_citation(0.8)]
 
     result = await guard.correct_retrieval(
-        query="q", user_id=uuid.uuid4(), citations=citations,
-        verdict=VERDICT_RELEVANT, rag=rag,
+        query="q",
+        user_id=uuid.uuid4(),
+        citations=citations,
+        verdict=VERDICT_RELEVANT,
+        rag=rag,
     )
     assert result["action"] == "none"
     assert rag.calls == []
@@ -74,8 +78,11 @@ async def test_insufficient_grade_re_retrieves_and_upgrades_to_relevant():
     guard = RetrievalGuardService(rewriter=FakeRewriter(["refined query"]), max_revisions=1)
 
     result = await guard.correct_retrieval(
-        query="original query", user_id=uuid.uuid4(), citations=weak,
-        verdict=VERDICT_INSUFFICIENT, rag=rag,
+        query="original query",
+        user_id=uuid.uuid4(),
+        citations=weak,
+        verdict=VERDICT_INSUFFICIENT,
+        rag=rag,
     )
     assert result["action"] == "re-retrieved"
     assert result["verdict"] == VERDICT_RELEVANT
@@ -93,8 +100,11 @@ async def test_insufficient_grade_with_no_improvement_keeps_original():
     guard = RetrievalGuardService(rewriter=FakeRewriter(["refined query"]), max_revisions=1)
 
     result = await guard.correct_retrieval(
-        query="q", user_id=uuid.uuid4(), citations=weak,
-        verdict=VERDICT_INSUFFICIENT, rag=rag,
+        query="q",
+        user_id=uuid.uuid4(),
+        citations=weak,
+        verdict=VERDICT_INSUFFICIENT,
+        rag=rag,
     )
     assert result["action"] == "none"
     assert result["verdict"] == VERDICT_INSUFFICIENT
@@ -110,8 +120,11 @@ async def test_revision_budget_is_bounded():
     guard = RetrievalGuardService(rewriter=FakeRewriter(["v1", "v2", "v3"]), max_revisions=2)
 
     result = await guard.correct_retrieval(
-        query="q", user_id=uuid.uuid4(), citations=weak,
-        verdict=VERDICT_INSUFFICIENT, rag=rag,
+        query="q",
+        user_id=uuid.uuid4(),
+        citations=weak,
+        verdict=VERDICT_INSUFFICIENT,
+        rag=rag,
     )
     # A strictly-better-but-still-weak result only consumes a single revision;
     # with max_revisions=2 at most 2 corrective queries run.
@@ -124,8 +137,11 @@ async def test_unrelated_without_citations_is_noop():
     rag = FakeRAG()
     guard = RetrievalGuardService(rewriter=FakeRewriter(["v"]), max_revisions=1)
     result = await guard.correct_retrieval(
-        query="q", user_id=uuid.uuid4(), citations=[],
-        verdict=VERDICT_UNRELATED, rag=rag,
+        query="q",
+        user_id=uuid.uuid4(),
+        citations=[],
+        verdict=VERDICT_UNRELATED,
+        rag=rag,
     )
     assert result["action"] == "none"
     assert rag.calls == []
@@ -139,8 +155,10 @@ async def test_rag_failure_falls_back_fail_open():
 
     guard = RetrievalGuardService(rewriter=FakeRewriter(["v"]), max_revisions=1)
     result = await guard.correct_retrieval(
-        query="q", user_id=uuid.uuid4(),
-        citations=[_citation(0.2)], verdict=VERDICT_INSUFFICIENT,
+        query="q",
+        user_id=uuid.uuid4(),
+        citations=[_citation(0.2)],
+        verdict=VERDICT_INSUFFICIENT,
         rag=BrokenRAG(),
     )
     assert result["action"] == "none"

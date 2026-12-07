@@ -1,6 +1,7 @@
 """
 Pydantic Schemas for Conversation Domain (Pydantic V2 Standard).
 """
+
 import uuid
 from datetime import datetime
 from typing import Any

@@ -1,6 +1,7 @@
 """
 Unit tests for deterministic canary/shadow experiment bucketing.
 """
+
 from backend.app.services.experiments.service import (
     ExperimentService,
     bucketed_variant,

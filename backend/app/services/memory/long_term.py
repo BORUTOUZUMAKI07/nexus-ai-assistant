@@ -11,6 +11,7 @@ Wraps mem0's AsyncMemoryClient to provide:
 
 Reference: https://docs.mem0.ai/open-source/python-client
 """
+
 from __future__ import annotations
 
 import os
@@ -276,9 +277,7 @@ class LongTermMemoryService:
         collected: list[dict[str, Any]] = []
         try:
             while True:
-                data = await self._client.get_all(
-                    filters={"user_id": uid}, page=page, page_size=limit
-                )
+                data = await self._client.get_all(filters={"user_id": uid}, page=page, page_size=limit)
                 if isinstance(data, dict):
                     results = data.get("results", [])
                     next_page = data.get("next")
@@ -427,20 +426,12 @@ class LongTermMemoryService:
         if not memories:
             return "", []
 
-        memory_lines = [
-            f"- {m.get('memory', m.get('text', ''))}"
-            for m in memories
-            if m.get("memory") or m.get("text")
-        ]
+        memory_lines = [f"- {m.get('memory', m.get('text', ''))}" for m in memories if m.get("memory") or m.get("text")]
 
         if not memory_lines:
             return "", []
 
-        block = (
-            "### Relevant User Context (from previous conversations):\n"
-            + "\n".join(memory_lines)
-            + "\n"
-        )
+        block = "### Relevant User Context (from previous conversations):\n" + "\n".join(memory_lines) + "\n"
         return block, memories
 
     async def build_memory_context_block(

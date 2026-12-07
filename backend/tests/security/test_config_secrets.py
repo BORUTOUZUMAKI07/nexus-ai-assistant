@@ -8,6 +8,7 @@ of the example file, so copying the example to ``.env`` and flipping only
 ``ENVIRONMENT=production`` shipped an app signing JWTs with a key that is
 public in this repository.
 """
+
 from pathlib import Path
 
 import pytest
@@ -91,13 +92,9 @@ def test_production_rejects_plaintext_redis_to_a_remote_host():
 
 def test_production_accepts_tls_redis_and_the_local_loopback():
     assert (
-        _production_settings(REDIS_URL="rediss://cache.internal:6379/0").REDIS_URL
-        == "rediss://cache.internal:6379/0"
+        _production_settings(REDIS_URL="rediss://cache.internal:6379/0").REDIS_URL == "rediss://cache.internal:6379/0"
     )
-    assert (
-        _production_settings(REDIS_URL="redis://localhost:6379/0").REDIS_URL
-        == "redis://localhost:6379/0"
-    )
+    assert _production_settings(REDIS_URL="redis://localhost:6379/0").REDIS_URL == "redis://localhost:6379/0"
 
 
 def test_jwt_secret_falls_back_to_secret_key():

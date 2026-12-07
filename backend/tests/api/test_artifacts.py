@@ -8,6 +8,7 @@ Covered:
   * owner-scoped CRUD routes via ASGI overrides (IDOR 404s included)
   * the 200_000-char cap enforcing a 422
 """
+
 import uuid
 
 import pytest
@@ -28,6 +29,7 @@ def _make_user() -> object:
 # ─────────────────────────────────────────────────────────────────────
 # Service
 # ─────────────────────────────────────────────────────────────────────
+
 
 @pytest.mark.asyncio
 async def test_create_artifact():
@@ -50,9 +52,7 @@ async def test_add_version_snapshots_previous_content():
     artifact = await service.create(user_id, ArtifactCreate(title="v1 doc", content="ORIGINAL"))
     original_id = artifact.id
 
-    bumped = await service.add_version(
-        original_id, user_id, ArtifactVersionCreate(content="UPDATED v2")
-    )
+    bumped = await service.add_version(original_id, user_id, ArtifactVersionCreate(content="UPDATED v2"))
     assert bumped.version == 2
     assert bumped.content == "UPDATED v2"
 
@@ -67,9 +67,7 @@ async def test_get_respects_owner_scope():
     fake = FakeSession()
     owner = uuid.uuid4()
     stranger = uuid.uuid4()
-    artifact = Artifact(
-        user_id=owner, title="P", language="markdown", mime_type="text/plain", content="x", version=1
-    )
+    artifact = Artifact(user_id=owner, title="P", language="markdown", mime_type="text/plain", content="x", version=1)
     fake.seed(Artifact, [artifact])
 
     assert (await ArtifactService(fake).get(artifact.id, owner)).id == artifact.id
@@ -81,9 +79,7 @@ async def test_get_respects_owner_scope():
 async def test_delete_removes_artifact_and_versions():
     fake = FakeSession()
     user_id = uuid.uuid4()
-    artifact = Artifact(
-        user_id=user_id, title="P", language="markdown", mime_type="text/plain", content="x", version=2
-    )
+    artifact = Artifact(user_id=user_id, title="P", language="markdown", mime_type="text/plain", content="x", version=2)
     fake.seed(Artifact, [artifact])
     fake.seed(ArtifactVersion, [ArtifactVersion(artifact_id=artifact.id, version=1, title="P", content="old")])
 
@@ -96,9 +92,7 @@ async def test_delete_removes_artifact_and_versions():
 async def test_delete_foreign_artifact_404():
     fake = FakeSession()
     owner = uuid.uuid4()
-    artifact = Artifact(
-        user_id=owner, title="P", language="markdown", mime_type="text/plain", content="x"
-    )
+    artifact = Artifact(user_id=owner, title="P", language="markdown", mime_type="text/plain", content="x")
     fake.seed(Artifact, [artifact])
     with pytest.raises(ResourceNotFoundError):
         await ArtifactService(fake).delete(artifact.id, uuid.uuid4())
@@ -107,6 +101,7 @@ async def test_delete_foreign_artifact_404():
 # ─────────────────────────────────────────────────────────────────────
 # API routes (ASGI overrides)
 # ─────────────────────────────────────────────────────────────────────
+
 
 def _apply_overrides(fake: FakeSession, user):
     from backend.app.services.conversations.service import ConversationService
@@ -161,14 +156,10 @@ async def test_version_cycle_via_api():
 
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            created = await client.post(
-                "/api/v1/artifacts", json={"title": "Doc", "content": "REV 1"}
-            )
+            created = await client.post("/api/v1/artifacts", json={"title": "Doc", "content": "REV 1"})
             artifact_id = created.json()["id"]
 
-            bumped = await client.post(
-                f"/api/v1/artifacts/{artifact_id}/versions", json={"content": "REV 2"}
-            )
+            bumped = await client.post(f"/api/v1/artifacts/{artifact_id}/versions", json={"content": "REV 2"})
             assert bumped.status_code == 200
             assert bumped.json()["version"] == 2
             assert bumped.json()["content"] == "REV 2"
@@ -227,9 +218,7 @@ async def test_artifact_content_cap_enforced_422():
 
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.post(
-                "/api/v1/artifacts", json={"title": "Too big", "content": "x" * 200_001}
-            )
+            resp = await client.post("/api/v1/artifacts", json={"title": "Too big", "content": "x" * 200_001})
             assert resp.status_code == 422
     finally:
         app.dependency_overrides.clear()

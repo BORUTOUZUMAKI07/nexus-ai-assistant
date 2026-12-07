@@ -7,6 +7,7 @@ Every delivery is recorded in ``webhook_deliveries`` and signed with
 can verify authenticity. Delivery is best-effort with bounded retries
 (``WEBHOOK_MAX_ATTEMPTS``); failures are surfaced via endpoints/redeliver.
 """
+
 import asyncio
 import hashlib
 import hmac
@@ -46,23 +47,14 @@ def _encode_webhook_body(body: dict) -> bytes:
 def _is_forbidden_host(host: str) -> bool:
     """True when a hostname is a literal private/reserved address or a blocked name."""
     hostname = host.rstrip(".").lower()
-    if (
-        hostname in _SSRF_BLOCKED_HOSTS
-        or hostname.endswith(".local")
-        or hostname.endswith(".internal")
-    ):
+    if hostname in _SSRF_BLOCKED_HOSTS or hostname.endswith(".local") or hostname.endswith(".internal"):
         return True
     try:
         ip = ipaddress.ip_address(hostname)
     except ValueError:
         return False
     return (
-        not ip.is_global
-        or _is_reserved_ip(ip)
-        or ip.is_loopback
-        or ip.is_link_local
-        or ip.is_reserved
-        or ip.is_private
+        not ip.is_global or _is_reserved_ip(ip) or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_private
     )
 
 
@@ -103,13 +95,7 @@ async def _ensure_public_webhook_url(url: str) -> str:
             addr = ipaddress.ip_address(sockaddr[0])
         except ValueError:
             continue
-        if (
-            not addr.is_global
-            or _is_reserved_ip(addr)
-            or addr.is_loopback
-            or addr.is_link_local
-            or addr.is_reserved
-        ):
+        if not addr.is_global or _is_reserved_ip(addr) or addr.is_loopback or addr.is_link_local or addr.is_reserved:
             raise ValueError("Webhook URL resolves to a private/internal address.")
     return url
 
@@ -148,16 +134,12 @@ class WebhookService:
         return endpoint
 
     async def list_for_user(self, user_id: UUID) -> list[WebhookEndpoint]:
-        res = await self.session.exec(
-            select(WebhookEndpoint).where(WebhookEndpoint.user_id == user_id)
-        )
+        res = await self.session.exec(select(WebhookEndpoint).where(WebhookEndpoint.user_id == user_id))
         return list(res.all())
 
     async def _owned_endpoint(self, user_id: UUID, endpoint_id: UUID) -> WebhookEndpoint | None:
         res = await self.session.exec(
-            select(WebhookEndpoint).where(
-                WebhookEndpoint.id == endpoint_id, WebhookEndpoint.user_id == user_id
-            )
+            select(WebhookEndpoint).where(WebhookEndpoint.id == endpoint_id, WebhookEndpoint.user_id == user_id)
         )
         return res.first()
 
@@ -192,12 +174,14 @@ class WebhookService:
     # ── Delivery ──────────────────────────────────────────────────────────────
     async def dispatch_event(self, event: str, payload: dict, user_id: UUID) -> int:
         """Deliver ``event`` to every active matching endpoint. Returns delivery count."""
-        endpoints = (await self.session.exec(
-            select(WebhookEndpoint).where(
-                WebhookEndpoint.user_id == user_id,
-                WebhookEndpoint.is_active == True,  # noqa: E712
+        endpoints = (
+            await self.session.exec(
+                select(WebhookEndpoint).where(
+                    WebhookEndpoint.user_id == user_id,
+                    WebhookEndpoint.is_active == True,  # noqa: E712
+                )
             )
-        )).all()
+        ).all()
         count = 0
         for endpoint in endpoints:
             if event in (endpoint.events or []) or "*" in (endpoint.events or []):
@@ -207,7 +191,8 @@ class WebhookService:
 
     async def redeliver(self, user_id: UUID, delivery_id: UUID) -> WebhookDelivery | None:
         res = await self.session.exec(
-            select(WebhookDelivery).join(WebhookEndpoint, WebhookEndpoint.id == WebhookDelivery.endpoint_id)
+            select(WebhookDelivery)
+            .join(WebhookEndpoint, WebhookEndpoint.id == WebhookDelivery.endpoint_id)
             .where(
                 WebhookDelivery.id == delivery_id,
                 WebhookEndpoint.user_id == user_id,
@@ -277,15 +262,11 @@ class WebhookService:
             # Send the exact bytes that were signed. ``json=payload`` would let
             # httpx re-serialize compactly and every receiver's HMAC check would
             # fail against the body it actually received (P0 #11).
-            resp = await client.post(
-                url, content=_encode_webhook_body(payload), headers=headers
-            )
+            resp = await client.post(url, content=_encode_webhook_body(payload), headers=headers)
             return resp.status_code
 
 
-async def retry_failed_deliveries(
-    session: AsyncSession, max_attempts: int | None = None
-) -> int:
+async def retry_failed_deliveries(session: AsyncSession, max_attempts: int | None = None) -> int:
     """Re-attempt failed deliveries up to WEBHOOK_MAX_ATTEMPTS. Returns retried count."""
     limit = max_attempts if max_attempts is not None else settings.WEBHOOK_MAX_ATTEMPTS
     service = WebhookService(session)

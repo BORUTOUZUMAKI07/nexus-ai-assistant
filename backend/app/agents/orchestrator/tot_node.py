@@ -12,6 +12,7 @@ the ToT output instead of the user's turn. The result is carried in state
 (``tot_synthesis`` / ``tot_candidates``) and offered to the synthesizer as
 guidance, so the user's request stays the query.
 """
+
 from typing import Any
 
 import structlog
@@ -64,7 +65,7 @@ async def tree_of_thoughts_node(state: AgentState) -> dict[str, Any]:
             {
                 "role": "user",
                 "content": f"User Problem:\n{user_query}\n\nCandidate Approaches:\n"
-                + "\n\n".join(f"Candidate {i+1}:\n{app}" for i, app in enumerate(approaches)),
+                + "\n\n".join(f"Candidate {i + 1}:\n{app}" for i, app in enumerate(approaches)),
             },
         ]
 

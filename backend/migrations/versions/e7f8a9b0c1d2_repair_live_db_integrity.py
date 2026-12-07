@@ -21,12 +21,13 @@ This revision is intentionally narrow: it deletes only that one orphan row,
 validates the seven already-existing constraints, and adds the role CHECK.
 It does not attempt a general backfill or touch any other data.
 """
+
 from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = 'e7f8a9b0c1d2'
-down_revision: Union[str, None] = 'z1a2b3c4d5e6'
+revision: str = "e7f8a9b0c1d2"
+down_revision: Union[str, None] = "z1a2b3c4d5e6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -44,31 +45,13 @@ def upgrade() -> None:
 
     # 2. Promote the seven legacy FKs from NOT VALID to validated. Existing
     #    rows were checked individually and are clean after the delete above.
-    op.execute(
-        "ALTER TABLE conversation_branches "
-        "VALIDATE CONSTRAINT conversation_branches_conversation_id_fkey"
-    )
-    op.execute(
-        "ALTER TABLE conversation_branches "
-        "VALIDATE CONSTRAINT conversation_branches_fork_message_id_fkey"
-    )
-    op.execute(
-        "ALTER TABLE file_chunks "
-        "VALIDATE CONSTRAINT file_chunks_parent_chunk_id_fkey"
-    )
-    op.execute(
-        "ALTER TABLE files VALIDATE CONSTRAINT files_conversation_id_fkey"
-    )
-    op.execute(
-        "ALTER TABLE messages VALIDATE CONSTRAINT messages_parent_message_id_fkey"
-    )
-    op.execute(
-        "ALTER TABLE prompt_versions "
-        "VALIDATE CONSTRAINT prompt_versions_created_by_fkey"
-    )
-    op.execute(
-        "ALTER TABLE tool_calls VALIDATE CONSTRAINT tool_calls_conversation_id_fkey"
-    )
+    op.execute("ALTER TABLE conversation_branches VALIDATE CONSTRAINT conversation_branches_conversation_id_fkey")
+    op.execute("ALTER TABLE conversation_branches VALIDATE CONSTRAINT conversation_branches_fork_message_id_fkey")
+    op.execute("ALTER TABLE file_chunks VALIDATE CONSTRAINT file_chunks_parent_chunk_id_fkey")
+    op.execute("ALTER TABLE files VALIDATE CONSTRAINT files_conversation_id_fkey")
+    op.execute("ALTER TABLE messages VALIDATE CONSTRAINT messages_parent_message_id_fkey")
+    op.execute("ALTER TABLE prompt_versions VALIDATE CONSTRAINT prompt_versions_created_by_fkey")
+    op.execute("ALTER TABLE tool_calls VALIDATE CONSTRAINT tool_calls_conversation_id_fkey")
 
     # 3. Match the database to the role set OrganizationService can write.
     op.execute("""

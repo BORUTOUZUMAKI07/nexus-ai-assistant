@@ -3,6 +3,7 @@ Critic Subagent.
 Evaluates agent outputs against task contracts, criteria rubrics,
 and checks for factual inconsistencies or logical errors.
 """
+
 import re
 from typing import Any
 

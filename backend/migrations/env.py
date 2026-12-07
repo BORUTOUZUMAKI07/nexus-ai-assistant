@@ -3,6 +3,7 @@
 Alembic environment configuration for Nexus AI Assistant database migrations.
 Uses async engine for SQLModel + asyncpg compatibility.
 """
+
 import asyncio
 import os
 import sys
@@ -91,6 +92,7 @@ def assert_migration_target_allowed(url: str) -> None:
         return
 
     raise RuntimeError(migration_target_refusal(target, command))
+
 
 # Shared pgbouncer-safe asyncpg settings: the hosted Postgres (Supabase)
 # transaction-mode pooler conflicts with asyncpg's prepared-statement cache
@@ -181,10 +183,7 @@ def include_object(
 
 def get_database_url() -> str:
     load_dotenv()
-    return os.getenv(
-        "DATABASE_URL",
-        "postgresql+asyncpg://nexus:nexus@localhost:5432/nexus_dev"
-    )
+    return os.getenv("DATABASE_URL", "postgresql+asyncpg://nexus:nexus@localhost:5432/nexus_dev")
 
 
 def run_migrations_offline() -> None:

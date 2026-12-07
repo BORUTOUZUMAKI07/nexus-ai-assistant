@@ -8,6 +8,7 @@ equality / ``in_`` / ``ilike`` / and/or composition, ``add``, ``delete``,
 are not practical to decompile (e.g. ``select(Organization, Role).join(...)``).
 This mirrors the existing repo style (``test_elicitation.py``'s FakeRepo).
 """
+
 import operator as _pyop
 from datetime import UTC, datetime
 from typing import Any
@@ -330,11 +331,7 @@ class FakeRunSession:
 
     def add(self, obj: Any) -> None:
         self.added.append(obj)
-        table = (
-            self.store.runs
-            if isinstance(obj, AgentRun)
-            else self.store.events
-        )
+        table = self.store.runs if isinstance(obj, AgentRun) else self.store.events
         for i, existing in enumerate(table):
             if existing.id == obj.id:
                 table[i] = obj

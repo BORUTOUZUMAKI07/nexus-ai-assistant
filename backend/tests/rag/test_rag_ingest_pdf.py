@@ -1,4 +1,5 @@
 """RAG ingestion text-extraction tests (PDF / binary-safety)."""
+
 from pathlib import Path
 
 from backend.app.services.rag.ingest import IngestionService

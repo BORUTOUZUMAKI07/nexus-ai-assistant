@@ -8,6 +8,7 @@ Citation & Context Generation.
 Route handlers depend on this abstraction, never directly on retrieval,
 reranker, rewriter, or citation singletons (DIP).
 """
+
 from typing import Any
 from uuid import UUID
 

@@ -63,9 +63,7 @@ def planner_failure_fallback(state: dict[str, Any], error: NodeError) -> Command
     return Command(update=update, goto=route_after_planner({**state, **update}))
 
 
-def subagent_dispatcher_failure_fallback(
-    state: dict[str, Any], error: NodeError
-) -> Command:
+def subagent_dispatcher_failure_fallback(state: dict[str, Any], error: NodeError) -> Command:
     """Continue a turn whose researcher/coder raised out of the dispatcher.
 
     Neither subagent has an outer exception boundary, so one provider or scraper

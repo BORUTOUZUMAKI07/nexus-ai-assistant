@@ -16,6 +16,7 @@ The graph test compiles a one-node graph around the *real* ``tool_node`` with a
 real ``interrupt()`` and a ``MemorySaver``, because §9.15: a test that exercises
 the piece directly cannot tell you the caller accepts it.
 """
+
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -46,9 +47,7 @@ def test_requires_approval_truth_table():
     net, net_reason = tool_gateway.requires_approval("execute_python", {"code": NETWORKED})
     assert net is True and "network" in (net_reason or "")
     # A declared ceiling over the default 20s also asks.
-    slow, slow_reason = tool_gateway.requires_approval(
-        "execute_python", {"code": BENIGN, "timeout_seconds": 120}
-    )
+    slow, slow_reason = tool_gateway.requires_approval("execute_python", {"code": BENIGN, "timeout_seconds": 120})
     assert slow is True and "20 seconds" in (slow_reason or "")
     # An unknown tool keeps the old conservative default.
     unknown, _ = tool_gateway.requires_approval("terminal_command", {})
@@ -66,9 +65,7 @@ async def test_execute_tool_refuses_unapproved_flagged_code(monkeypatch):
 
     monkeypatch.setattr(tool_gateway, "_dispatch", _dispatch_should_not_run)
 
-    result = await tool_gateway.execute_tool(
-        "execute_python", {"code": RISKY}, user_id=uuid4(), is_user_approved=False
-    )
+    result = await tool_gateway.execute_tool("execute_python", {"code": RISKY}, user_id=uuid4(), is_user_approved=False)
     assert result["status"] == "requires_approval"
     assert result["arguments"] == {"code": RISKY}
 
@@ -114,13 +111,15 @@ async def test_dispatcher_queues_flagged_code_for_tool_node(monkeypatch):
 
     monkeypatch.setattr(nodes.coder_subagent, "execute", _fake_coder)
 
-    out = await nodes.subagent_dispatcher_node({
-        "subagent_dispatches": ["coder"],
-        "messages": [SimpleNamespace(content="echo hello")],
-        "mode": "normal",
-        "subagent_outputs": {},
-        "pending_tool_calls": [],
-    })
+    out = await nodes.subagent_dispatcher_node(
+        {
+            "subagent_dispatches": ["coder"],
+            "messages": [SimpleNamespace(content="echo hello")],
+            "mode": "normal",
+            "subagent_outputs": {},
+            "pending_tool_calls": [],
+        }
+    )
 
     pending = out["pending_tool_calls"]
     assert len(pending) == 1
@@ -202,9 +201,7 @@ async def test_a_deferred_coder_is_not_rendered_as_executed_code(monkeypatch):
 @pytest.mark.asyncio
 async def test_a_completed_coder_shows_its_code_and_stdout(monkeypatch):
     """The control: the block is not simply gone."""
-    prompt = await _synthesize(
-        monkeypatch, {"status": "success", "code": BENIGN, "stdout": "45"}
-    )
+    prompt = await _synthesize(monkeypatch, {"status": "success", "code": BENIGN, "stdout": "45"})
 
     assert "### Executed Code & Output" in prompt
     assert "print(sum(range(10)))" in prompt
@@ -214,9 +211,7 @@ async def test_a_completed_coder_shows_its_code_and_stdout(monkeypatch):
 @pytest.mark.asyncio
 async def test_a_completed_coder_with_empty_output_still_shows_its_code(monkeypatch):
     """Empty output is a real result, so the code stays and `Stdout:` does not."""
-    prompt = await _synthesize(
-        monkeypatch, {"status": "success", "code": BENIGN, "stdout": ""}
-    )
+    prompt = await _synthesize(monkeypatch, {"status": "success", "code": BENIGN, "stdout": ""})
 
     assert "### Executed Code & Output" in prompt
     assert "print(sum(range(10)))" in prompt
@@ -284,9 +279,7 @@ async def test_tool_node_denies_on_rejection_without_executing(monkeypatch):
     config = {"configurable": {"thread_id": str(uuid4())}}
     await graph.ainvoke(_flagged_state(), config)
 
-    resumed = await graph.ainvoke(
-        Command(resume={"action": "reject", "data": {"reason": "too risky"}}), config
-    )
+    resumed = await graph.ainvoke(Command(resume={"action": "reject", "data": {"reason": "too risky"}}), config)
 
     assert executed == []
     denied = resumed["tool_results"][-1]

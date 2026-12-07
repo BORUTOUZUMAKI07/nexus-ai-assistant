@@ -4,6 +4,7 @@
 `redis-py` was missing. In production that removed rate limiting and caching
 without a single error -- the fake ignored TTLs and raised on Lua scripts.
 """
+
 from __future__ import annotations
 
 import subprocess

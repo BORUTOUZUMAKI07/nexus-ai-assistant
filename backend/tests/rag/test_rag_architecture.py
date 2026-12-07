@@ -7,6 +7,7 @@ Tests for the new RAG architecture:
   - Critic/Grader verdict labels
   - CRAG loop (insufficient/unrelated → web search → synthesis)
 """
+
 import math
 import uuid
 from typing import Any
@@ -264,15 +265,31 @@ def test_resolve_children_to_parents_dedupes_and_restores_parent_text():
     parent_a = str(uuid.uuid4())
     parent_b = str(uuid.uuid4())
     hits = [
-        {"id": "p1", "score": 0.4, "payload": {
-            "parent_chunk_id": parent_a, "parent_chunk_content": "full parent A",
-            "content": "child a1", "contextual_prefix": "Doc | Intro"}},
-        {"id": "p2", "score": 0.6, "payload": {
-            "parent_chunk_id": parent_a, "parent_chunk_content": "full parent A",
-            "content": "child a2", "contextual_prefix": "Doc | Intro"}},
-        {"id": "p3", "score": 0.5, "payload": {
-            "parent_chunk_id": parent_b, "parent_chunk_content": "full parent B",
-            "content": "child b1"}},
+        {
+            "id": "p1",
+            "score": 0.4,
+            "payload": {
+                "parent_chunk_id": parent_a,
+                "parent_chunk_content": "full parent A",
+                "content": "child a1",
+                "contextual_prefix": "Doc | Intro",
+            },
+        },
+        {
+            "id": "p2",
+            "score": 0.6,
+            "payload": {
+                "parent_chunk_id": parent_a,
+                "parent_chunk_content": "full parent A",
+                "content": "child a2",
+                "contextual_prefix": "Doc | Intro",
+            },
+        },
+        {
+            "id": "p3",
+            "score": 0.5,
+            "payload": {"parent_chunk_id": parent_b, "parent_chunk_content": "full parent B", "content": "child b1"},
+        },
     ]
     merged = svc.resolve_children_to_parents(hits)
     assert len(merged) == 2  # two parents despite three child hits
@@ -294,13 +311,22 @@ def test_resolved_candidates_build_valid_citations():
     fid = str(uuid.uuid4())
     svc = RetrievalService()
     hits = [
-        {"id": "pt-1", "score": 0.55, "payload": {
-            "content": "child a1", "contextual_prefix": "Doc | Intro",
-            "chunk_index": 5, "file_id": fid, "filename": "guide.md",
-            "user_id": str(uuid.uuid4()), "is_parent": False,
-            "parent_chunk_id": str(uuid.uuid4()), "parent_chunk_content": "full parent text here",
-            "metadata": {"file_id": fid, "filename": "guide.md", "header": "Intro"},
-        }},
+        {
+            "id": "pt-1",
+            "score": 0.55,
+            "payload": {
+                "content": "child a1",
+                "contextual_prefix": "Doc | Intro",
+                "chunk_index": 5,
+                "file_id": fid,
+                "filename": "guide.md",
+                "user_id": str(uuid.uuid4()),
+                "is_parent": False,
+                "parent_chunk_id": str(uuid.uuid4()),
+                "parent_chunk_content": "full parent text here",
+                "metadata": {"file_id": fid, "filename": "guide.md", "header": "Intro"},
+            },
+        },
     ]
     resolved = svc.resolve_children_to_parents(hits)
     assert resolved[0]["file_id"] == fid
@@ -318,12 +344,28 @@ def test_resolve_uses_unique_point_ids_across_files():
     """Flat chunks from two files share chunk_index 0 but must stay distinct."""
     svc = RetrievalService()
     hits = [
-        {"id": "pt-a", "score": 0.5, "payload": {
-            "content": "chunk in file a", "chunk_index": 0,
-            "file_id": str(uuid.uuid4()), "filename": "a.md", "user_id": "u1"}},
-        {"id": "pt-b", "score": 0.5, "payload": {
-            "content": "chunk in file b", "chunk_index": 0,
-            "file_id": str(uuid.uuid4()), "filename": "b.md", "user_id": "u1"}},
+        {
+            "id": "pt-a",
+            "score": 0.5,
+            "payload": {
+                "content": "chunk in file a",
+                "chunk_index": 0,
+                "file_id": str(uuid.uuid4()),
+                "filename": "a.md",
+                "user_id": "u1",
+            },
+        },
+        {
+            "id": "pt-b",
+            "score": 0.5,
+            "payload": {
+                "content": "chunk in file b",
+                "chunk_index": 0,
+                "file_id": str(uuid.uuid4()),
+                "filename": "b.md",
+                "user_id": "u1",
+            },
+        },
     ]
     merged = svc.resolve_children_to_parents(hits)
     assert len(merged) == 2  # must NOT collapse on chunk_index==0
@@ -403,9 +445,7 @@ async def test_retrieve_multi_merges_and_caps_top_k(monkeypatch):
 
     monkeypatch.setattr(RetrievalService, "generate_embedding", fake_embedding)
 
-    results = await svc.retrieve_multi(
-        queries=["a", "b", "c"], user_id=uuid.uuid4(), top_k=2
-    )
+    results = await svc.retrieve_multi(queries=["a", "b", "c"], user_id=uuid.uuid4(), top_k=2)
     assert len(results) == 2  # capped to top_k after merging three queries
     # Pinned deliberately: without this the stub could be deleted and the test
     # would still pass via the local FastEmbed fallback, re-introducing a live
@@ -435,8 +475,13 @@ class _FakeRetriever(IRetriever):
     async def retrieve_multi(self, queries, user_id, file_ids=None, top_k=5, score_threshold=0.35, **kwargs):
         self.queries = list(queries)
         return [
-            {"file_id": str(user_id), "chunk_index": 0, "content": "Evidence text.",
-             "score": 0.8, "metadata": {"filename": "doc.txt", "file_id": str(user_id)}}
+            {
+                "file_id": str(user_id),
+                "chunk_index": 0,
+                "content": "Evidence text.",
+                "score": 0.8,
+                "metadata": {"filename": "doc.txt", "file_id": str(user_id)},
+            }
         ]
 
 
@@ -535,6 +580,7 @@ async def test_rag_service_coverage_is_a_no_op_when_the_flag_is_off():
     monkey = pytest.MonkeyPatch()
     monkey.setattr(settings, "RAG_ANSWER_COVERAGE_ENABLED", False)
     try:
+
         class _CountingClient:
             def __init__(self) -> None:
                 self.calls = 0

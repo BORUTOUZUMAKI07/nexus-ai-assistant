@@ -1,6 +1,7 @@
 """
 Pydantic Schemas for Prompt & Skill Domain (Pydantic V2 Standard).
 """
+
 from datetime import datetime
 from uuid import UUID
 

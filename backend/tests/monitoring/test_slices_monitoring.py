@@ -1,6 +1,7 @@
 """
 Unit tests for popularity-bucketed slice monitoring + the fairness surface.
 """
+
 import uuid
 
 import pytest
@@ -106,16 +107,31 @@ async def test_fairness_report_parity_surfaces():
         EvaluationLog,
         [
             EvaluationLog(
-                trace_id="t1", metric_name="faithfulness", score=0.9, passed=True,
-                evaluator="heuristic", reason="grounded", metadata_json={"model": "alpha"},
+                trace_id="t1",
+                metric_name="faithfulness",
+                score=0.9,
+                passed=True,
+                evaluator="heuristic",
+                reason="grounded",
+                metadata_json={"model": "alpha"},
             ),
             EvaluationLog(
-                trace_id="t2", metric_name="faithfulness", score=0.5, passed=False,
-                evaluator="heuristic", reason="hallucinated", metadata_json={"model": "alpha"},
+                trace_id="t2",
+                metric_name="faithfulness",
+                score=0.5,
+                passed=False,
+                evaluator="heuristic",
+                reason="hallucinated",
+                metadata_json={"model": "alpha"},
             ),
             EvaluationLog(
-                trace_id="t3", metric_name="faithfulness", score=0.8, passed=True,
-                evaluator="ragas", reason="ok", metadata_json={"model": "beta"},
+                trace_id="t3",
+                metric_name="faithfulness",
+                score=0.8,
+                passed=True,
+                evaluator="ragas",
+                reason="ok",
+                metadata_json={"model": "beta"},
             ),
         ],
     )

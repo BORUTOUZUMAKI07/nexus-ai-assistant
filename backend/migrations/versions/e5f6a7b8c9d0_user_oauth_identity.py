@@ -30,6 +30,7 @@ Safety notes:
   * The unique index is created concurrently-safe by relying on PostgreSQL's
     partial-index support; NULLs are excluded from uniqueness automatically.
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -53,9 +54,7 @@ def upgrade() -> None:
             ADD COLUMN IF NOT EXISTS oauth_sub VARCHAR
         """
     )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_users_oauth_provider ON users (oauth_provider)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_users_oauth_provider ON users (oauth_provider)")
     op.execute("CREATE INDEX IF NOT EXISTS ix_users_oauth_sub ON users (oauth_sub)")
     # One IdP account may bind to at most one user. NULL rows (password-only
     # accounts) are exempt, which is what makes a partial index the right tool.

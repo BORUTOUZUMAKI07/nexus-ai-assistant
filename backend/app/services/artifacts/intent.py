@@ -72,24 +72,57 @@ from pydantic import BaseModel, Field
 
 #: Nouns that make "write a <noun>" a document request rather than a question.
 _DOCUMENT_NOUNS = (
-    "document", "doc", "report", "spec", "specification", "guide", "article",
-    "blog post", "readme", "cheatsheet", "cheat sheet", "tutorial", "proposal",
-    "design doc", "rfc", "api reference", "changelog", "release notes",
-    "resume", "cv", "cover letter", "letter", "email", "memo", "whitepaper",
-    "runbook", "checklist", "roadmap", "transcript", "outline", "summary doc",
+    "document",
+    "doc",
+    "report",
+    "spec",
+    "specification",
+    "guide",
+    "article",
+    "blog post",
+    "readme",
+    "cheatsheet",
+    "cheat sheet",
+    "tutorial",
+    "proposal",
+    "design doc",
+    "rfc",
+    "api reference",
+    "changelog",
+    "release notes",
+    "resume",
+    "cv",
+    "cover letter",
+    "letter",
+    "email",
+    "memo",
+    "whitepaper",
+    "runbook",
+    "checklist",
+    "roadmap",
+    "transcript",
+    "outline",
+    "summary doc",
 )
 
 #: Verb + determiner that must precede the noun for an explicit request to
 #: count. Deliberately narrow: "explain the architecture document" is a
 #: question about a document, not a request for one.
 _REQUEST_VERBS = (
-    "write", "create", "generate", "draft", "produce", "compose", "build",
-    "make", "prepare", "put together", "put together a",
+    "write",
+    "create",
+    "generate",
+    "draft",
+    "produce",
+    "compose",
+    "build",
+    "make",
+    "prepare",
+    "put together",
+    "put together a",
 )
 
-_SLASH_COMMAND = re.compile(
-    r"(?:^|\s)/(doc|artifact|file|document|report|spec)\b", re.IGNORECASE
-)
+_SLASH_COMMAND = re.compile(r"(?:^|\s)/(doc|artifact|file|document|report|spec)\b", re.IGNORECASE)
 
 #: "write me a report", "draft a spec", ... The determiner is required so that
 #: "write code to sort a list" is not read as a document request.
@@ -183,9 +216,7 @@ def _fenced_blocks(answer: str) -> list[tuple[str, str]]:
     return blocks
 
 
-def _structural_signal(
-    answer: str, min_chars: int, min_code_chars: int, min_code_share: float
-) -> str:
+def _structural_signal(answer: str, min_chars: int, min_code_chars: int, min_code_share: float) -> str:
     """Return a reason if the answer already has the shape of a document.
 
     Length alone is not enough -- a long chat reply is still a chat reply. What
@@ -210,9 +241,7 @@ def _structural_signal(
     blocks = _fenced_blocks(answer)
     if blocks:
         code_chars = sum(len(body) for _lang, body in blocks)
-        code_lines = sum(
-            1 for _lang, body in blocks for line in body.splitlines() if line.strip()
-        )
+        code_lines = sum(1 for _lang, body in blocks for line in body.splitlines() if line.strip())
         is_substantial = code_chars >= min_code_chars or code_lines >= 10
         is_dominant = code_chars / max(len(answer), 1) >= min_code_share
         if is_substantial and is_dominant:
@@ -285,10 +314,7 @@ async def _classify(user_text: str, answer: str) -> str:
                 {"role": "system", "content": _CLASSIFIER_SYSTEM},
                 {
                     "role": "user",
-                    "content": (
-                        f"User request:\n{user_text[:2000]}\n\n"
-                        f"Assistant reply:\n{answer[:2000]}"
-                    ),
+                    "content": (f"User request:\n{user_text[:2000]}\n\nAssistant reply:\n{answer[:2000]}"),
                 },
             ],
             # One attempt. Instructor's default is 3 re-prompts on validation

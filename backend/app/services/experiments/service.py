@@ -12,6 +12,7 @@ User-bucket assignment for gradual, shadow-released prompt/model changes:
   no-op until explicitly configured, so enabling this subsystem never changes
   production behavior by itself.
 """
+
 from __future__ import annotations
 
 import hashlib

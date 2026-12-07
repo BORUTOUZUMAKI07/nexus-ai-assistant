@@ -49,9 +49,7 @@ def test_trimming_replays_the_history_without_an_llm_call(compiler, monkeypatch)
     # 40 messages x 2000 chars, trimmed to 200 chars each -> comfortably in budget.
     overflow = [_msg("user", 2000, "a") for _ in range(40)]
 
-    result = compiler.stage_overflow(
-        overflow, system_prompt="sys", model="m", kept_tokens=0, per_message_chars=200
-    )
+    result = compiler.stage_overflow(overflow, system_prompt="sys", model="m", kept_tokens=0, per_message_chars=200)
 
     assert result["replay"], "trimmed history should be replayed verbatim"
     assert result["summary_input"] == []
@@ -77,9 +75,7 @@ def test_trimming_preserves_the_head_of_each_message(compiler):
 
 def test_summary_input_is_bounded_and_the_dropped_count_is_reported(compiler):
     """Stage 2/3: a 200-message overflow must not become a 200-message LLM call."""
-    overflow = [
-        {"role": "user", "content": f"turn-{i} " + "b" * 2000} for i in range(200)
-    ]
+    overflow = [{"role": "user", "content": f"turn-{i} " + "b" * 2000} for i in range(200)]
 
     result = compiler.stage_overflow(
         overflow,
@@ -101,9 +97,11 @@ def test_summary_input_is_bounded_and_the_dropped_count_is_reported(compiler):
 
 
 def test_no_overflow_is_a_noop(compiler):
-    assert compiler.stage_overflow(
-        [], system_prompt="sys", model="m", kept_tokens=0
-    ) == {"replay": [], "summary_input": [], "dropped": 0}
+    assert compiler.stage_overflow([], system_prompt="sys", model="m", kept_tokens=0) == {
+        "replay": [],
+        "summary_input": [],
+        "dropped": 0,
+    }
 
 
 class _Msg:
@@ -178,14 +176,13 @@ async def test_synthesizer_trims_overflow_instead_of_buying_a_summary(monkeypatc
     assert "MARKER-1 " in payload, "the head of each old message must survive the trim"
     assert "[Earlier conversation summary]" not in payload
 
+
 def test_usable_budget_matches_budget_history():
     """One formula, two callers. A drift here trims to a budget the splitter ignores."""
     comp = ContextCompiler(target_budget_ratio=0.75, reserve_completion_tokens=4096)
     comp.get_max_context = lambda model: 4000  # type: ignore[assignment]
     system = "s" * 400
-    keep, compress, kept = comp.budget_history(
-        [_msg("user", 400), _msg("user", 400)], system_prompt=system, model="m"
-    )
+    keep, compress, kept = comp.budget_history([_msg("user", 400), _msg("user", 400)], system_prompt=system, model="m")
     # Everything fits, so kept equals the real token cost of what was kept.
     assert compress == []
     assert kept >= comp.estimate_tokens(keep[0]["content"], "m")

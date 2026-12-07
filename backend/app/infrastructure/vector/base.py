@@ -2,6 +2,7 @@
 Abstract Vector Store Interface.
 Enforces Interface Segregation, Open/Closed, and Dependency Inversion principles for vector search engines.
 """
+
 from abc import ABC, abstractmethod
 from typing import Any
 

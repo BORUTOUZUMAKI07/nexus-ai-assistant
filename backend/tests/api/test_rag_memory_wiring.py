@@ -5,6 +5,7 @@ the assistant a preference in chat got no personalisation from the file-search
 endpoint. The document results stay untouched; Mem0 context is returned as a
 separate, optional field so existing clients are unaffected.
 """
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -14,10 +15,7 @@ import pytest
 from backend.app.api.v1 import files
 from backend.app.domain.file.schemas import RAGQueryRequest, RAGQueryResult
 
-MEMORY_BLOCK = (
-    "### Relevant User Context (from previous conversations):\n"
-    "- User prefers dark mode in all tools\n"
-)
+MEMORY_BLOCK = "### Relevant User Context (from previous conversations):\n- User prefers dark mode in all tools\n"
 
 
 async def _value(result):
@@ -84,6 +82,7 @@ async def test_rag_query_fails_open_when_memory_is_unavailable(monkeypatch):
 @pytest.mark.asyncio
 async def test_rag_query_accepts_a_dict_shaped_service_result(monkeypatch):
     """A plain-dict RAG result must still get memories, not a 500."""
+
     async def _recall(**_kwargs):
         return MEMORY_BLOCK, []
 

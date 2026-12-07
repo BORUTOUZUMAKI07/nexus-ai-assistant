@@ -43,6 +43,7 @@ def test_a_broken_meter_is_loud_not_silent():
     bug from the test that introduced it -- while also leaving the run with no
     ceiling and no clue why.
     """
+
     class _Broken:
         def charge_tokens(self, _n):
             raise RuntimeError("meter is broken")
@@ -234,9 +235,7 @@ def test_a_resumed_run_inherits_the_spend_already_made():
     budget restarts at zero, so a run that keeps asking for approval can spend
     without limit -- which is precisely the shape of run a ceiling is for.
     """
-    token = bind_spend_meter(
-        limit_tokens=1000, limit_steps=10, seed_tokens=900, seed_steps=2
-    )
+    token = bind_spend_meter(limit_tokens=1000, limit_steps=10, seed_tokens=900, seed_steps=2)
     try:
         assert current_spend_meter().tokens == 900
         assert current_spend_meter().steps == 2
@@ -588,9 +587,7 @@ async def test_the_revision_loop_stops_when_the_step_budget_runs_out(monkeypatch
     """
     monkeypatch.setattr(nodes_settings(), "CRITIC_MAX_REVISIONS", 2)
 
-    _out, critic_calls, drafts = await _drive_synthesizer(
-        monkeypatch, limit_steps=2, limit_tokens=10_000_000
-    )
+    _out, critic_calls, drafts = await _drive_synthesizer(monkeypatch, limit_steps=2, limit_tokens=10_000_000)
 
     assert len(drafts) == 2, f"the budget did not stop the loop: {len(drafts)} drafts"
     assert critic_calls == 2
@@ -605,9 +602,7 @@ async def test_the_revision_loop_is_not_shortened_when_there_is_headroom(monkeyp
     """
     monkeypatch.setattr(nodes_settings(), "CRITIC_MAX_REVISIONS", 2)
 
-    _out, critic_calls, drafts = await _drive_synthesizer(
-        monkeypatch, limit_steps=100, limit_tokens=10_000_000
-    )
+    _out, critic_calls, drafts = await _drive_synthesizer(monkeypatch, limit_steps=100, limit_tokens=10_000_000)
 
     assert len(drafts) == 3, "the run's own ceiling should have been reached"
     assert critic_calls == 3
@@ -617,9 +612,7 @@ async def test_a_budget_stop_still_returns_the_last_draft(monkeypatch):
     """Cutting the loop short must not cost the user their answer."""
     monkeypatch.setattr(nodes_settings(), "CRITIC_MAX_REVISIONS", 2)
 
-    out, _critic_calls, drafts = await _drive_synthesizer(
-        monkeypatch, limit_steps=1, limit_tokens=10_000_000
-    )
+    out, _critic_calls, drafts = await _drive_synthesizer(monkeypatch, limit_steps=1, limit_tokens=10_000_000)
 
     assert drafts, "no draft was produced to fall back on"
     text = out["messages"][0].content
@@ -631,9 +624,7 @@ async def test_the_token_budget_also_stops_the_loop(monkeypatch):
     """Two independent ceilings; both must be honoured."""
     monkeypatch.setattr(nodes_settings(), "CRITIC_MAX_REVISIONS", 5)
 
-    _out, _critic_calls, drafts = await _drive_synthesizer(
-        monkeypatch, limit_steps=100, limit_tokens=1
-    )
+    _out, _critic_calls, drafts = await _drive_synthesizer(monkeypatch, limit_steps=100, limit_tokens=1)
 
     assert len(drafts) < 6, "the token ceiling did not apply"
 

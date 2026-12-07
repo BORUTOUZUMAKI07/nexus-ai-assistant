@@ -8,6 +8,7 @@ testcontainer (see ``_testcontainers``), wired via
 Qdrant, LLM providers, FastMCP, storage) is stubbed by the e2e conftest or left
 offline-and-degraded, exactly like the unit/integration tiers.
 """
+
 import asyncio
 import socket
 import threading

@@ -1,6 +1,7 @@
 """
 Domain models for System Configuration and Compliance Audit Logs.
 """
+
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -66,9 +67,7 @@ class ErasurePurgeTask(SQLModel, table=True):
 
     __tablename__ = "erasure_purge_tasks"
     __table_args__ = (
-        UniqueConstraint(
-            "idempotency_key", name="uq_erasure_purge_tasks_idempotency"
-        ),
+        UniqueConstraint("idempotency_key", name="uq_erasure_purge_tasks_idempotency"),
         {"extend_existing": True},
     )
 

@@ -4,6 +4,7 @@ The migration is source-only in this environment: no hosted database is
 reachable, so these checks prove the DDL is present, idempotent, wired into the
 single Alembic head, and forward-only without connecting anywhere.
 """
+
 from __future__ import annotations
 
 import ast
@@ -32,9 +33,7 @@ def _graph() -> dict[str, str | None]:
         for node in ast.walk(tree):
             if not isinstance(node, ast.AnnAssign) or not isinstance(node.target, ast.Name):
                 continue
-            if node.target.id in ("revision", "down_revision") and isinstance(
-                node.value, ast.Constant
-            ):
+            if node.target.id in ("revision", "down_revision") and isinstance(node.value, ast.Constant):
                 found[node.target.id] = node.value.value
         graph[found["revision"]] = found["down_revision"]
     return graph
@@ -68,9 +67,7 @@ def test_migration_creates_the_approved_idempotent_ddl():
     # constraint constant form one SQL statement at execution time; compare the
     # normalised text rather than raw source slices.
     sql = " ".join(
-        node.value
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)
     )
     normalized = " ".join(sql.split())
     expected = (
@@ -120,11 +117,7 @@ def test_downgrade_is_a_no_op_and_never_drops_queued_work():
     module = _module()
     tree = ast.parse(MIGRATION.read_text(encoding="utf-8")) if MIGRATION else None
     assert tree is not None
-    downgrade = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "downgrade"
-    )
+    downgrade = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "downgrade")
     assert not [node for node in ast.walk(downgrade) if isinstance(node, ast.Call)]
     # Calling it outside an Alembic context would raise if it touched op.
     module.downgrade()

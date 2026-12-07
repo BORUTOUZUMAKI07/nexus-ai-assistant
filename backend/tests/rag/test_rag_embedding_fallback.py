@@ -14,6 +14,7 @@ Axis 1 is guaranteed by the dependency manifest; axis 2 is what these tests pin
 behaviourally. Reverting the fallback call site back to ``self.embedding_model``
 turns the first test red.
 """
+
 import pytest
 from backend.app.core.config import settings
 from backend.app.services.rag.retrieval import RetrievalService
@@ -31,9 +32,7 @@ def unconfigured_gemini(monkeypatch):
     monkeypatch.setattr(settings, "FASTEMBED_MODEL", "BAAI/bge-base-en-v1.5", raising=False)
 
 
-async def test_fallback_uses_fastembed_model_name_not_gemini_id(
-    monkeypatch, unconfigured_gemini
-):
+async def test_fallback_uses_fastembed_model_name_not_gemini_id(monkeypatch, unconfigured_gemini):
     """No Gemini key => the local path runs, and it asks fastembed for
     FASTEMBED_MODEL, never for the Gemini id."""
     import backend.app.services.rag.retrieval as mod
@@ -50,6 +49,7 @@ async def test_fallback_uses_fastembed_model_name_not_gemini_id(
 
     monkeypatch.setattr(mod, "_get_fastembed_model", fake_get_model)
     monkeypatch.setattr(mod, "_embed_texts_sync", fake_embed)
+
     # The Gemini branch must not be entered at all.
     async def boom(*args, **kwargs):
         raise AssertionError("Gemini branch must not run without GEMINI_API_KEY")

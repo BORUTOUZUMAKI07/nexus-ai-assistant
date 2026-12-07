@@ -189,9 +189,7 @@ async def test_failing_subagent_dispatcher_recovers_without_losing_pending_work(
         config={"configurable": {"thread_id": "dispatcher-recovery"}},
     )
     assert result["subagent_outputs"] == {"prior": {"status": "ok"}}
-    assert result["pending_tool_calls"] == [
-        {"name": "web_search", "arguments": {"query": "q"}}
-    ]
+    assert result["pending_tool_calls"] == [{"name": "web_search", "arguments": {"query": "q"}}]
     assert result["reached"] == "tool_node"
 
 

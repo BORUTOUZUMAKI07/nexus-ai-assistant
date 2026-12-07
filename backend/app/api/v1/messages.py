@@ -3,6 +3,7 @@ Messages API Router with Server-Sent Events (SSE) streaming.
 Pure HTTP transport layer — delegates conversation and usage use cases
 to ConversationService and UsageService (SRP + DIP).
 """
+
 import hashlib
 import json
 import time
@@ -250,9 +251,7 @@ async def send_message_sync(
     try:
         from backend.app.services.confidence.bandit import bandit_service
 
-        bandit_choice = await bandit_service.select(
-            usage_svc._repo.session, "chat_system_prompt", str(current_user.id)
-        )
+        bandit_choice = await bandit_service.select(usage_svc._repo.session, "chat_system_prompt", str(current_user.id))
         if bandit_choice:
             experiment_variant = bandit_choice
             metrics_collector.increment(f"experiment:chat_system_prompt:{experiment_variant}")
@@ -306,12 +305,36 @@ async def send_message_sync(
                 # The compiled system prompt is handed to the assembler via
                 # `system_prompt=`; only the episodic summary is evidence.
                 if content.lower().startswith("[previous conversation summary]"):
-                    _items.append(ContextItem(section="historical_evidence", source="summary", content=content, status="historical", metadata={"role": role}))
+                    _items.append(
+                        ContextItem(
+                            section="historical_evidence",
+                            source="summary",
+                            content=content,
+                            status="historical",
+                            metadata={"role": role},
+                        )
+                    )
                 continue
             if role == "assistant":
-                _items.append(ContextItem(section="recent_conversation", source="assistant", content=content, status="current", metadata={"role": role}))
+                _items.append(
+                    ContextItem(
+                        section="recent_conversation",
+                        source="assistant",
+                        content=content,
+                        status="current",
+                        metadata={"role": role},
+                    )
+                )
             else:
-                _items.append(ContextItem(section="recent_conversation", source="user", content=content, status="current", metadata={"role": role}))
+                _items.append(
+                    ContextItem(
+                        section="recent_conversation",
+                        source="user",
+                        content=content,
+                        status="current",
+                        metadata={"role": role},
+                    )
+                )
         # `memory_block` is already appended to `system_prompt` above; a marker
         # item here would render a fake line into the actual prompt.
         _asm = ContextAssembler(
@@ -414,13 +437,17 @@ async def send_message_sync(
     recorded_model = get_last_resolved_model() or group_primary_model(target_model)
 
     # 6. Save Assistant Message
-    _trace_summary = {
-        "selected_count": assembly_trace.get("selected_count"),
-        "dropped_count": assembly_trace.get("dropped_count"),
-        "used_tokens": assembly_trace.get("used_tokens"),
-        "budget_tokens": assembly_trace.get("budget_tokens"),
-        "conflicts": (assembly_trace.get("conflicts") or [])[:10],
-    } if assembly_trace else None
+    _trace_summary = (
+        {
+            "selected_count": assembly_trace.get("selected_count"),
+            "dropped_count": assembly_trace.get("dropped_count"),
+            "used_tokens": assembly_trace.get("used_tokens"),
+            "budget_tokens": assembly_trace.get("budget_tokens"),
+            "conflicts": (assembly_trace.get("conflicts") or [])[:10],
+        }
+        if assembly_trace
+        else None
+    )
     assistant_msg = await conv_svc.add_message(
         conversation_id=conversation_id,
         role="assistant",
@@ -587,15 +614,43 @@ async def send_message_stream(
                 # The compiled system prompt is handed to the assembler via
                 # `system_prompt=`; only the episodic summary is evidence.
                 if content.lower().startswith("[previous conversation summary]"):
-                    _items.append(ContextItem(section="historical_evidence", source="summary", content=content, status="historical", metadata={"role": role}))
+                    _items.append(
+                        ContextItem(
+                            section="historical_evidence",
+                            source="summary",
+                            content=content,
+                            status="historical",
+                            metadata={"role": role},
+                        )
+                    )
                 continue
             if role == "assistant":
-                _items.append(ContextItem(section="recent_conversation", source="assistant", content=content, status="current", metadata={"role": role}))
+                _items.append(
+                    ContextItem(
+                        section="recent_conversation",
+                        source="assistant",
+                        content=content,
+                        status="current",
+                        metadata={"role": role},
+                    )
+                )
             else:
-                _items.append(ContextItem(section="recent_conversation", source="user", content=content, status="current", metadata={"role": role}))
+                _items.append(
+                    ContextItem(
+                        section="recent_conversation",
+                        source="user",
+                        content=content,
+                        status="current",
+                        metadata={"role": role},
+                    )
+                )
         # `memory_block` is already appended to `system_prompt` above; a marker
         # item here would render a fake line into the actual prompt.
-        _asm = ContextAssembler(model=target_model, max_tokens=context_compiler.get_max_context(target_model), reserve_tokens=context_compiler.reserve_completion_tokens)
+        _asm = ContextAssembler(
+            model=target_model,
+            max_tokens=context_compiler.get_max_context(target_model),
+            reserve_tokens=context_compiler.reserve_completion_tokens,
+        )
         _assembled = _asm.assemble(_items, system_prompt=system_prompt, user_request="")
         formatted_context = _assembled.messages or formatted_context
         assembly_trace = _assembled.trace
@@ -613,7 +668,9 @@ async def send_message_stream(
         try:
             yield f"data: {json.dumps({'event': 'start', 'user_message_id': str(user_msg.id), 'model': target_model})}\n\n"
 
-            async with trace_span("chat_completion_stream", {"model": target_model, "conversation_id": str(conversation_id)}):
+            async with trace_span(
+                "chat_completion_stream", {"model": target_model, "conversation_id": str(conversation_id)}
+            ):
                 stream = ai_client.stream_completion(
                     messages=formatted_context,
                     model=target_model,
@@ -636,13 +693,17 @@ async def send_message_stream(
             prompt_tok = ai_client.count_tokens(str(formatted_context), recorded_model)
             comp_tok = ai_client.count_tokens(full_response, recorded_model)
 
-            _trace_summary = {
-                "selected_count": assembly_trace.get("selected_count"),
-                "dropped_count": assembly_trace.get("dropped_count"),
-                "used_tokens": assembly_trace.get("used_tokens"),
-                "budget_tokens": assembly_trace.get("budget_tokens"),
-                "conflicts": (assembly_trace.get("conflicts") or [])[:10],
-            } if assembly_trace else None
+            _trace_summary = (
+                {
+                    "selected_count": assembly_trace.get("selected_count"),
+                    "dropped_count": assembly_trace.get("dropped_count"),
+                    "used_tokens": assembly_trace.get("used_tokens"),
+                    "budget_tokens": assembly_trace.get("budget_tokens"),
+                    "conflicts": (assembly_trace.get("conflicts") or [])[:10],
+                }
+                if assembly_trace
+                else None
+            )
             assistant_msg = await conv_svc.add_message(
                 conversation_id=conversation_id,
                 role="assistant",
@@ -730,14 +791,13 @@ async def send_message_stream(
                         role="assistant",
                         content=partial,
                         parent_message_id=user_msg.id,
-                        model=(
-                            get_last_resolved_model()
-                            or group_primary_model(target_model)
-                        ),
+                        model=(get_last_resolved_model() or group_primary_model(target_model)),
                     )
                     logger.info("partial_response_persisted_on_disconnect", conversation_id=str(conversation_id))
                 except Exception as exc:
-                    logger.warning("partial_response_persist_failed", conversation_id=str(conversation_id), error=str(exc))
+                    logger.warning(
+                        "partial_response_persist_failed", conversation_id=str(conversation_id), error=str(exc)
+                    )
             raise
 
         except Exception as exc:
@@ -800,9 +860,7 @@ async def delete_message(
     rows followed.
     """
     try:
-        deleted = await conv_svc.delete_message(
-            message_id, conversation_id, user_id=current_user.id
-        )
+        deleted = await conv_svc.delete_message(message_id, conversation_id, user_id=current_user.id)
     except ResourceNotFoundError:
         raise HTTPException(status_code=404, detail="Message not found")
     return {"status": "success", "message_id": message_id, "deleted": deleted}
@@ -824,9 +882,7 @@ async def edit_message(
     """
     sanitized = guardrail_service.validate_input(edit_in.content)
     try:
-        msg = await conv_svc.edit_message(
-            message_id, sanitized, conversation_id, user_id=current_user.id
-        )
+        msg = await conv_svc.edit_message(message_id, sanitized, conversation_id, user_id=current_user.id)
     except ResourceNotFoundError:
         raise HTTPException(status_code=404, detail="Message not found")
     return msg
@@ -852,9 +908,7 @@ async def regenerate_message(
     transcript shows it twice.
     """
     try:
-        target = await conv_svc.prepare_regeneration(
-            message_id, conversation_id, user_id=current_user.id
-        )
+        target = await conv_svc.prepare_regeneration(message_id, conversation_id, user_id=current_user.id)
     except ResourceNotFoundError:
         raise HTTPException(status_code=404, detail="Message not found")
     except ValueError as exc:

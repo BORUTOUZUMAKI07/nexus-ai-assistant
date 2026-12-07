@@ -5,14 +5,12 @@ block, and then logged ``count=len(recalled_items)`` — always zero. The
 synthesizer's background reinforcement reads ``recalled_memories`` from state,
 so no recalled memory was ever reinforced. This pins the read-back seam.
 """
+
 from __future__ import annotations
 
 import pytest
 
-MEMORY_BLOCK = (
-    "### Relevant User Context (from previous conversations):\n"
-    "- User prefers dark mode in all tools\n"
-)
+MEMORY_BLOCK = "### Relevant User Context (from previous conversations):\n- User prefers dark mode in all tools\n"
 RECALL_ITEMS = [
     {"id": "mem0-1", "db_id": "11111111-1111-4111-8111-111111111111", "memory": "User prefers dark mode"},
     {"id": "mem0-2", "memory": "User works on a payments team"},
@@ -39,9 +37,7 @@ async def test_planner_returns_recalled_memory_ids(monkeypatch):
     async def _noop_completion(**_kwargs):
         return "DIRECT"
 
-    monkeypatch.setattr(
-        nodes.long_term_memory, "build_memory_context_block_with_ids", _recall_with_ids
-    )
+    monkeypatch.setattr(nodes.long_term_memory, "build_memory_context_block_with_ids", _recall_with_ids)
     monkeypatch.setattr(nodes.ai_client, "completion", _noop_completion)
 
     result = await nodes.planner_node(
@@ -66,9 +62,7 @@ async def test_planner_recall_failure_is_fail_open(monkeypatch):
     async def _recall_with_ids(**_kwargs):
         raise RuntimeError("mem0 down")
 
-    monkeypatch.setattr(
-        nodes.long_term_memory, "build_memory_context_block_with_ids", _recall_with_ids
-    )
+    monkeypatch.setattr(nodes.long_term_memory, "build_memory_context_block_with_ids", _recall_with_ids)
 
     result = await nodes.planner_node(
         {
@@ -97,9 +91,7 @@ async def test_planner_honours_an_explicit_memory_opt_out(monkeypatch):
         return MEMORY_BLOCK, RECALL_ITEMS
 
     monkeypatch.setattr(nodes, "is_memory_enabled", _disabled, raising=False)
-    monkeypatch.setattr(
-        nodes.long_term_memory, "build_memory_context_block_with_ids", _recall_with_ids
-    )
+    monkeypatch.setattr(nodes.long_term_memory, "build_memory_context_block_with_ids", _recall_with_ids)
 
     result = await nodes.planner_node(
         {"messages": [_Msg("What should I use?")], "user_id": "u1", "conversation_id": "c1"}

@@ -12,6 +12,7 @@ than reached for through ``BaseRepository``:
   silently failed to clear its error would be reported to the next reader as a
   run that failed after it succeeded.
 """
+
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -52,14 +53,10 @@ class RunRepository(BaseRepository[AgentRun]):
         run id belonging to someone else, because the two cases would return
         different responses only after the row had been read.
         """
-        result = await self.session.exec(
-            select(AgentRun).where(AgentRun.id == run_id, AgentRun.user_id == user_id)
-        )
+        result = await self.session.exec(select(AgentRun).where(AgentRun.id == run_id, AgentRun.user_id == user_id))
         return result.first()
 
-    async def latest_run_for_conversation(
-        self, conversation_id: UUID, user_id: UUID
-    ) -> AgentRun | None:
+    async def latest_run_for_conversation(self, conversation_id: UUID, user_id: UUID) -> AgentRun | None:
         result = await self.session.exec(
             select(AgentRun)
             .where(
@@ -137,9 +134,7 @@ class RunRepository(BaseRepository[AgentRun]):
             await self.session.flush()
         return True
 
-    async def reap_stale_runs(
-        self, *, stale_before: datetime, limit: int = 200
-    ) -> int:
+    async def reap_stale_runs(self, *, stale_before: datetime, limit: int = 200) -> int:
         """Fail runs whose heartbeat has not advanced within the window.
 
         A process that dies mid-run (deploy, OOM, free-tier spin-down) leaves
@@ -173,9 +168,7 @@ class RunRepository(BaseRepository[AgentRun]):
 
     # ── events ────────────────────────────────────────────────────────────
 
-    async def add_events(
-        self, run_id: UUID, rows: list[tuple[int, dict[str, Any]]]
-    ) -> int:
+    async def add_events(self, run_id: UUID, rows: list[tuple[int, dict[str, Any]]]) -> int:
         """Insert ``(seq, payload)`` pairs for one run in a single transaction.
 
         ``run_id`` is a parameter rather than instance state on purpose. The
@@ -185,15 +178,11 @@ class RunRepository(BaseRepository[AgentRun]):
         """
         if not rows:
             return 0
-        self.session.add_all(
-            [RunEvent(run_id=run_id, seq=seq, payload=payload) for seq, payload in rows]
-        )
+        self.session.add_all([RunEvent(run_id=run_id, seq=seq, payload=payload) for seq, payload in rows])
         await self.session.commit()
         return len(rows)
 
-    async def events_after(
-        self, run_id: UUID, after_seq: int, limit: int = REPLAY_PAGE_SIZE
-    ) -> list[RunEvent]:
+    async def events_after(self, run_id: UUID, after_seq: int, limit: int = REPLAY_PAGE_SIZE) -> list[RunEvent]:
         result = await self.session.exec(
             select(RunEvent)
             .where(RunEvent.run_id == run_id, RunEvent.seq > after_seq)

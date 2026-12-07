@@ -1,4 +1,5 @@
 """Conversations endpoints integration tests: CRUD, archive, ownership, fork."""
+
 import uuid
 
 import pytest
@@ -40,9 +41,7 @@ async def test_get_conversation_detail(client, user_auth_headers):
 
 @pytest.mark.asyncio
 async def test_update_conversation_fields(client, user_auth_headers):
-    created = await client.post(
-        "/api/v1/conversations", json={"title": "Before"}, headers=user_auth_headers
-    )
+    created = await client.post("/api/v1/conversations", json={"title": "Before"}, headers=user_auth_headers)
     conv_id = created.json()["id"]
 
     resp = await client.patch(
@@ -58,9 +57,7 @@ async def test_update_conversation_fields(client, user_auth_headers):
 
 @pytest.mark.asyncio
 async def test_archive_excludes_from_default_list(client, user_auth_headers):
-    created = await client.post(
-        "/api/v1/conversations", json={"title": "Archive me"}, headers=user_auth_headers
-    )
+    created = await client.post("/api/v1/conversations", json={"title": "Archive me"}, headers=user_auth_headers)
     conv_id = created.json()["id"]
     await client.patch(
         f"/api/v1/conversations/{conv_id}",
@@ -71,22 +68,16 @@ async def test_archive_excludes_from_default_list(client, user_auth_headers):
     active = await client.get("/api/v1/conversations", headers=user_auth_headers)
     assert all(c["id"] != conv_id for c in active.json())
 
-    archived = await client.get(
-        "/api/v1/conversations?archived=true", headers=user_auth_headers
-    )
+    archived = await client.get("/api/v1/conversations?archived=true", headers=user_auth_headers)
     assert any(c["id"] == conv_id for c in archived.json())
 
 
 @pytest.mark.asyncio
 async def test_delete_conversation(client, user_auth_headers):
-    created = await client.post(
-        "/api/v1/conversations", json={"title": "Doomed"}, headers=user_auth_headers
-    )
+    created = await client.post("/api/v1/conversations", json={"title": "Doomed"}, headers=user_auth_headers)
     conv_id = created.json()["id"]
 
-    deleted = await client.delete(
-        f"/api/v1/conversations/{conv_id}", headers=user_auth_headers
-    )
+    deleted = await client.delete(f"/api/v1/conversations/{conv_id}", headers=user_auth_headers)
     assert deleted.status_code == 204
 
     gone = await client.get(f"/api/v1/conversations/{conv_id}", headers=user_auth_headers)
@@ -94,15 +85,11 @@ async def test_delete_conversation(client, user_auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_delete_conversation_with_messages_and_files(
-    client, user_auth_headers, test_user, session_factory
-):
+async def test_delete_conversation_with_messages_and_files(client, user_auth_headers, test_user, session_factory):
     """Deleting a conversation cascades messages + conversation-linked files."""
     from backend.app.domain.file.repository import FileRepository
 
-    created = await client.post(
-        "/api/v1/conversations", json={"title": "Has data"}, headers=user_auth_headers
-    )
+    created = await client.post("/api/v1/conversations", json={"title": "Has data"}, headers=user_auth_headers)
     conv_id = created.json()["id"]
 
     async with session_factory() as session:
@@ -120,9 +107,7 @@ async def test_delete_conversation_with_messages_and_files(
             conversation_id=conv_id,
         )
 
-    deleted = await client.delete(
-        f"/api/v1/conversations/{conv_id}", headers=user_auth_headers
-    )
+    deleted = await client.delete(f"/api/v1/conversations/{conv_id}", headers=user_auth_headers)
     assert deleted.status_code == 204
 
     gone = await client.get(f"/api/v1/conversations/{conv_id}", headers=user_auth_headers)
@@ -131,20 +116,14 @@ async def test_delete_conversation_with_messages_and_files(
     async with session_factory() as session:
         from sqlmodel import select
 
-        leftover_messages = (await session.exec(
-            select(Message).where(Message.conversation_id == conv_id)
-        )).all()
-        leftover_files = (await session.exec(
-            select(File).where(File.conversation_id == conv_id)
-        )).all()
+        leftover_messages = (await session.exec(select(Message).where(Message.conversation_id == conv_id))).all()
+        leftover_files = (await session.exec(select(File).where(File.conversation_id == conv_id))).all()
     assert leftover_messages == []
     assert leftover_files == []
 
 
 @pytest.mark.asyncio
-async def test_delete_conversation_cascades_run_log(
-    client, user_auth_headers, test_user, session_factory
-):
+async def test_delete_conversation_cascades_run_log(client, user_auth_headers, test_user, session_factory):
     """A conversation with a durable run log (agent_runs + run_events) must
     delete cleanly. Both carry NO-ACTION FKs back to the conversation, so
     omitting them raised IntegrityError on the real database and rolled back the
@@ -154,15 +133,11 @@ async def test_delete_conversation_cascades_run_log(
     from backend.app.domain.run.models import AgentRun, RunEvent
     from sqlmodel import select
 
-    created = await client.post(
-        "/api/v1/conversations", json={"title": "Has a run"}, headers=user_auth_headers
-    )
+    created = await client.post("/api/v1/conversations", json={"title": "Has a run"}, headers=user_auth_headers)
     conv_id = created.json()["id"]
 
     async with session_factory() as session:
-        run = AgentRun(
-            conversation_id=conv_id, user_id=test_user.id, thread_id=str(conv_id)
-        )
+        run = AgentRun(conversation_id=conv_id, user_id=test_user.id, thread_id=str(conv_id))
         session.add(run)
         await session.commit()
         await session.refresh(run)
@@ -170,27 +145,19 @@ async def test_delete_conversation_cascades_run_log(
         await session.commit()
         run_id = run.id
 
-    deleted = await client.delete(
-        f"/api/v1/conversations/{conv_id}", headers=user_auth_headers
-    )
+    deleted = await client.delete(f"/api/v1/conversations/{conv_id}", headers=user_auth_headers)
     assert deleted.status_code == 204
 
     async with session_factory() as session:
-        left_runs = (
-            await session.exec(select(AgentRun).where(AgentRun.id == run_id))
-        ).all()
-        left_events = (
-            await session.exec(select(RunEvent).where(RunEvent.run_id == run_id))
-        ).all()
+        left_runs = (await session.exec(select(AgentRun).where(AgentRun.id == run_id))).all()
+        left_events = (await session.exec(select(RunEvent).where(RunEvent.run_id == run_id))).all()
     assert left_runs == []
     assert left_events == []
 
 
 @pytest.mark.asyncio
 async def test_cannot_access_other_users_conversation(client, user_auth_headers):
-    created = await client.post(
-        "/api/v1/conversations", json={"title": "Private"}, headers=user_auth_headers
-    )
+    created = await client.post("/api/v1/conversations", json={"title": "Private"}, headers=user_auth_headers)
     conv_id = created.json()["id"]
 
     other_suffix = uuid.uuid4().hex[:8]
@@ -209,13 +176,9 @@ async def test_cannot_access_other_users_conversation(client, user_auth_headers)
             "password": "StrongPass123!",
         },
     )
-    other_headers = {
-        "Authorization": f"Bearer {login.json()['access_token']}"
-    }
+    other_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
-    forbidden = await client.get(
-        f"/api/v1/conversations/{conv_id}", headers=other_headers
-    )
+    forbidden = await client.get(f"/api/v1/conversations/{conv_id}", headers=other_headers)
     assert forbidden.status_code == 404
 
     listing = await client.get("/api/v1/conversations", headers=other_headers)
@@ -229,18 +192,14 @@ async def test_invalid_uuid_returns_422(client, user_auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_fork_copies_messages_up_to_fork_point(
-    client, user_auth_headers, db_session, test_user
-):
+async def test_fork_copies_messages_up_to_fork_point(client, user_auth_headers, db_session, test_user):
     repo = ConversationRepository(db_session)
     parent = await repo.create(
         user_id=test_user.id,
         title="Parent chat",
     )
     first = await repo.add_message(parent.id, "user", "first question")
-    second = await repo.add_message(
-        parent.id, "assistant", "first answer", parent_message_id=first.id
-    )
+    second = await repo.add_message(parent.id, "assistant", "first answer", parent_message_id=first.id)
     await repo.add_message(parent.id, "user", "second question", parent_message_id=second.id)
 
     resp = await client.post(
@@ -252,9 +211,7 @@ async def test_fork_copies_messages_up_to_fork_point(
     branch = resp.json()
     assert branch["id"] != parent.id
 
-    detail = await client.get(
-        f"/api/v1/conversations/{branch['id']}", headers=user_auth_headers
-    )
+    detail = await client.get(f"/api/v1/conversations/{branch['id']}", headers=user_auth_headers)
     messages = detail.json()["messages"]
     assert len(messages) == 2
     assert messages[0]["role"] == "user"
@@ -262,9 +219,7 @@ async def test_fork_copies_messages_up_to_fork_point(
 
 
 @pytest.mark.asyncio
-async def test_fork_without_a_fork_point_forks_at_the_latest_message(
-    client, user_auth_headers, db_session, test_user
-):
+async def test_fork_without_a_fork_point_forks_at_the_latest_message(client, user_auth_headers, db_session, test_user):
     """An omitted fork point forks the whole conversation.
 
     This is the shape the UI sends: a turn streamed live carries a client-side
@@ -274,9 +229,7 @@ async def test_fork_without_a_fork_point_forks_at_the_latest_message(
     repo = ConversationRepository(db_session)
     parent = await repo.create(user_id=test_user.id, title="Live chat")
     first = await repo.add_message(parent.id, "user", "q1")
-    second = await repo.add_message(
-        parent.id, "assistant", "a1", parent_message_id=first.id
-    )
+    second = await repo.add_message(parent.id, "assistant", "a1", parent_message_id=first.id)
     await repo.add_message(parent.id, "user", "q2", parent_message_id=second.id)
 
     resp = await client.post(
@@ -288,9 +241,7 @@ async def test_fork_without_a_fork_point_forks_at_the_latest_message(
     branch = resp.json()
     assert branch["id"] != parent.id
 
-    detail = await client.get(
-        f"/api/v1/conversations/{branch['id']}", headers=user_auth_headers
-    )
+    detail = await client.get(f"/api/v1/conversations/{branch['id']}", headers=user_auth_headers)
     # Forked at the end, so every parent message is copied.
     assert len(detail.json()["messages"]) == 3
 
@@ -317,9 +268,7 @@ async def test_fork_rejects_a_fork_point_that_is_not_in_the_conversation(
 
 
 @pytest.mark.asyncio
-async def test_fork_rejects_an_empty_conversation(
-    client, user_auth_headers, db_session, test_user
-):
+async def test_fork_rejects_an_empty_conversation(client, user_auth_headers, db_session, test_user):
     """Nothing to branch: an empty conversation cannot be forked."""
     repo = ConversationRepository(db_session)
     parent = await repo.create(user_id=test_user.id, title="Empty")

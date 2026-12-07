@@ -1,6 +1,7 @@
 """
 Pydantic Schemas for Usage & Telemetry Domain (Pydantic V2 Standard).
 """
+
 from datetime import datetime
 from typing import Any
 from uuid import UUID

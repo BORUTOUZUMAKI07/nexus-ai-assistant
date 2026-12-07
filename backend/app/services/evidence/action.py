@@ -18,6 +18,7 @@ Design constraints (same as the sibling ``services/confidence/action.py``):
 4. **One note, never two.** The confidence gate may already have prefixed an
    uncertainty note; stacking a second caveat reads as a malfunction.
 """
+
 from __future__ import annotations
 
 import re
@@ -56,9 +57,7 @@ class EvidenceActionResult:
         return self.acted
 
 
-def apply_evidence_action(
-    response_text: str, verdict: dict[str, Any] | None
-) -> EvidenceActionResult:
+def apply_evidence_action(response_text: str, verdict: dict[str, Any] | None) -> EvidenceActionResult:
     """Qualify an answer the evidence gate actually found unsupported.
 
     ``passed_gate is None`` means the gate was never exercised (no sources were
@@ -91,9 +90,7 @@ def apply_evidence_action(
         f"*Low evidence ({pct}%) — the sources retrieved for this question did "
         "not support these claims. Verify before relying on it.*"
     )
-    return EvidenceActionResult(
-        f"{note}\n\n{text}", True, "below_evidence_threshold", confidence
-    )
+    return EvidenceActionResult(f"{note}\n\n{text}", True, "below_evidence_threshold", confidence)
 
 
 def _score(verdict: dict[str, Any], default: float | None) -> float | None:

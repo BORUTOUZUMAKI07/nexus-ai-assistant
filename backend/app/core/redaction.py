@@ -13,15 +13,14 @@ All matchers are deliberately conservative (format-checked patterns) so logs
 are not mangled; this is defense-in-depth, not a replacement for structured
 schema validation or pseudonymization at write time.
 """
+
 import re
 from typing import Any
 
 from backend.app.core.config import settings
 
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
-_PHONE_RE = re.compile(
-    r"(?<!\d)(?:\+?\d{1,3}[\s.\-]?)?\(?\d{3}\)?[\s.\-]?\d{3}[\s.\-]?\d{4}(?!\d)"
-)
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+?\d{1,3}[\s.\-]?)?\(?\d{3}\)?[\s.\-]?\d{3}[\s.\-]?\d{4}(?!\d)")
 _SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 _IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _AWS_KEY_RE = re.compile(r"\b(?:AKIA|ASIA|AGPA|AIDA|AROA)[A-Z0-9]{16}\b")
@@ -31,9 +30,7 @@ _PRIVATE_KEY_RE = re.compile(
     r"(?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----",
     re.DOTALL,
 )
-_HOME_PATH_RE = re.compile(
-    r"(?<![\\/\w])(?:C:\\Users\\[^\\\s]+|/home/[^/\s]+|/Users/[^/\s]+)"
-)
+_HOME_PATH_RE = re.compile(r"(?<![\\/\w])(?:C:\\Users\\[^\\\s]+|/home/[^/\s]+|/Users/[^/\s]+)")
 # The `user:password@` of a DSN. Group 1 is the scheme (kept so the match is
 # anchored to a URL shape), group 2 is the username (kept -- it identifies the
 # role, e.g. `postgres.<ref>`, which is genuinely useful when debugging Supabase
@@ -80,9 +77,7 @@ def redact_dsn(dsn: str) -> str:
     """
     if not dsn:
         return dsn
-    return _DSN_CREDENTIALS_RE.sub(
-        lambda m: f"{m.group(1)}{m.group(2)}:***@", dsn, count=1
-    )
+    return _DSN_CREDENTIALS_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}:***@", dsn, count=1)
 
 
 def redact_text(text: str, replacement: str | None = None) -> str:
@@ -103,9 +98,7 @@ def redact_text(text: str, replacement: str | None = None) -> str:
         return text
     # Strip DSN passwords before the email regex so the user:pass@host shape
     # is gone before the @ triggers an email match on "pass@host".
-    scrubbed = _DSN_CREDENTIALS_RE.sub(
-        lambda m: f"{m.group(1)}{m.group(2)}:{repl}@", text
-    )
+    scrubbed = _DSN_CREDENTIALS_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}:{repl}@", text)
     scrubbed = _PRIVATE_KEY_RE.sub(repl, scrubbed)
     scrubbed = _EMAIL_RE.sub(repl, scrubbed)
     scrubbed = _SSN_RE.sub(repl, scrubbed)

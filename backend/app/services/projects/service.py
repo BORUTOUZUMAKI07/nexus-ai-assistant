@@ -5,6 +5,7 @@ Groups conversations into projects (a lightweight organizational unit
 similar to ChatGPT's "Projects"). Owner-scoped: a project's members
 (conversations) are always filtered by user_id.
 """
+
 from typing import Any
 from uuid import UUID
 
@@ -23,11 +24,7 @@ class ProjectService:
         self._session = session
 
     async def list_projects(self, user_id: UUID) -> list[Project]:
-        stmt = (
-            select(Project)
-            .where(Project.user_id == user_id)
-            .order_by(Project.updated_at.desc())
-        )
+        stmt = select(Project).where(Project.user_id == user_id).order_by(Project.updated_at.desc())
         result = await self._session.exec(stmt)
         return list(result.all())
 
@@ -44,9 +41,7 @@ class ProjectService:
         logger.info("project_created", project_id=str(project.id), user_id=str(user_id))
         return project
 
-    async def update_project(
-        self, project_id: UUID, user_id: UUID, data: ProjectUpdate
-    ) -> Project:
+    async def update_project(self, project_id: UUID, user_id: UUID, data: ProjectUpdate) -> Project:
         project = await self.get_project(project_id, user_id)
         if not project:
             raise ResourceNotFoundError("Project", str(project_id))
@@ -65,9 +60,7 @@ class ProjectService:
         # Move conversations out so nothing is lost, then delete the project.
         from backend.app.domain.conversation.models import Conversation
 
-        update_stmt = select(Conversation).where(
-            Conversation.user_id == user_id, Conversation.project_id == project_id
-        )
+        update_stmt = select(Conversation).where(Conversation.user_id == user_id, Conversation.project_id == project_id)
         result = await self._session.exec(update_stmt)
         convs = list(result.all())
         for conv in convs:

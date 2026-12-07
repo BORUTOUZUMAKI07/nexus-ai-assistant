@@ -10,6 +10,7 @@ Each test here fails if the corresponding wiring is reverted:
   * ``test_stream_route_*``          fail if the compiled prompt / skills are
                                      dropped from the graph input
 """
+
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -86,7 +87,7 @@ def test_budget_history_keeps_newest_and_reports_overflow():
     assert used > 0
     # Everything is accounted for exactly once, order preserved.
     assert len(keep) + len(compress) == len(history)
-    assert keep == history[-len(keep):]
+    assert keep == history[-len(keep) :]
     assert compress == history[: len(compress)]
 
 
@@ -123,9 +124,7 @@ def test_budget_history_empty_input():
 async def test_summarize_agent_history_returns_summary():
     client = FakeClient(summary="  dense recap  ")
     comp = _compiler(client)
-    out = await comp.summarize_agent_history(
-        [FakeMessage("hello", "human"), FakeMessage("hi", "ai")]
-    )
+    out = await comp.summarize_agent_history([FakeMessage("hello", "human"), FakeMessage("hi", "ai")])
     # The model's prose comes first, then the deterministic state tail. The tail
     # exists because a prose summary drops exactly the facts a resumed turn
     # needs (the open question, artifacts, the last failure) -- see
@@ -205,9 +204,7 @@ async def test_load_active_skills_fails_open(monkeypatch):
         async def __aexit__(self, *a):
             return False
 
-    monkeypatch.setattr(
-        "backend.app.infrastructure.database.session.async_session_factory", lambda: Boom()
-    )
+    monkeypatch.setattr("backend.app.infrastructure.database.session.async_session_factory", lambda: Boom())
     assert await prompt_service.load_active_skills() == []
 
 
@@ -230,9 +227,7 @@ async def test_load_active_skills_returns_rows(monkeypatch):
         async def __aexit__(self, *a):
             return False
 
-    monkeypatch.setattr(
-        "backend.app.infrastructure.database.session.async_session_factory", lambda: Ok()
-    )
+    monkeypatch.setattr("backend.app.infrastructure.database.session.async_session_factory", lambda: Ok())
     monkeypatch.setattr(prompt_service, "PromptRepository", FakeRepo)
     skills = await prompt_service.load_active_skills()
     assert [s.name for s in skills] == ["researcher"]
@@ -352,6 +347,7 @@ async def test_stream_route_passes_compiled_prompt_and_skills(monkeypatch):
         async def get_conversation(self, conv_id, user_id=None):
             class C:
                 system_prompt = "custom conv prompt"
+
             return C()
 
         async def add_message(self, **kwargs):
@@ -386,9 +382,7 @@ async def test_stream_route_passes_compiled_prompt_and_skills(monkeypatch):
     # each open their own, and a fresh store per call would give each an empty
     # world of its own.
     run_store = FakeRunStore()
-    monkeypatch.setattr(
-        conv_mod, "async_session_factory", lambda: FakeRunSession(run_store)
-    )
+    monkeypatch.setattr(conv_mod, "async_session_factory", lambda: FakeRunSession(run_store))
 
     transport = ASGITransport(app=app)
     try:
@@ -435,6 +429,7 @@ async def test_stream_route_survives_prompt_compile_failure(monkeypatch):
         async def get_conversation(self, conv_id, user_id=None):
             class C:
                 system_prompt = None
+
             return C()
 
         async def add_message(self, **kwargs):
@@ -465,9 +460,7 @@ async def test_stream_route_survives_prompt_compile_failure(monkeypatch):
     # each open their own, and a fresh store per call would give each an empty
     # world of its own.
     run_store = FakeRunStore()
-    monkeypatch.setattr(
-        conv_mod, "async_session_factory", lambda: FakeRunSession(run_store)
-    )
+    monkeypatch.setattr(conv_mod, "async_session_factory", lambda: FakeRunSession(run_store))
 
     transport = ASGITransport(app=app)
     try:
@@ -534,6 +527,7 @@ async def test_stream_route_runs_the_executor_through_its_own_session_factory(mo
         async def get_conversation(self, conv_id, user_id=None):
             class C:
                 system_prompt = None
+
             return C()
 
         async def add_message(self, **kwargs):
@@ -548,9 +542,7 @@ async def test_stream_route_runs_the_executor_through_its_own_session_factory(mo
     monkeypatch.setattr(run_exec_mod, "trace_span", _null_span)
     monkeypatch.setattr(conv_mod, "OrganizationService", _NullOrg)
     run_store = FakeRunStore()
-    monkeypatch.setattr(
-        conv_mod, "async_session_factory", lambda: FakeRunSession(run_store)
-    )
+    monkeypatch.setattr(conv_mod, "async_session_factory", lambda: FakeRunSession(run_store))
 
     transport = ASGITransport(app=app)
     try:
@@ -567,12 +559,8 @@ async def test_stream_route_runs_the_executor_through_its_own_session_factory(mo
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_conversation_service, None)
 
-    assert b"run_id" in body or resp.headers.get("X-Nexus-Run-Id"), (
-        "the stream must announce the run it is tailing"
-    )
-    assert len(run_store.runs) == 1, (
-        "the executor never opened the route's session factory"
-    )
+    assert b"run_id" in body or resp.headers.get("X-Nexus-Run-Id"), "the stream must announce the run it is tailing"
+    assert len(run_store.runs) == 1, "the executor never opened the route's session factory"
     assert run_store.runs[0].status in {"completed", "failed"}, (
         f"run never reached a terminal status: {run_store.runs[0].status!r}"
     )
@@ -617,9 +605,7 @@ async def test_stream_route_adopts_a_reused_user_turn_instead_of_appending(
         async def get_conversation(self, conv_id, user_id=None):
             return object()
 
-        async def reuse_user_turn(
-            self, conversation_id, content, message_id, *, user_id=None
-        ):
+        async def reuse_user_turn(self, conversation_id, content, message_id, *, user_id=None):
             calls["reused"].append((conversation_id, content, message_id))
             return None
 
@@ -636,9 +622,7 @@ async def test_stream_route_adopts_a_reused_user_turn_instead_of_appending(
     monkeypatch.setattr(run_exec_mod, "trace_span", _null_span)
     monkeypatch.setattr(conv_mod, "OrganizationService", _NullOrg)
     run_store = FakeRunStore()
-    monkeypatch.setattr(
-        conv_mod, "async_session_factory", lambda: FakeRunSession(run_store)
-    )
+    monkeypatch.setattr(conv_mod, "async_session_factory", lambda: FakeRunSession(run_store))
 
     reuse_id = uuid4()
     transport = ASGITransport(app=app)
@@ -718,9 +702,7 @@ async def test_stream_route_surfaces_a_rejected_reuse_instead_of_appending(
     monkeypatch.setattr(run_exec_mod, "trace_span", _null_span)
     monkeypatch.setattr(conv_mod, "OrganizationService", _NullOrg)
     run_store = FakeRunStore()
-    monkeypatch.setattr(
-        conv_mod, "async_session_factory", lambda: FakeRunSession(run_store)
-    )
+    monkeypatch.setattr(conv_mod, "async_session_factory", lambda: FakeRunSession(run_store))
 
     transport = ASGITransport(app=app)
     try:
@@ -764,9 +746,7 @@ async def test_stream_route_enforces_the_rate_limit(monkeypatch):
     from httpx import ASGITransport, AsyncClient
 
     class _Deny:
-        async def check_rate_limit(
-            self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs
-        ):
+        async def check_rate_limit(self, identifier, limit=100, window_seconds=60, cost=1, **_kwargs):
             return False, 0
 
     user = User(id=uuid4(), email="a@b.c", hashed_password="x")
@@ -812,4 +792,3 @@ async def _null_span(*a, **k) -> AsyncGenerator[None, None]:
 async def _aiter(items) -> AsyncGenerator[dict, None]:
     for item in items:
         yield item
-

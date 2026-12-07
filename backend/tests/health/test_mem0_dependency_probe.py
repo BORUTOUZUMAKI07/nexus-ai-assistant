@@ -5,6 +5,7 @@ revoked at the provider still looked healthy until the next restart (the SDK
 pings only at construction). The probe is read-only, bounded by the existing
 health timeout, and cached with the rest of the dependency snapshot.
 """
+
 from __future__ import annotations
 
 import pytest

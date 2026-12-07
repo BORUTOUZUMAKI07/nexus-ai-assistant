@@ -7,6 +7,7 @@ gate is decorative. These tests pin a deterministic, fail-open action: a real
 failed verdict qualifies the answer so an ungrounded claim is not presented as
 verified; an un-evaluated, passing, or malformed verdict leaves it untouched.
 """
+
 from __future__ import annotations
 
 import pytest

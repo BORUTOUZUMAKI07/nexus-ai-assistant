@@ -21,6 +21,7 @@ Design rules, identical to `logs.py` so the two stay predictable:
   guard and pay nothing when telemetry is off (the common local/test case).
 * ``shutdown_otel`` is idempotent and flushes both providers.
 """
+
 from __future__ import annotations
 
 import base64
@@ -279,9 +280,7 @@ def collector_endpoint_resolvable() -> bool:
 # call a secret. Their presence is not a bug — local compose uses them so that
 # `docker compose up` works with zero config — but on a public receiver they
 # mean the deployment was never finished.
-_PLACEHOLDER_OTLP_PASSWORDS = frozenset(
-    {"", "nexus", "password", "pass", "changeme", "secret", "replace_me"}
-)
+_PLACEHOLDER_OTLP_PASSWORDS = frozenset({"", "nexus", "password", "pass", "changeme", "secret", "replace_me"})
 
 # Hostnames that never leave the machine or the compose network, so a weak
 # password on them is only a local concern (and is what compose ships).
@@ -350,11 +349,7 @@ def warn_if_placeholder_otlp_credentials() -> None:
 
 
 def _enabled() -> bool:
-    return (
-        bool(settings.NEW_RELIC_ENABLED)
-        and _base_endpoint() is not None
-        and collector_endpoint_resolvable()
-    )
+    return bool(settings.NEW_RELIC_ENABLED) and _base_endpoint() is not None and collector_endpoint_resolvable()
 
 
 def setup_otlp_tracing() -> bool:

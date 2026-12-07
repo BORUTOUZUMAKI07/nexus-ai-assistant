@@ -4,6 +4,7 @@ credential validation and the requires_scraping contract.
 
 Each test fails if its fix is reverted.
 """
+
 import asyncio
 from contextlib import asynccontextmanager
 
@@ -115,9 +116,7 @@ def test_question_is_not_treated_as_a_factual_claim():
 
 
 def test_abstain_mode_replaces_the_answer():
-    result = apply_confidence_action(
-        "The answer is 42.", _decision(0.3, "hedge"), mode="abstain"
-    )
+    result = apply_confidence_action("The answer is 42.", _decision(0.3, "hedge"), mode="abstain")
     assert result.hedged
     assert "42" not in result.text
     assert "confident enough" in result.text
@@ -125,9 +124,7 @@ def test_abstain_mode_replaces_the_answer():
 
 
 def test_mode_none_records_only():
-    result = apply_confidence_action(
-        "The answer is 42.", _decision(0.3, "hedge"), mode="none"
-    )
+    result = apply_confidence_action("The answer is 42.", _decision(0.3, "hedge"), mode="none")
     assert not result.hedged
     assert result.reason == "hedge_mode_none"
     assert result.text == "The answer is 42."
@@ -633,15 +630,11 @@ def test_refusal_detector_separates_a_refusal_from_a_sourced_caveat():
     """A caveat about genuinely missing evidence is an answer, not a refusal."""
     from backend.app.agents.orchestrator.nodes import _looks_like_refusal
 
-    assert _looks_like_refusal(
-        "I cannot browse the live web in real-time to retrieve that."
-    )
+    assert _looks_like_refusal("I cannot browse the live web in real-time to retrieve that.")
     assert _looks_like_refusal("I don't have access to real-time market data.")
     assert _looks_like_refusal("As an AI, I cannot access the internet.")
     # Sourced answers that mention the web late are NOT refusals.
-    assert not _looks_like_refusal(
-        "The top story is the ceasefire (reuters.com). Earlier web coverage was mixed."
-    )
+    assert not _looks_like_refusal("The top story is the ceasefire (reuters.com). Earlier web coverage was mixed.")
     assert not _looks_like_refusal(
         "The findings establish the headline; they do not settle whether the vote was final."
     )
@@ -743,9 +736,7 @@ def test_cloudflare_block_page_is_rejected():
 
 
 def test_access_denied_is_rejected():
-    verdict = classify_content(
-        "Access Denied - You don't have permission to access this page."
-    )
+    verdict = classify_content("Access Denied - You don't have permission to access this page.")
     assert not verdict.ok
     assert verdict.reason == "block_page"
 
@@ -818,8 +809,7 @@ def test_block_marker_in_a_long_article_is_not_a_false_positive():
     discarded, which is worse than the bug being fixed.
     """
     article = (
-        "A 403 Forbidden response tells the client the server understood the "
-        "request but refuses to authorise it. "
+        "A 403 Forbidden response tells the client the server understood the request but refuses to authorise it. "
     ) * 30
     verdict = classify_content(article)
     assert verdict.ok
@@ -862,9 +852,7 @@ def test_scrape_result_verdict_handles_malformed_input():
 
 
 def test_scrape_result_verdict_passes_a_good_result():
-    assert scrape_result_verdict(
-        {"success": True, "url": "https://x", "content": GOOD_PAGE}
-    ).ok
+    assert scrape_result_verdict({"success": True, "url": "https://x", "content": GOOD_PAGE}).ok
 
 
 def test_min_useful_chars_is_a_sane_floor():
@@ -937,9 +925,7 @@ async def test_scrape_url_accepts_a_real_page(monkeypatch):
     """The counter-test: a normal article must still come back intact."""
     import html as html_mod
 
-    _patch_httpx_fetch(
-        monkeypatch, f"<html><body><p>{html_mod.escape(GOOD_PAGE)}</p></body></html>"
-    )
+    _patch_httpx_fetch(monkeypatch, f"<html><body><p>{html_mod.escape(GOOD_PAGE)}</p></body></html>")
     service = _scrape_service(monkeypatch)
 
     result = await service.scrape_url("https://example.com/article")
@@ -991,9 +977,7 @@ def _patch_firecrawl(monkeypatch, markdown: str, title: str = "Doc"):
     monkeypatch.setitem(__import__("sys").modules, "firecrawl", module)
 
 
-def _patch_firecrawl_object_metadata(
-    monkeypatch, markdown: str, title: str | None = "Doc"
-):
+def _patch_firecrawl_object_metadata(monkeypatch, markdown: str, title: str | None = "Doc"):
     """A `firecrawl >= 4.x` result whose ``metadata`` is an object, not a dict.
 
     The real SDK returns a pydantic ``DocumentMetadata``; it has a ``.title``
@@ -1065,9 +1049,7 @@ async def test_scrape_url_falls_back_when_firecrawl_returns_a_block_page(monkeyp
     page, which proves the fallthrough actually happens.
     """
     _patch_firecrawl(monkeypatch, "Just a moment... Checking your browser before accessing.")
-    _patch_httpx_fetch(
-        monkeypatch, f"<html><body><p>{GOOD_PAGE}</p></body></html>"
-    )
+    _patch_httpx_fetch(monkeypatch, f"<html><body><p>{GOOD_PAGE}</p></body></html>")
     service = _scrape_service(monkeypatch, firecrawl_key="fc_real_key_value_here")
 
     result = await service.scrape_url("https://example.com/article")
@@ -1364,9 +1346,7 @@ async def test_credential_check_is_wired_into_startup(monkeypatch):
     """
     from backend.app import main as main_mod
 
-    monkeypatch.setattr(
-        main_mod.settings, "TAVILY_API_KEY", "fc_placeholder_NOTAREALKEY", raising=False
-    )
+    monkeypatch.setattr(main_mod.settings, "TAVILY_API_KEY", "fc_placeholder_NOTAREALKEY", raising=False)
 
     recorder = _RecordingLogger()
     monkeypatch.setattr(main_mod, "logger", recorder)
@@ -1407,9 +1387,7 @@ async def test_credential_check_is_wired_into_startup(monkeypatch):
         f"startup emitted no credential findings: {recorder.names()}"
     )
     detail = " ".join(
-        str(k.get("detail", ""))
-        for _lvl, event, k in recorder.events
-        if event == "credential_validation_detail"
+        str(k.get("detail", "")) for _lvl, event, k in recorder.events if event == "credential_validation_detail"
     )
     assert "TAVILY_API_KEY" in detail
     assert "NOTAREALKEY" not in detail, "the secret value must never be logged"
@@ -1419,9 +1397,7 @@ async def test_credential_check_does_not_stop_startup(monkeypatch):
     """A broken provider must not take every other capability down with it."""
     from backend.app import main as main_mod
 
-    monkeypatch.setattr(
-        main_mod.settings, "OPENROUTER_API_KEY", "your-key-goes-here", raising=False
-    )
+    monkeypatch.setattr(main_mod.settings, "OPENROUTER_API_KEY", "your-key-goes-here", raising=False)
 
     recorder = _RecordingLogger()
     monkeypatch.setattr(main_mod, "logger", recorder)
@@ -1518,9 +1494,7 @@ async def test_startup_probes_run_concurrently(monkeypatch):
 
     from backend.app.services.hooks.service import HookService
 
-    monkeypatch.setattr(
-        HookService, "reload_registry", lambda self: _probe("hooks")
-    )
+    monkeypatch.setattr(HookService, "reload_registry", lambda self: _probe("hooks"))
     monkeypatch.setattr(
         "backend.app.infrastructure.database.session.async_session_factory",
         _FakeSessionFactory(),
@@ -1590,9 +1564,7 @@ def test_mark_sets_the_flag_and_reason():
 
 
 def test_explicit_false_is_respected():
-    assert not needs_scraping(
-        {"url": "https://x", "content": GOOD_PAGE, REQUIRES_SCRAPING: False}
-    )
+    assert not needs_scraping({"url": "https://x", "content": GOOD_PAGE, REQUIRES_SCRAPING: False})
 
 
 def test_short_body_without_a_url_needs_no_scrape():

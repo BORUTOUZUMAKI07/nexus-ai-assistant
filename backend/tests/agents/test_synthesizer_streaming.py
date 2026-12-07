@@ -10,6 +10,7 @@ disagree with the row ``run_executor`` writes. ``_emit_answer_stream`` is called
 with the final text, and these tests pin that boundary -- the first one would
 pass against raw streaming, the second is what forbids it.
 """
+
 from __future__ import annotations
 
 import pytest

@@ -11,6 +11,7 @@ effective dates) rather than a hand-wavy "we are compliant".
 Every query is a column select + Python grouping, so the service runs against
 the fake session in tests and Postgres in production.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -103,12 +104,12 @@ class AuditService:
         # retained (the comment said "last 24h" while the query below has no
         # time bound, so the label and the data disagreed).
         try:
-            usage = (
-                await self._session.exec(select(UsageLog).order_by(UsageLog.created_at.desc()).limit(10000))
-            ).all()
+            usage = (await self._session.exec(select(UsageLog).order_by(UsageLog.created_at.desc()).limit(10000))).all()
             by_model: dict[str, dict[str, Any]] = {}
             for row in usage:
-                bucket = by_model.setdefault(row.model or "unknown", {"count": 0, "providers": set(), "variants": set()})
+                bucket = by_model.setdefault(
+                    row.model or "unknown", {"count": 0, "providers": set(), "variants": set()}
+                )
                 bucket["count"] += 1
                 if row.provider:
                     bucket["providers"].add(row.provider)
@@ -165,9 +166,7 @@ class AuditService:
         # GDPR evidence
         try:
             audit_rows = (
-                await self._session.exec(
-                    select(AuditLog).order_by(AuditLog.created_at.desc()).limit(2000)
-                )
+                await self._session.exec(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(2000))
             ).all()
             gdpr_counts: dict[str, int] = {"gdpr_export": 0, "gdpr_erasure": 0}
             for row in audit_rows:
@@ -181,9 +180,7 @@ class AuditService:
         # Evaluation histogram
         try:
             evals = (
-                await self._session.exec(
-                    select(EvaluationLog).order_by(EvaluationLog.created_at.desc()).limit(2000)
-                )
+                await self._session.exec(select(EvaluationLog).order_by(EvaluationLog.created_at.desc()).limit(2000))
             ).all()
             by_evaluator: dict[str, dict[str, int]] = {}
             for row in evals:

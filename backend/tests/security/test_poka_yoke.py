@@ -1,6 +1,7 @@
 """
 Unit tests for Tool Gateway Poka-Yoke & Permission Ladder.
 """
+
 import pytest
 from backend.app.core.exceptions import ToolExecutionError
 from backend.app.services.tools.tool_gateway import tool_gateway

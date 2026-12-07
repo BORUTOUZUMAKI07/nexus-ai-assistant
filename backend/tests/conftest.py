@@ -7,6 +7,7 @@ tiers request them explicitly.  Every repository and route under test runs
 against a real Dockerized PostgreSQL (see ``_testcontainers``) — the same
 dialect, JSONB/ARRAY columns, and constraint behavior as production.
 """
+
 import sys
 import uuid
 from itertools import count
@@ -73,9 +74,7 @@ os.environ["NEW_RELIC_ENABLED"] = "false"
 # BYOK keys. Without this, the suite would drop backend/.dev_secrets.json into
 # the repo on every run. Same position rule again: it is read at settings
 # construction, which the import below triggers.
-os.environ["NEXUS_DEV_SECRETS_FILE"] = str(
-    Path(tempfile.gettempdir()) / "nexus_pytest_dev_secrets.json"
-)
+os.environ["NEXUS_DEV_SECRETS_FILE"] = str(Path(tempfile.gettempdir()) / "nexus_pytest_dev_secrets.json")
 
 # Guard 4 -- first-user admin bootstrap. The suite shares one database for the
 # whole session, so whichever test registers first would be promoted and

@@ -11,6 +11,7 @@ This prevents “lost-in-the-middle” attention degradation and reduces the
 synth prompt footprint by 60-80% (Sentence-Level Salience / “Sense & Expand”
 sentence filtering).
 """
+
 import asyncio
 import re
 from typing import Any
@@ -59,10 +60,12 @@ def _rerank_sync(ranker: Any, request: Any, top_n: int, candidates: list[dict[st
 
 # ── Sentence-Level Salience Filter (“Sense & Expand”) ─────────────────────────────
 
+
 def _cosine_sim_numpy(a: list[float], b: list[float]) -> float:
     """Fast cosine similarity between two equal-length vectors."""
     try:
         import numpy as np
+
         va = np.array(a, dtype=np.float32)
         vb = np.array(b, dtype=np.float32)
         na, nb = np.linalg.norm(va), np.linalg.norm(vb)
@@ -76,7 +79,7 @@ def _cosine_sim_numpy(a: list[float], b: list[float]) -> float:
 def _split_sentences(text: str) -> list[str]:
     """Splits text into sentences using simple punctuation heuristics."""
     # Split on sentence-ending punctuation followed by whitespace/newline.
-    parts = re.split(r'(?<=[.!?])\s+', text.strip())
+    parts = re.split(r"(?<=[.!?])\s+", text.strip())
     return [p.strip() for p in parts if p.strip()]
 
 
@@ -84,9 +87,7 @@ def _sentence_tokens(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", text.lower()))
 
 
-def _sentence_salience(
-    index: int, token_sets: list[set[str]], chunk_dense_similarity: float
-) -> float:
+def _sentence_salience(index: int, token_sets: list[set[str]], chunk_dense_similarity: float) -> float:
     """Score one sentence against the rest of its chunk.
 
     Per-sentence dense embeddings are not available here (embedding every
@@ -168,9 +169,13 @@ def salience_filter_chunks(
         original_order = [s for s in sentences if s in kept_sents]
         salient_snippet = " ".join(original_order)
 
-        updated = {**chunk, "content": salient_snippet, "salience_filtered": True,
-                   "original_content_len": len(content),
-                   "filtered_content_len": len(salient_snippet)}
+        updated = {
+            **chunk,
+            "content": salient_snippet,
+            "salience_filtered": True,
+            "original_content_len": len(content),
+            "filtered_content_len": len(salient_snippet),
+        }
         filtered.append(updated)
 
     kept = sum(1 for c in filtered if c.get("salience_filtered"))
@@ -224,10 +229,7 @@ class RerankingService(IReranker):
             # Ranker construction + CPU-bound inference must never block the
             # event loop.  Init is cached, so first-call overhead amortises.
             ranker = await asyncio.to_thread(_get_ranker, self.model_name)
-            passages = [
-                {"id": str(i), "text": c.get("content", ""), "meta": c}
-                for i, c in enumerate(candidates)
-            ]
+            passages = [{"id": str(i), "text": c.get("content", ""), "meta": c} for i, c in enumerate(candidates)]
             rerank_request = RerankRequest(query=query, passages=passages)
             reranked = await asyncio.to_thread(_rerank_sync, ranker, rerank_request, top_n, candidates)
 

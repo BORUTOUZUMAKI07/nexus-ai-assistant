@@ -25,6 +25,7 @@ it must not stop the process from booting and taking every other capability
 down with it. The findings are returned so the caller can decide, and the
 caller in ``main.py`` logs them without raising.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -123,10 +124,7 @@ class ValidationReport:
     def summary(self) -> str:
         if not self.findings:
             return f"{self.checked} credentials checked, all usable"
-        return (
-            f"{self.checked} credentials checked, {len(self.errors)} error(s), "
-            f"{len(self.warnings)} warning(s)"
-        )
+        return f"{self.checked} credentials checked, {len(self.errors)} error(s), {len(self.warnings)} warning(s)"
 
 
 def looks_like_placeholder(value: str) -> str | None:
@@ -174,8 +172,10 @@ def validate_credential(name: str, value: Any, required: bool) -> Finding | None
 
 def _looks_like_url(name: str, value: str) -> bool:
     """DSNs and endpoints are legitimately shorter than an API key."""
-    return "URL" in name or "DSN" in name or value.strip().startswith(
-        ("http://", "https://", "postgresql://", "redis://", "rediss://")
+    return (
+        "URL" in name
+        or "DSN" in name
+        or value.strip().startswith(("http://", "https://", "postgresql://", "redis://", "rediss://"))
     )
 
 
@@ -192,9 +192,7 @@ def validate_settings(settings_obj: Any) -> ValidationReport:
         report.checked += 1
         finding = validate_credential(name, getattr(settings_obj, name, None), required)
         if finding is not None:
-            report.findings.append(
-                Finding(finding.variable, provider, finding.severity, finding.problem, required)
-            )
+            report.findings.append(Finding(finding.variable, provider, finding.severity, finding.problem, required))
 
     # A JWT secret shorter than the HS256 block size is silently weak, and
     # nothing else in the codebase would notice. Checked after the generic pass
@@ -220,13 +218,10 @@ def format_report(report: ValidationReport) -> list[str]:
     """Human-readable lines for a startup log. No secret material, by design."""
     lines = [report.summary()]
     for finding in report.findings:
-        lines.append(
-            f"  [{finding.severity}] {finding.variable} ({finding.provider}): {finding.problem}"
-        )
+        lines.append(f"  [{finding.severity}] {finding.variable} ({finding.provider}): {finding.problem}")
     if report.findings:
         lines.append(
-            "  Unconfigured optional providers are normal; a configured one that "
-            "cannot work is what is reported here."
+            "  Unconfigured optional providers are normal; a configured one that cannot work is what is reported here."
         )
     return lines
 
@@ -234,9 +229,7 @@ def format_report(report: ValidationReport) -> list[str]:
 # Kept for callers that want to assert the inventory is exhaustive. Exposed
 # rather than private so a test can walk it and check the settings module
 # actually defines every name, which is what catches a rename.
-CREDENTIAL_NAMES: tuple[str, ...] = tuple(
-    dict.fromkeys(name for name, _p, _r in _CREDENTIALS)
-)
+CREDENTIAL_NAMES: tuple[str, ...] = tuple(dict.fromkeys(name for name, _p, _r in _CREDENTIALS))
 
 #: Pattern every inventory entry must match, so a lowercase or dotted name
 #: cannot be added by mistake. Asserted by a test rather than at import: an

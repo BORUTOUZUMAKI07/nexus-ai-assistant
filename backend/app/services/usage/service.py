@@ -2,6 +2,7 @@
 Usage Application Service.
 Owns usage telemetry and evaluation log retrieval use cases (SRP).
 """
+
 from uuid import UUID
 
 import structlog
@@ -32,9 +33,7 @@ class UsageService:
     def session(self) -> AsyncSession:
         return self._repo.session
 
-    async def get_org_summary(
-        self, org_id: UUID, billing_period: str | None = None
-    ) -> OrgUsageSummaryResponse:
+    async def get_org_summary(self, org_id: UUID, billing_period: str | None = None) -> OrgUsageSummaryResponse:
         """Per-org usage + cost rollup (multi-tenant observability, T-07)."""
         usage = await self._repo.get_org_summary(org_id)
         cost = await self._repo.get_org_cost_summary(org_id, billing_period)
@@ -53,9 +52,7 @@ class UsageService:
             cost_total_usd=float(cost["total_cost"]),
         )
 
-    async def log_usage(
-        self, log_in: UsageLogCreate, *, commit: bool = True
-    ) -> UsageLog:
+    async def log_usage(self, log_in: UsageLogCreate, *, commit: bool = True) -> UsageLog:
         """Persist one usage-log row.
 
         A thin pass-through to the repository so callers (the run executor) do not
@@ -71,6 +68,4 @@ class UsageService:
     async def get_evaluations(
         self, user_id: UUID, conversation_id: UUID | None = None, limit: int = 50
     ) -> list[EvaluationLog]:
-        return await self._repo.get_evaluations(
-            user_id=user_id, conversation_id=conversation_id, limit=limit
-        )
+        return await self._repo.get_evaluations(user_id=user_id, conversation_id=conversation_id, limit=limit)

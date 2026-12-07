@@ -14,6 +14,7 @@ Fail-open in every direction: no embedder, embedding error, timeout, malformed
 store, or below-threshold similarity -> miss, never an exception. Per-user
 bucketing means one user's cache can never serve another user's answer.
 """
+
 from __future__ import annotations
 
 import asyncio

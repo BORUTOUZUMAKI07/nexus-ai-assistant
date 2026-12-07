@@ -10,6 +10,7 @@ No raw answer, prompt, token count, webhook URL or user id is ever put in a log
 or span here. The durable payload necessarily carries the ids and the (already
 truncated) webhook body; those are data, not telemetry labels.
 """
+
 from __future__ import annotations
 
 import uuid
