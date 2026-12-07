@@ -1,4 +1,4 @@
-# Python
+﻿# Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -68,17 +68,16 @@ Thumbs.db
 .worktrees/
 
 # Agent / workspace scratch. These directories belong to the tooling that edits
-# the repo (editor worktrees, run logs), never to the project itself — committing
+# the repo (editor worktrees, run logs), never to the project itself â€” committing
 # one makes every later clone carry another machine's session state.
 .kilo/
-.freebuff/
 .gate-logs/
 
 # Docker
 docker-compose.override.yml
 docker-compose.override.yml.example
 
-# Local verification scratch — revert harnesses and screenshots produced while
+# Local verification scratch â€” revert harnesses and screenshots produced while
 # proving a fix is load-bearing. Deliberately not source: they exist to be
 # deleted once the revert shows red.
 verify-current-state.png
