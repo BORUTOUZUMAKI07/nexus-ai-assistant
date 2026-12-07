@@ -3,6 +3,7 @@ import { Inter, Geist_Mono } from "next/font/google";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { AppToaster } from "@/components/ui/sonner";
 import { ConfirmProvider } from "@/components/ui/confirm-dialog";
+import { ServiceWorkerRegistration } from "@/components/pwa/ServiceWorkerRegistration";
 import "./globals.css";
 
 const inter = Inter({
@@ -31,9 +32,9 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ??
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "Nexus AI — Agentic Production Assistant",
+  title: "Nexus AI - Agentic AI Assistant",
   description:
-    "Nexus AI is an agentic production assistant with live web research, hybrid RAG knowledge, code execution, and human-in-the-loop approvals.",
+    "Nexus AI is an agentic AI assistant with live web research, knowledge, code execution, and human-in-the-loop approvals.",
   applicationName: "Nexus AI",
   // `generator` is what `poweredByHeader: false` removes from HTTP responses;
   // this removes it from the rendered document too.
@@ -42,19 +43,33 @@ export const metadata: Metadata = {
   // the real gate is the session check in src/proxy.ts and the backend's bearer
   // auth — but there is no reason to have the signed-in shell indexed at all.
   robots: { index: false, follow: false },
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Nexus AI",
+  },
   openGraph: {
     type: "website",
     siteName: "Nexus AI",
-    title: "Nexus AI — Agentic Production Assistant",
+    title: "Nexus AI - Agentic AI Assistant",
     description:
-      "Agentic production assistant with live web research, hybrid RAG knowledge, code execution, and human-in-the-loop approvals.",
+      "Agentic AI assistant with live web research, knowledge, code execution, and human-in-the-loop approvals.",
     url: "/",
   },
   twitter: {
     card: "summary",
-    title: "Nexus AI — Agentic Production Assistant",
+    title: "Nexus AI - Agentic AI Assistant",
     description:
-      "Agentic production assistant with live web research, hybrid RAG knowledge, code execution, and human-in-the-loop approvals.",
+      "Agentic AI assistant with live web research, knowledge, code execution, and human-in-the-loop approvals.",
   },
 };
 
@@ -94,6 +109,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ConfirmProvider>
           {children}
           <AppToaster />
+          <ServiceWorkerRegistration />
         </ConfirmProvider>
       </body>
     </html>

@@ -96,3 +96,22 @@ src/
 ├── proxy.ts                  # shared BFF proxy implementation (server side)
 └── test/                     # Vitest suites + MSW mocks + setup
 ```
+## PWA (installable app)
+
+Nexus ships a minimal, safe PWA setup (no offline chat/data caching):
+
+- Manifest: `src/app/manifest.ts` (served as `/manifest.webmanifest`).
+- Icons: `public/icons/` (192/512, maskable, Apple touch icon) generated from `public/nexus-logo.svg`.
+- Service worker: `public/sw.js` (production-only registration via `src/components/pwa/ServiceWorkerRegistration.tsx`).
+- Offline fallback: `src/app/offline/page.tsx`.
+
+### Caching policy (intentional)
+- Cached: versioned static assets (`/_next/static/*`, icons, logo, manifest) and the offline fallback page.
+- Not cached: `/api/*`, auth flows, non-GET requests, streaming chat responses, and dynamic/RSC data. This avoids stale or leaked private data.
+
+### How to test
+1. Build and run production mode: `npm run build && npm run start`.
+2. Open Chrome DevTools > Application > Manifest/Service Workers.
+3. Confirm manifest is installable and `sw.js` is active.
+4. Test install (desktop/Android) and Safari Add to Home Screen.
+5. In DevTools Network, set Offline and reload a navigation: offline page should appear; `/api/*` must not be served from cache.
