@@ -82,7 +82,7 @@ describe("sign-in session expiry", () => {
     expect(routerMock.replace).not.toHaveBeenCalled()
   })
 
-  it("offers provider sign-in before the password form", async () => {
+  it("offers provider sign-in after the password form", async () => {
     mockedListOAuthProviders.mockResolvedValue([
       { name: "google", configured: true },
     ])
@@ -93,10 +93,10 @@ describe("sign-in session expiry", () => {
     })
     const email = screen.getByLabelText("Email address")
 
-    // DOCUMENT_POSITION_FOLLOWING means `email` comes after `provider`.
+    // DOCUMENT_POSITION_FOLLOWING means `provider` comes after `email`.
     expect(
-      provider.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING
+      email.compareDocumentPosition(provider) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
-    expect(screen.getByText(/or continue with email/i)).toBeInTheDocument()
+    expect(screen.getByText(/or continue with/i)).toBeInTheDocument()
   })
 })
