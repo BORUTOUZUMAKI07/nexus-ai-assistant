@@ -88,6 +88,10 @@ function Navbar() {
         </nav>
 
         <div className="flex items-center gap-3">
+          <InstallAppButton
+            compact
+            className="btn-ghost-pill inline-flex items-center justify-center p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] sm:hidden"
+          />
           <InstallAppButton className="btn-ghost-pill hidden items-center gap-2 px-4 py-1.5 text-[13px] hover:text-[var(--text-primary)] sm:inline-flex" />
           <Link
             href="/signin"
