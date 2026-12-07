@@ -31,7 +31,7 @@ const GRADIENT_TEXT = "text-gradient";
  * public page in the product, so it is re-enabled explicitly at this route.
  */
 export const metadata: Metadata = {
-  title: "Nexus AI — Agentic Production Assistant",
+  title: "Nexus AI - Agentic AI Assistant",
   description:
     "Research, code, and execute with an agentic assistant: live web search, hybrid RAG over your own documents, sandboxed code execution, and human-in-the-loop approvals on every risky action.",
   robots: { index: true, follow: true },
@@ -377,7 +377,7 @@ function Models() {
 const FAQS = [
   {
     q: "What is Nexus AI?",
-    a: "Nexus AI is an agentic production assistant. Instead of a single chat model, it plans a task, runs tools like live web search, document retrieval, and sandboxed code, verifies its own claims, and then streams a cited answer into the conversation.",
+    a: "Nexus AI is an agentic AI assistant. Instead of a single chat model, it plans a task, runs tools like live web search, document retrieval, and sandboxed code, checks its own work against retrieved citations, and then streams a cited answer into the conversation.",
   },
   {
     q: "Where do my uploaded documents go?",
@@ -489,8 +489,8 @@ function Footer() {
               </span>
             </div>
             <p className="mt-4 text-[13px] leading-relaxed text-[var(--text-muted)]">
-              An agentic production assistant: live research, private knowledge,
-              sandboxed code, and verifiable reasoning.
+              An agentic AI assistant: live research, private knowledge,
+              sandboxed code, and cited answers.
             </p>
           </div>
 
