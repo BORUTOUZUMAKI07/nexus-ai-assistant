@@ -2,8 +2,12 @@
 
 Nexus is a full-stack AI assistant platform built with Next.js and FastAPI. It combines streaming chat, agent orchestration, RAG, tool/MCP execution, auth, and production-minded backend controls (rate limiting, migrations, observability, CI).
 
-> **Demo:** https://nexus-ai-assistant-azure.vercel.app/  
-> **App:** https://nexus-ai-assistant-azure.vercel.app/app  
+> **Demo:** https://nexus-ai-assistant-azure.vercel.app/
+>
+> **App:** https://nexus-ai-assistant-azure.vercel.app/app
+>
+> **API docs:** https://nexus-backend-owq5.onrender.com/docs
+>
 > **Release:** `v1.0.0`
 
 [What it does](#what-it-does) · [Feature tour](#feature-tour) · [Engineering highlights](#engineering-highlights) · [Architecture](#architecture-system) · [Typed decisions](#jev-style-typed-decisions-built-in-house) · [Context Engineering 2.0](#context-engineering-20-assembler) · [Agent graph](#agent-graph-runtime-flow) · [Request lifecycle](#request-lifecycle) · [Knowledge & retrieval](#knowledge--retrieval) · [Security & privacy](#security--privacy) · [Tech stack](#tech-stack) · [Project structure](#project-structure) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Configuration](#configuration) · [Testing](#testing) · [CI quality gates](#ci-quality-gates) · [Deployment](#deployment) · [Docs](#docs)
@@ -349,9 +353,18 @@ npm run build
 
 ## Deployment
 
+**Live**
+- Frontend/App: https://nexus-ai-assistant-azure.vercel.app/
+- Backend API: https://nexus-backend-owq5.onrender.com
+- Swagger UI: https://nexus-backend-owq5.onrender.com/docs
+- Health check: https://nexus-backend-owq5.onrender.com/health
+
+**Targets**
 - **Frontend:** Vercel
 - **Backend:** Docker / Render (`backend/Dockerfile`, `render.yaml`)
 - **CI:** GitHub Actions (`.github/workflows/`)
+
+> The Render backend runs on the free plan, so the first request after idle may take ~1 minute while it cold-starts.
 
 ## Docs
 
