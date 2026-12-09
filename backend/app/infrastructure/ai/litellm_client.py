@@ -1310,6 +1310,12 @@ litellm_service = LiteLLMService()
 def _select_ai_client():
     """Select gateway implementation. Default stays LiteLLM for zero behavior change."""
     gateway = str(getattr(settings, "LLM_GATEWAY", "litellm") or "litellm").lower().strip()
+    if gateway == "hybrid":
+        from backend.app.infrastructure.ai.custom_gateway import custom_gateway_service
+        from backend.app.infrastructure.ai.hybrid_gateway import HybridGatewayService
+
+        logger.info("llm_gateway_selected", gateway="hybrid")
+        return HybridGatewayService(primary=custom_gateway_service, fallback=litellm_service)
     if gateway == "custom":
         from backend.app.infrastructure.ai.custom_gateway import custom_gateway_service
 

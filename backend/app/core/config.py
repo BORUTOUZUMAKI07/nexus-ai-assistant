@@ -284,9 +284,15 @@ class Settings(BaseSettings):
     # Gateway selector. "litellm" uses the in-process LiteLLM Router (default,
     # production path). "custom" uses the small OpenAI-compatible gateway PoC in
     # backend/app/infrastructure/ai/custom_gateway.py (routing/fallback/latency/
-    # token/cost logging). Kept switchable so the PoC can be benchmarked without
-    # changing existing behavior.
-    LLM_GATEWAY: Literal["litellm", "custom"] = Field(default="litellm")
+    # token/cost logging). "hybrid" runs the custom gateway first and falls back
+    # to LiteLLM on failure, so both implementations are used in one process.
+    # Kept switchable so the PoC can be benchmarked without changing defaults.
+    LLM_GATEWAY: Literal["litellm", "custom", "hybrid"] = Field(default="litellm")
+    # Opt-in bounded in-process cache for deterministic (temperature 0) calls on
+    # the custom/hybrid gateway. Off by default: the Redis ResponseCache at the
+    # API layer already caches chat answers for both gateways, and turning this on
+    # would make repeated benchmark calls hit the cache instead of the provider.
+    LLM_GATEWAY_CACHE_ENABLED: bool = Field(default=False)
     # Declared for operators who set them expecting direct-provider routing.
     # Nothing in this codebase reads them: every model in the LiteLLM Router's
     # model_list is a Groq, Gemini or OpenRouter deployment, and a bare

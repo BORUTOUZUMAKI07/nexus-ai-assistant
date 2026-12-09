@@ -18,6 +18,19 @@ Candidates considered:
 | Direct provider SDKs (OpenAI/Groq/Gemini separately) | No gateway abstraction | Rejected for app runtime (duplicated routing/fallback/cost logic) |
 | Open-Jev decision runtime | Typed decision model (not a general LLM gateway) | **Evaluated, not adopted** as a runtime dependency; useful idea reimplemented in-house. See [`upstream-adoption.md`](upstream-adoption.md) |
 
+## Which gateway runs today
+
+- **Default:** `LLM_GATEWAY=litellm`. The in-process LiteLLM Router serves the
+  chat/agent path unless the flag is changed.
+- `LLM_GATEWAY=custom`: the custom gateway serves chat completions.
+- `LLM_GATEWAY=hybrid`: the custom gateway serves first and LiteLLM is the
+  fallback, so both implementations are used in one process.
+- STT/TTS always route through LiteLLM (the custom and hybrid gateways delegate).
+- The API-layer `ResponseCache`/`SemanticResponseCache` sits above the gateway, so
+  normal chat caching applies to both.
+- Only one `ai_client` is selected per process. The benchmark script runs
+  LiteLLM, custom, and hybrid side by side for comparison.
+
 ## What is already implemented (evidence)
 
 - LiteLLM-backed routing in `backend/app/infrastructure/ai/litellm_client.py` and model-group selection in `backend/app/agents/orchestrator/model_router.py`.
@@ -49,8 +62,11 @@ config variants, the repo includes a small custom gateway:
 
 - Implementation: `backend/app/infrastructure/ai/custom_gateway.py`
   (`CustomGatewayService`).
+- Hybrid wrapper: `backend/app/infrastructure/ai/hybrid_gateway.py`
+  (`HybridGatewayService`) runs the custom gateway first and falls back to
+  LiteLLM on failure.
 - Selector: `LLM_GATEWAY` in `backend/app/core/config.py`
-  (`litellm` default, `custom` opt-in).
+  (`litellm` default; `custom` and `hybrid` opt-in).
 - Wiring: `backend/app/infrastructure/ai/litellm_client.py` chooses the
   implementation for `ai_client`; default behavior is unchanged.
 - Benchmark: `scripts/bench_llm_gateway.py` (real calls only with `--live`).
@@ -61,18 +77,28 @@ What the PoC does:
   (Gemini's official OpenAI-compatibility endpoint:
   `https://generativelanguage.googleapis.com/v1beta/openai/`).
 - Group aliasing and provider/model resolution from the existing routing tables.
-- Ordered fallback across model groups on HTTP errors or empty output.
+- One pooled `httpx.AsyncClient` per service instance, so connections are reused
+  across calls instead of paying client setup on every request.
+- Ordered fallback across model groups on HTTP errors or empty output, with
+  provider-aware short-circuiting: a 401/403 or connection failure marks that
+  provider exhausted for the current call, so the remaining groups on the same
+  provider are skipped rather than retried.
+- The same `CircuitBreaker` and `InFlightLimiter` used by LiteLLM, so a group
+  that keeps failing is skipped during its cooldown and concurrent calls are
+  capped per group.
+- Optional bounded in-process cache for deterministic (`temperature == 0`)
+  calls, gated by `LLM_GATEWAY_CACHE_ENABLED` (off by default).
 - Per-call logging of latency, prompt/completion tokens, cached tokens, cost,
-  provider, resolved model, and fallback events.
+  pricing provenance, provider, resolved model, and fallback events.
 - BYOK keys through the existing contextvar bridge.
 
 What it deliberately does not do yet (why LiteLLM stays the default):
 
-- No connection reuse across calls (the PoC creates an `httpx.AsyncClient` per
-  call), no Redis completion cache, no provider cooldown/circuit-breaker, and
-  no LiteLLM-style Router policies.
-- Naive fallback: it retries the whole group chain even when several groups share
-  a provider, so an auth failure on Groq burns multiple attempts.
+- No weighted load balancing, per-deployment RPM/TPM budgets, retry/backoff
+  policy, or the rest of the Router policy surface.
+- The opt-in cache is process-local (one worker), not a shared Redis cache. The
+  API layer already runs `ResponseCache`/`SemanticResponseCache` above the
+  gateway, so normal chat traffic is cached for both implementations.
 - Does not replace the LiteLLM/instructor structured-output path, and delegates
   STT/TTS to the existing LiteLLM service. It is a gateway/routing PoC, not a
   drop-in full-platform replacement.
@@ -95,35 +121,41 @@ uv run --project backend python scripts/bench_llm_gateway.py \
 
 | Candidate | p50 ms | p95 ms | Min / Max ms | Success | Resolved model | Tokens in/out per call | Cost field |
 |---|---:|---:|---:|---:|---|---|---|
-| LiteLLM Router | 513.0 | 1636.2 | 200.2 / 2154.3 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (free tier) |
-| Custom gateway | 1070.0 | 2107.5 | 793.1 / 2109.0 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (free tier) |
+| LiteLLM Router | 127.6 | 1142.3 | 93.0 / 1424.3 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
+| Custom gateway | 102.5 | 339.6 | 88.4 / 427.5 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
 
 Notes:
 
-- The first LiteLLM call included client warm-up (2154.3 ms); it is included in
-  the p95 rather than hidden.
+- These are one run; provider latency is noisy, so treat small p50 differences as
+  directional rather than stable. An earlier run (before connection pooling) had
+  the custom gateway at ~1070 ms p50, so the pooling change is the meaningful
+  delta here.
 - Both gateways returned identical token counts and resolved the same provider
-  model. The custom gateway was slower in this run; it does not pool connections.
+  model.
 - No fallback was observed on the normal path (the primary answered every time).
-- `cost_usd` is `0.0` because every configured deployment is a free-tier model —
-  this is a real zero, not a missing field.
+- `cost_usd` is `0.0` because the router registers every deployed model at
+  `$0/token` (free tier), and the custom gateway reads that same table. It is a
+  real zero, not a missing field; `pricing_known: true` in the logs makes the
+  distinction explicit.
 
 ### Forced fallback path (3 calls per gateway)
 
 The primary Groq key was deliberately made invalid; Gemini Flash-Lite was the
 fallback. This exercises LiteLLM's own `fallbacks` map and the custom gateway's
-ordered fallback loop.
+provider-aware fallback loop.
 
 | Candidate | p50 ms | p95 ms | Min / Max ms | Success | Resolved model | Fallback logged |
 |---|---:|---:|---:|---:|---|---|
-| LiteLLM Router | 1765.3 | 2679.6 | 653.3 / 2781.2 | 3/3 | `gemini-3.5-flash-lite` | `llm_provider_fallback` |
-| Custom gateway | 3079.3 | 3094.7 | 2991.2 / 3096.4 | 3/3 | `gemini-3.5-flash-lite` | `llm_provider_fallback` |
+| LiteLLM Router | 8765.9 | 9662.2 | 7765.5 / 9761.8 | 3/3 | `gemini-3.5-flash-lite` | `llm_provider_fallback` |
+| Custom gateway | 7840.7 | 10265.0 | 6916.5 / 10534.4 | 3/3 | `gemini-3.5-flash-lite` | `llm_provider_fallback` + `custom_gateway_provider_skipped` |
 
-Finding: both reach the fallback and return a real answer, but the custom
-gateway took ~3 s because it tried three Groq groups before leaving the provider.
-LiteLLM's Router went straight to the configured Gemini fallback. This is the
-main routing-quality gap the PoC exposes, and it is a fixable one (dedupe
-attempts by provider, or let the router own the fallback map).
+Finding: both reach the fallback and return a real answer. In the custom gateway
+the first Groq attempt now fails with `provider_exhausted=True`, and the two
+remaining Groq groups (`complex_reasoning`, `large_context`) are skipped with
+`custom_gateway_provider_skipped` instead of being retried. Both gateways are
+dominated by Gemini's response time in this run, so the fallback latency is
+roughly comparable rather than a differentiator. The earlier run's "custom spends
+~3 s retrying Groq groups" finding is fixed by the provider-aware short-circuit.
 
 ## Reproduce it
 
@@ -143,24 +175,34 @@ uv run --project backend python scripts/bench_llm_gateway.py \
 To wire the PoC into the app for a local comparison:
 
 ```bash
+# Custom gateway only
 LLM_GATEWAY=custom
+
+# Custom primary with LiteLLM fallback (both used)
+LLM_GATEWAY=hybrid
 ```
 
-Leave it unset (or `litellm`) for the production path.
+Leave it unset (or `litellm`) for the production path. The opt-in in-process
+cache is off by default; set `LLM_GATEWAY_CACHE_ENABLED=true` to enable it.
 
 ## Decision summary
 
-- **Adopt LiteLLM** as the in-repo model gateway for routing/fallback/group
-  selection: it is already the production dependency, its Router fallback was
-  measurably faster under forced failure, and it centralizes provider
-  differences.
-- **Keep the custom gateway as a PoC**, not the default runtime. It proves the
-  routing/fallback/observability concept and gives a benchmarkable alternative,
-  but it is missing pooling, caching, cooldown, and full platform parity.
+- **Keep LiteLLM as the default** in-repo model gateway for routing/fallback/group
+  selection: it is already the production dependency and owns the full Router
+  policy surface (load balancing, rate/TPM budgets, retries/backoff) that the
+  custom PoC does not implement.
+- **Custom gateway is now a credible PoC**, not just a slower reference: pooled
+  connections removed the per-call client cost, provider-aware fallback stops
+  retrying dead-provider groups, and it shares the same breaker/bulkhead. It is
+  still not the default because the remaining Router policies are real
+  production requirements, not polish.
+- **`LLM_GATEWAY=hybrid`** shows both implementations in one process: custom
+  first, LiteLLM on failure. It costs the custom path's latency on every call, so
+  it is an experiment rather than a recommended production setting.
 - **Do not adopt Open-Jev** runtime; keep the typed-decision idea and implement
   it on LiteLLM logprobs.
-- **Next PoC if needed:** fix the custom gateway's provider-dedupe fallback,
-  add connection reuse and a circuit breaker, then re-run the same benchmark and
+- **Next PoC if needed:** add per-deployment RPM/TPM budgets and retry/backoff to
+  the custom gateway, move the opt-in cache to Redis for multi-worker runs, then
   compare against a LiteLLM proxy deployment (centralized keys, rate limits,
   cross-service observability) before considering a production switch.
 

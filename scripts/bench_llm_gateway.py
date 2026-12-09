@@ -32,6 +32,7 @@ from litellm import Router
 from backend.app.core.config import settings
 from backend.app.infrastructure.ai import custom_gateway as cg
 from backend.app.infrastructure.ai.custom_gateway import CustomGatewayService
+from backend.app.infrastructure.ai.hybrid_gateway import HybridGatewayService
 from backend.app.infrastructure.ai.litellm_client import LiteLLMService
 
 PROMPT = [
@@ -48,7 +49,10 @@ class Result:
     resolved: str | None = None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    cached_tokens: int | None = None
     cost_usd: float | None = None
+    pricing_known: bool | None = None
+    cached: bool = False
     error: str | None = None
 
 
@@ -62,6 +66,8 @@ class Summary:
     tokens_in: list[int] = field(default_factory=list)
     tokens_out: list[int] = field(default_factory=list)
     costs: list[float] = field(default_factory=list)
+    pricing_known: list[bool] = field(default_factory=list)
+    cache_hits: int = 0
     resolved: set[str] = field(default_factory=set)
 
     def add(self, r: Result) -> None:
@@ -75,6 +81,10 @@ class Summary:
                 self.tokens_out.append(r.completion_tokens)
             if r.cost_usd is not None:
                 self.costs.append(r.cost_usd)
+            if r.pricing_known is not None:
+                self.pricing_known.append(r.pricing_known)
+            if r.cached:
+                self.cache_hits += 1
             if r.resolved:
                 self.resolved.add(r.resolved)
         else:
@@ -112,7 +122,10 @@ async def call_once(gateway: str, service: Any, model: str, timeout: float) -> R
             resolved=str(res.get("model") or ""),
             prompt_tokens=res.get("tokens_input"),
             completion_tokens=res.get("tokens_output"),
+            cached_tokens=res.get("cached_tokens"),
             cost_usd=res.get("cost_usd"),
+            pricing_known=res.get("pricing_known"),
+            cached=bool(res.get("cached", False)),
             error=None if res.get("content") else "empty content",
         )
     except Exception as exc:  # noqa: BLE001 - benchmark must record any provider failure
@@ -147,6 +160,11 @@ def print_summary(s: Summary) -> None:
         )
     if s.costs:
         print(f"  cost_usd: total={sum(s.costs):.8f} values={s.costs}")
+    if s.pricing_known:
+        known = sum(1 for p in s.pricing_known if p)
+        print(f"  pricing_known: {known}/{len(s.pricing_known)}")
+    if s.cache_hits:
+        print(f"  cache_hits: {s.cache_hits}/{s.ok}")
     if s.resolved:
         print(f"  resolved: {sorted(s.resolved)}")
 
@@ -224,7 +242,7 @@ async def main() -> int:
         "--timeout", type=float, default=45.0, help="Per-call timeout in seconds."
     )
     parser.add_argument(
-        "--gateway", choices=["both", "litellm", "custom"], default="both"
+        "--gateway", choices=["both", "litellm", "custom", "hybrid"], default="both"
     )
     parser.add_argument(
         "--force-fallback",
@@ -257,15 +275,25 @@ async def main() -> int:
         )
     if args.gateway in ("both", "custom"):
         services.append(("custom", CustomGatewayService()))
+    if args.gateway == "hybrid":
+        services.append(
+            (
+                "hybrid",
+                HybridGatewayService(
+                    primary=CustomGatewayService(), fallback=LiteLLMService()
+                ),
+            )
+        )
 
     for name, service in services:
         summary = Summary(gateway=name)
         print(f"Running {args.calls} calls against {name} (model={args.model}) ...")
-        # Only the custom gateway needs the invalid-Groq patch; LiteLLM uses a
-        # throwaway Router with the invalid primary above.
+        # Only the custom primary needs the invalid-Groq patch; LiteLLM uses a
+        # throwaway Router with the invalid primary above, and hybrid intentionally
+        # breaks only its custom primary so the LiteLLM fallback can answer.
         context = (
             _invalid_groq_key()
-            if args.force_fallback and name == "custom"
+            if args.force_fallback and name in ("custom", "hybrid")
             else nullcontext()
         )
         with context:
