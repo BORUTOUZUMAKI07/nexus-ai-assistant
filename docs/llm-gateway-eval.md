@@ -19,7 +19,7 @@ Candidates considered:
 |---|---|---|
 | LiteLLM (in-project router/groups) | Multi-provider gateway: model groups, provider fallback, request shaping, usage/cost hooks | **Adopted (default)** |
 | Direct provider SDKs (OpenAI/Groq/Gemini separately) | No gateway abstraction | Rejected for app runtime (duplicated routing/fallback/cost logic) |
-| Custom gateway (in-repo) | OpenAI-compatible gateway with full parity to every `ai_client` method the app calls | **Built and measured; opt-in** |
+| Custom gateway (in-repo) | OpenAI-compatible gateway with full parity to every `ai_client` method the app calls | **Built at feature parity; first-class opt-in** |
 | Open-Jev decision runtime | Typed decision model (not a general LLM gateway) | **Evaluated, not adopted** as a runtime dependency; useful idea reimplemented in-house. See [`upstream-adoption.md`](upstream-adoption.md) |
 
 ## Which gateway runs today
@@ -75,6 +75,26 @@ What the custom gateway deliberately does not reimplement (why LiteLLM stays the
 default): weighted load balancing, per-deployment RPM/TPM budgets, and the
 Router's retry/backoff policy. Those are real production requirements, not
 polish.
+
+## Network / VPN behavior
+
+The gateway choice does **not** change which hosts must be reachable:
+
+| Path | Endpoint(s) |
+|---|---|
+| Chat / agents | `api.groq.com`, `openrouter.ai`, `generativelanguage.googleapis.com` |
+| Speech-to-text | Groq, then Gemini |
+| Text-to-speech | `edge-tts` WebSocket to Microsoft |
+
+Under a VPN that denies one provider (the 403-on-egress symptom recorded in the
+code comments), both gateways recover through fallback: chat moves to
+Gemini/OpenRouter, STT moves to Gemini. The custom gateway skips the failed
+provider for the rest of the call; LiteLLM uses its router `fallbacks`.
+
+A VPN that blocks **all** providers, or blocks Microsoft's WSS endpoint, will
+break **both** implementations equally. TTS is the most VPN-sensitive path
+because edge-tts is a WebSocket. This was not tested under a VPN; treat
+"works over VPN" as dependent on which hosts the VPN allows, not on the gateway.
 
 ## Completed PoC-style evaluation: Open-Jev (real)
 
@@ -273,8 +293,9 @@ cache is off by default; set `LLM_GATEWAY_CACHE_ENABLED=true` to enable it.
   default because the remaining Router policies are real production
   requirements, not polish.
 - **`LLM_GATEWAY=hybrid`** shows both implementations in one process: custom
-  first, LiteLLM on failure. It costs the custom path's latency on every call, so
-  it is an experiment rather than a recommended production setting.
+  first, LiteLLM on failure. It is a first-class option, but not the default
+  because it makes an extra attempt on every call and still relies on LiteLLM for
+  the Router's policy surface.
 - **Do not adopt Open-Jev** runtime; keep the typed-decision idea and implement
   it on LiteLLM logprobs.
 - **Next step if the custom gateway becomes a production candidate:** add

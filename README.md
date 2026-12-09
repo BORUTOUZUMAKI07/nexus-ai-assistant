@@ -307,6 +307,8 @@ Configuration is environment-driven through `backend/.env` (Pydantic settings in
 | `SECRET_KEY` / `ENCRYPTION_KEY` | JWT signing / AES-256-GCM key material | Required outside dev; production refuses example values |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | Model provider credentials | At least one provider needed for live answers |
 | `DEFAULT_MODEL` / `FAST_MODEL` | Primary and cheap model groups | `groq/openai/gpt-oss-120b` / `groq/qwen/qwen3.8-27b` |
+| `LLM_GATEWAY` | Which gateway serves `ai_client` | `litellm` (default), `custom`, or `hybrid` |
+| `LLM_GATEWAY_CACHE_ENABLED` | Custom gateway's process-local deterministic cache | `false` by default; API-layer Redis cache already covers both |
 | `EMBEDDING_MODEL` | Dense embedding model | `models/gemini-embedding-001` |
 | `E2B_API_KEY` | Python sandbox execution | Optional; `/code` degrades gracefully without it |
 | `TAVILY_API_KEY`, `FIRECRAWL_API_KEY` | Web search providers | Optional; DuckDuckGo is the zero-key fallback |
@@ -317,6 +319,16 @@ Configuration is environment-driven through `backend/.env` (Pydantic settings in
 | `SHARE_DEFAULT_TTL_SECONDS` | Public share lifetime | Capped at 90 days |
 
 Feature switches (memory tiers, semantic response cache, query decomposition, answer coverage, CRAG revisions, reranker model, chunk sizes) are documented inline in `config.py` with the reason each default was chosen.
+
+### Gateway selection & network behavior
+
+`LLM_GATEWAY` picks the implementation behind the same `ai_client` interface:
+
+- `litellm` (default) — in-process LiteLLM Router; full Router policy surface (load balancing, RPM/TPM budgets, retries/backoff).
+- `custom` — full-parity in-repo gateway (chat, streaming, STT, TTS, token counting) with pooled connections, provider-aware fallback, and the same circuit breaker/bulkhead. It does not reimplement the Router's load balancing/rate budgets/retry policy.
+- `hybrid` — custom first, LiteLLM fallback; uses both in one process and costs an extra attempt on every call.
+
+Both gateways call the same external services: Groq, OpenRouter, and Gemini for models/STT, and Microsoft edge-tts (WebSocket) for TTS. **A VPN is not gateway-specific:** if it blocks one provider, multi-provider fallback recovers on either gateway; if it blocks all providers or Microsoft's WSS, both fail, and TTS is the most sensitive because it is a WebSocket. See [`docs/llm-gateway-eval.md`](docs/llm-gateway-eval.md) for measured results and the remaining gaps.
 
 ## Testing
 

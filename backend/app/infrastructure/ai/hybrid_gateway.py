@@ -2,9 +2,10 @@
 
 This exists to answer "can both be used at once?" concretely. ``LLM_GATEWAY=hybrid``
 routes chat completions through the custom OpenAI-compatible gateway and falls
-back to the in-process LiteLLM Router only when the custom path raises. It is an
-experiment, not the default: the benchmark shows the custom path is slower on the
-normal path, so adding it in front of LiteLLM costs latency on every call.
+back to the in-process LiteLLM Router only when the custom path raises. It is a
+first-class option, not the default: it makes an extra attempt on every call, and
+the default LiteLLM path still owns the Router's load-balancing/rate-budget
+policy surface.
 
 Streaming fallback is deliberately conservative. Once the custom gateway has
 yielded a chunk, a mid-stream failure is re-raised instead of restarting on
