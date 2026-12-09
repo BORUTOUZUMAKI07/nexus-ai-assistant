@@ -2,7 +2,9 @@
 
 > Purpose: document how Nexus evaluates LLM gateway/routing choices. This is a small, honest evaluation artifact for the "gateway / routing infrastructure PoC" angle.
 >
-> **No fabricated benchmark numbers.** Results marked "not captured" must be filled by running the benchmark in your own environment with your own keys.
+> **No fabricated benchmark numbers.** Every number below comes from the
+> recorded command on the recorded date. Re-run the script in your own
+> environment before reusing a number; provider latency moves.
 
 ## Scope
 
@@ -40,95 +42,134 @@ This was a real evaluate/adopt-reject decision, not a hypothetical note.
 
 Full rationale: [`upstream-adoption.md`](upstream-adoption.md).
 
-## Reproducible gateway benchmark (run locally)
+## Custom gateway PoC (built and wired)
 
-Use this to capture environment-specific numbers for LiteLLM group/config variants (or an alternative gateway you prototype). Do not commit API keys.
+To evaluate the "replace LiteLLM" question rather than only evaluating LiteLLM
+config variants, the repo includes a small custom gateway:
 
-### Metrics to capture
+- Implementation: `backend/app/infrastructure/ai/custom_gateway.py`
+  (`CustomGatewayService`).
+- Selector: `LLM_GATEWAY` in `backend/app/core/config.py`
+  (`litellm` default, `custom` opt-in).
+- Wiring: `backend/app/infrastructure/ai/litellm_client.py` chooses the
+  implementation for `ai_client`; default behavior is unchanged.
+- Benchmark: `scripts/bench_llm_gateway.py` (real calls only with `--live`).
 
-- **Latency:** p50 / p95 end-to-end per request (ms).
-- **Reliability:** success rate, error classes/timeouts.
-- **Fallback handling:** does a forced primary failure reach a fallback model/provider? time to recover.
-- **Cost/token observability:** prompt/completion/total tokens and cost fields present in logs/usage records.
+What the PoC does:
 
-### Minimal benchmark script
+- OpenAI-compatible chat-completions calls to Groq, OpenRouter, and Gemini
+  (Gemini's official OpenAI-compatibility endpoint:
+  `https://generativelanguage.googleapis.com/v1beta/openai/`).
+- Group aliasing and provider/model resolution from the existing routing tables.
+- Ordered fallback across model groups on HTTP errors or empty output.
+- Per-call logging of latency, prompt/completion tokens, cached tokens, cost,
+  provider, resolved model, and fallback events.
+- BYOK keys through the existing contextvar bridge.
 
-Save as a local scratch script (example: `scripts/bench_llm_gateway.py`) and run with project env loaded. This template measures latency and records token/cost fields when the provider returns them.
+What it deliberately does not do yet (why LiteLLM stays the default):
 
-```python
-import asyncio
-import os
-import statistics
-import time
+- No connection reuse across calls (the PoC creates an `httpx.AsyncClient` per
+  call), no Redis completion cache, no provider cooldown/circuit-breaker, and
+  no LiteLLM-style Router policies.
+- Naive fallback: it retries the whole group chain even when several groups share
+  a provider, so an auth failure on Groq burns multiple attempts.
+- Does not replace the LiteLLM/instructor structured-output path, and delegates
+  STT/TTS to the existing LiteLLM service. It is a gateway/routing PoC, not a
+  drop-in full-platform replacement.
 
-import litellm
+## Measured results (real run)
 
+**Run:** 2026-12-09, local Windows development machine, Python 3.12.13.
+**Workload:** `fast_chat` (`groq/qwen/qwen3.8-27b`), prompt
+"Reply with the single word OK and nothing else.", `max_tokens=8`,
+`temperature=0.0`.
 
-MODELS = [
-    os.getenv("FAST_MODEL", "groq/llama-3.1-8b-instant"),
-    # add a second candidate/fallback model here
-]
-
-PROMPT = [{"role": "user", "content": "Reply with the word OK and nothing else."}]
-
-
-async def one(model: str) -> dict:
-    t0 = time.perf_counter()
-    try:
-        resp = await litellm.acompletion(model=model, messages=PROMPT, max_tokens=8, temperature=0)
-        ms = (time.perf_counter() - t0) * 1000
-        usage = getattr(resp, "usage", None)
-        return {
-            "model": model,
-            "ok": True,
-            "ms": ms,
-            "prompt_tokens": getattr(usage, "prompt_tokens", None),
-            "completion_tokens": getattr(usage, "completion_tokens", None),
-            "total_tokens": getattr(usage, "total_tokens", None),
-        }
-    except Exception as e:
-        ms = (time.perf_counter() - t0) * 1000
-        return {"model": model, "ok": False, "ms": ms, "error": type(e).__name__}
-
-
-async def main() -> None:
-    results = []
-    for model in MODELS:
-        for _ in range(5):  # increase for stable percentiles
-            results.append(await one(model))
-    for model in MODELS:
-        rows = [r for r in results if r["model"] == model]
-        ok = [r["ms"] for r in rows if r["ok"]]
-        errs = [r for r in rows if not r["ok"]]
-        p50 = statistics.median(ok) if ok else None
-        p95 = statistics.quantiles(ok, n=20)[18] if len(ok) >= 20 else (max(ok) if ok else None)
-        print(model)
-        print(f"  success={len(ok)}/{len(rows)} errors={[r['error'] for r in errs]}")
-        print(f"  latency_ms p50={p50} p95={p95}")
-        print(f"  sample={rows[:1]}")
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
-```
-
-Run (after setting provider keys in your environment; do not paste keys into docs or commits):
+Command:
 
 ```bash
-cd backend
-uv run python ../scripts/bench_llm_gateway.py
+uv run --project backend python scripts/bench_llm_gateway.py \
+  --live --calls 10 --model fast_chat --timeout 60
 ```
 
-### Results (fill in when run)
+### Normal path (10 calls per gateway)
 
-| Candidate/config | p50 ms | p95 ms | Success rate | Fallback observed | Token/cost fields present | Notes |
-|---|---:|---:|---:|---|---|---|
-| LiteLLM `FAST_MODEL` (default) | not captured | not captured | not captured | n/a | verify via usage/logs |  |
-| LiteLLM fallback path | not captured | not captured | not captured | not captured | verify via usage/logs | Force primary failure safely |
-| Alternative gateway (if tested) | not captured | not captured | not captured | not captured | verify |  |
+| Candidate | p50 ms | p95 ms | Min / Max ms | Success | Resolved model | Tokens in/out per call | Cost field |
+|---|---:|---:|---:|---:|---|---|---|
+| LiteLLM Router | 513.0 | 1636.2 | 200.2 / 2154.3 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (free tier) |
+| Custom gateway | 1070.0 | 2107.5 | 793.1 / 2109.0 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (free tier) |
+
+Notes:
+
+- The first LiteLLM call included client warm-up (2154.3 ms); it is included in
+  the p95 rather than hidden.
+- Both gateways returned identical token counts and resolved the same provider
+  model. The custom gateway was slower in this run; it does not pool connections.
+- No fallback was observed on the normal path (the primary answered every time).
+- `cost_usd` is `0.0` because every configured deployment is a free-tier model —
+  this is a real zero, not a missing field.
+
+### Forced fallback path (3 calls per gateway)
+
+The primary Groq key was deliberately made invalid; Gemini Flash-Lite was the
+fallback. This exercises LiteLLM's own `fallbacks` map and the custom gateway's
+ordered fallback loop.
+
+| Candidate | p50 ms | p95 ms | Min / Max ms | Success | Resolved model | Fallback logged |
+|---|---:|---:|---:|---:|---|---|
+| LiteLLM Router | 1765.3 | 2679.6 | 653.3 / 2781.2 | 3/3 | `gemini-3.5-flash-lite` | `llm_provider_fallback` |
+| Custom gateway | 3079.3 | 3094.7 | 2991.2 / 3096.4 | 3/3 | `gemini-3.5-flash-lite` | `llm_provider_fallback` |
+
+Finding: both reach the fallback and return a real answer, but the custom
+gateway took ~3 s because it tried three Groq groups before leaving the provider.
+LiteLLM's Router went straight to the configured Gemini fallback. This is the
+main routing-quality gap the PoC exposes, and it is a fixable one (dedupe
+attempts by provider, or let the router own the fallback map).
+
+## Reproduce it
+
+Provider keys come from `backend/.env` (gitignored) or the process environment.
+The script refuses to run without `--live`, and it never prints keys.
+
+```bash
+# Normal path
+uv run --project backend python scripts/bench_llm_gateway.py \
+  --live --calls 10 --model fast_chat --timeout 60
+
+# Fallback path (breaks only the primary Groq key for the measurement)
+uv run --project backend python scripts/bench_llm_gateway.py \
+  --live --calls 3 --model fast_chat --timeout 90 --force-fallback
+```
+
+To wire the PoC into the app for a local comparison:
+
+```bash
+LLM_GATEWAY=custom
+```
+
+Leave it unset (or `litellm`) for the production path.
 
 ## Decision summary
 
-- **Adopt LiteLLM** as the in-repo model gateway for routing/fallback/group selection because the codebase already depends on it and it centralizes provider differences.
-- **Do not adopt Open-Jev** runtime; keep the typed-decision idea and implement it on LiteLLM logprobs.
-- **Next PoC if needed:** benchmark a LiteLLM proxy/gateway deployment vs in-process router for centralized key management, rate limits, and cross-service observability; capture the table above before deciding.
+- **Adopt LiteLLM** as the in-repo model gateway for routing/fallback/group
+  selection: it is already the production dependency, its Router fallback was
+  measurably faster under forced failure, and it centralizes provider
+  differences.
+- **Keep the custom gateway as a PoC**, not the default runtime. It proves the
+  routing/fallback/observability concept and gives a benchmarkable alternative,
+  but it is missing pooling, caching, cooldown, and full platform parity.
+- **Do not adopt Open-Jev** runtime; keep the typed-decision idea and implement
+  it on LiteLLM logprobs.
+- **Next PoC if needed:** fix the custom gateway's provider-dedupe fallback,
+  add connection reuse and a circuit breaker, then re-run the same benchmark and
+  compare against a LiteLLM proxy deployment (centralized keys, rate limits,
+  cross-service observability) before considering a production switch.
+
+## Sources used for the PoC
+
+- LiteLLM Router/fallback and cost tracking (official docs):
+  `https://docs.litellm.ai/docs/proxy/reliability`,
+  `https://docs.litellm.ai/docs/completion/token_usage`.
+- Gemini OpenAI compatibility (official docs):
+  `https://ai.google.dev/gemini-api/docs/openai`.
+- Groq and OpenRouter expose OpenAI-compatible `/chat/completions` endpoints;
+  the PoC uses those base URLs directly through `httpx`.

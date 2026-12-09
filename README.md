@@ -56,7 +56,7 @@ Nexus is a full-stack AI assistant platform built with Next.js and FastAPI. It c
 - **Agent graph execution:** model router + execution-mode routing, bootstrap/planner/orchestrator/subagent/tool/critic/synthesizer/artifact nodes, checkpointed state (Postgres saver / memory fallback), and failure fallbacks.
 - **Safe PWA behavior:** service worker caches only static assets and `/offline`; never caches `/api`, auth, non-GET, streaming, or dynamic data.
 - **Rate limiting that fails safe:** Redis Lua token-bucket/sliding-window limits by route tier, with bounded in-process fallback when Redis is unavailable.
-- **Gateway & ops controls:** LiteLLM model-gateway routing with fallback-aware execution and spend limits, OpenTelemetry/LangSmith observability, Docker/Render/Vercel deploys, health checks, and GitHub Actions CI gates.
+- **Gateway & ops controls:** LiteLLM model-gateway routing with fallback-aware execution and spend limits, plus a switchable custom OpenAI-compatible gateway PoC (`LLM_GATEWAY`) benchmarked for latency/fallback/token-cost behavior; OpenTelemetry/LangSmith observability, Docker/Render/Vercel deploys, health checks, and GitHub Actions CI gates.
 
 ## Architecture (system)
 

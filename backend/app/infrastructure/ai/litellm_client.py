@@ -1305,4 +1305,18 @@ class LiteLLMService:
 
 
 litellm_service = LiteLLMService()
-ai_client = litellm_service
+
+
+def _select_ai_client():
+    """Select gateway implementation. Default stays LiteLLM for zero behavior change."""
+    gateway = str(getattr(settings, "LLM_GATEWAY", "litellm") or "litellm").lower().strip()
+    if gateway == "custom":
+        from backend.app.infrastructure.ai.custom_gateway import custom_gateway_service
+
+        logger.info("llm_gateway_selected", gateway="custom")
+        return custom_gateway_service
+    logger.info("llm_gateway_selected", gateway="litellm")
+    return litellm_service
+
+
+ai_client = _select_ai_client()

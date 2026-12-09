@@ -281,6 +281,12 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str | None = None
     GEMINI_API_KEY: str | None = None
     OPENROUTER_API_KEY: str | None = None
+    # Gateway selector. "litellm" uses the in-process LiteLLM Router (default,
+    # production path). "custom" uses the small OpenAI-compatible gateway PoC in
+    # backend/app/infrastructure/ai/custom_gateway.py (routing/fallback/latency/
+    # token/cost logging). Kept switchable so the PoC can be benchmarked without
+    # changing existing behavior.
+    LLM_GATEWAY: Literal["litellm", "custom"] = Field(default="litellm")
     # Declared for operators who set them expecting direct-provider routing.
     # Nothing in this codebase reads them: every model in the LiteLLM Router's
     # model_list is a Groq, Gemini or OpenRouter deployment, and a bare

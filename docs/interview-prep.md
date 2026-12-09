@@ -24,6 +24,7 @@ Use these when the role emphasizes internal AI agents, LLM gateway/routing, runt
 
 - Built Nexus as a custom internal-style AI agent platform: a LangGraph-based runtime (planner/router/subagents/tools/critic/synthesizer) with HITL approvals, checkpointed state, bounded retries/timeouts, and fail-closed routing.
 - Integrated LiteLLM-backed multi-provider model gateway/routing (Groq/Gemini/OpenRouter) with fast-vs-complex model groups, per-user BYOK, per-run spend/budget guardrails, usage/cost telemetry, and fallback-aware execution.
+- Built a small OpenAI-compatible custom gateway PoC (routing, ordered fallback, latency/token/cost logging) behind a config flag and benchmarked it against LiteLLM with a reproducible script: normal-path p50 513 ms (LiteLLM) vs 1070 ms (custom), and forced-fallback p50 1765 ms vs 3079 ms. Documented the gap (provider-level dedupe, pooling) instead of hiding it.
 - Evaluated an external decision-model approach (Open-Jev) and documented a no-adopt decision based on measured quality and operational tradeoffs; implemented a lightweight in-house logprob decision layer instead (see [`upstream-adoption.md`](upstream-adoption.md) and `backend/app/services/confidence/decision.py`).
 - Added developer/ops enablement: Docker/Render/Vercel deploys, health checks, CI quality gates (lint/types/tests/e2e/security/LLM eval), OpenTelemetry/LangSmith observability, env-driven config, and Makefile workflows.
 
@@ -32,8 +33,8 @@ Use these when the role emphasizes internal AI agents, LLM gateway/routing, runt
 Lead with: “I built Nexus, a custom internal AI agent platform.” Then show:
 
 1. **Agent runtime:** the LangGraph graph (`backend/app/agents/orchestrator/graph.py`) — routing, tool calling, subagents, critic loop, HITL, checkpointing, and failure fallbacks.
-2. **LLM gateway/routing:** LiteLLM model groups/fallbacks, fast-vs-complex selection, BYOK, budget ceiling, and cost/usage observability.
-3. **Evaluation mindset (PoC style):** the Open-Jev evaluation (`docs/upstream-adoption.md`) — measured results, operational cost, and a documented adopt/reject decision; then the small in-house logprob decision layer built on the existing gateway.
+2. **LLM gateway/routing:** LiteLLM model groups/fallbacks, fast-vs-complex selection, BYOK, budget ceiling, and cost/usage observability; then the small custom gateway PoC (`backend/app/infrastructure/ai/custom_gateway.py`) with real benchmark numbers and a documented "LiteLLM stays default" decision (`docs/llm-gateway-eval.md`).
+3. **Evaluation mindset (PoC style):** the Open-Jev evaluation (`docs/upstream-adoption.md`) - measured results, operational cost, and a documented adopt/reject decision; then the small in-house logprob decision layer built on the existing gateway.
 4. **Developer enablement/ops:** Docker, Makefile, CI gates, health checks, deploy configs, and docs that make the system runnable and diagnosable.
 
 ## 5-minute architecture walkthrough
