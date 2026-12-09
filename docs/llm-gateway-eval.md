@@ -203,27 +203,31 @@ uv run --project backend python scripts/bench_llm_gateway.py \
 
 | Candidate | p50 ms | p95 ms | Min / Max ms | Success | Resolved model | Tokens in/out per call | Cost field |
 |---|---:|---:|---:|---:|---|---|---|
-| LiteLLM Router | 104.9 | 431.8 | 94.0 / 676.7 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
-| Custom gateway | 94.0 | 147.6 | 83.6 / 178.8 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
-| Hybrid (custom first) | 135.1 | 187.8 | 81.7 / 205.6 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
+| LiteLLM Router | 107.4 | 693.4 | 93.7 / 1135.4 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
+| Custom gateway | 91.8 | 170.8 | 85.4 / 225.6 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
+| Hybrid (custom first) | 155.2 | 3100.2 | 88.3 / 5135.6 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
 
 Notes:
 
-- One run; provider latency is noisy, so treat the ~10 ms p50 spread as
-  directional, not a stable ranking. The meaningful earlier delta was connection
-  pooling (custom ~1070 ms p50 before pooling).
+- One run; provider latency is noisy, so treat the p50 spread as directional,
+  not a stable ranking. The meaningful earlier delta was connection pooling
+  (custom ~1070 ms p50 before pooling).
 - All three returned identical token counts and resolved the same provider
   model. No fallback fired on the normal path.
-- Hybrid is slower on the normal path because it runs the custom gateway first,
-  which is the expected cost of "use both".
+- Hybrid runs the custom gateway first and only calls LiteLLM if the custom path
+  raises, so its healthy-path latency should track the custom gateway. This run
+  was pulled by provider jitter on the custom path (two ~0.5–0.6 s calls and one
+  5.1 s stall), not by a second call; the min (88.3 ms) shows the same fast path.
+  Those outliers drive the p95/max, so read them as provider noise rather than
+  hybrid overhead.
 
 ### Text-to-speech (4 calls per gateway)
 
 | Candidate | p50 ms | p95 ms | Min / Max ms | Success | Audio bytes | Engine |
 |---|---:|---:|---:|---:|---:|---|
-| LiteLLM | 855.8 | 918.5 | 818.7 / 925.3 | 4/4 | 27648 | Shared edge-tts |
-| Custom | 925.5 | 964.4 | 909.7 / 968.7 | 4/4 | 27648 | Shared edge-tts |
-| Hybrid (custom first) | 896.8 | 956.5 | 811.2 / 959.2 | 4/4 | 27648 | Shared edge-tts |
+| LiteLLM | 920.4 | 939.7 | 856.7 / 942.5 | 4/4 | 27648 | Shared edge-tts |
+| Custom | 988.3 | 1687.8 | 898.4 / 1809.9 | 4/4 | 27648 | Shared edge-tts |
+| Hybrid (custom first) | 1068.9 | 1633.1 | 998.3 / 1731.0 | 4/4 | 27648 | Shared edge-tts |
 
 TTS is the same shared helper in every gateway, so identical byte counts are
 expected and the timing spread is network jitter to Microsoft's endpoint.
@@ -232,14 +236,14 @@ expected and the timing spread is network jitter to Microsoft's endpoint.
 
 | Candidate | p50 ms | p95 ms | Min / Max ms | Success | Transcript word hits | Primary |
 |---|---:|---:|---:|---:|---:|---|
-| LiteLLM (`litellm.atranscription`) | 302.6 | 1295.3 | 271.8 / 1468.0 | 4/4 | 7/9 | Groq Whisper |
-| Custom (raw HTTP) | 246.8 | 286.7 | 238.9 / 293.0 | 4/4 | 7/9 | Groq Whisper |
-| Hybrid (custom first) | 278.7 | 319.4 | 240.9 / 322.5 | 4/4 | 7/9 | Groq Whisper |
+| LiteLLM (`litellm.atranscription`) | 331.3 | 2123.7 | 305.1 / 2436.8 | 4/4 | 7/9 | Groq Whisper |
+| Custom (raw HTTP) | 295.8 | 342.8 | 243.3 / 348.7 | 4/4 | 7/9 | Groq Whisper |
+| Hybrid (custom first) | 310.2 | 387.7 | 301.0 / 401.0 | 4/4 | 7/9 | Groq Whisper |
 
 Notes:
 
-- The first LiteLLM STT call in a process is ~1.5 s (client/import warm-up); warm
-  calls are ~272–317 ms. The custom raw-HTTP path is ~239–293 ms throughout, with
+- The first LiteLLM STT call in a process is ~2.4 s (client/import warm-up); warm
+  calls are ~305–349 ms. The custom raw-HTTP path is ~243–349 ms throughout, with
   no cold-start spike.
 - `7/9` word hits is expected: edge-tts says "river bank" as two words but the
   recognizer returns "riverbank" as one token, so `river` and `bank` are not
@@ -310,7 +314,7 @@ cache is off by default; set `LLM_GATEWAY_CACHE_ENABLED=true` to enable it.
   implementations are exercised in one process.
 - **The custom gateway is at feature and policy parity for everything the app
   calls** (chat, streaming, STT, TTS, token counting) and is competitive on
-  latency: ~94 ms chat p50, ~247 ms warm STT p50, same TTS engine. It now also
+  latency: ~92 ms chat p50, ~296 ms warm STT p50, same TTS engine. It now also
   implements weighted deployment selection, per-deployment RPM/TPM budgets, and
   bounded retry/backoff with jitter, closing the last Router-policy gap.
 - **`LLM_GATEWAY=litellm` and `=custom` remain selectable** for comparing one
