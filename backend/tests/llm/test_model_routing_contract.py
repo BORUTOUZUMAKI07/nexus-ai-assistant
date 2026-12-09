@@ -250,7 +250,9 @@ async def test_a_provider_fallback_is_logged_rather_than_inferred(monkeypatch):
     monkeypatch.setattr(lc, "completion_cost", lambda **_kw: 0.0)
     monkeypatch.setattr(lc.router, "acompletion", _fake)
 
-    result = await lc.ai_client.complete(
+    # Pin the LiteLLM implementation: the app default is hybrid, whose primary
+    # is the custom gateway, so `ai_client` would not exercise this path.
+    result = await lc.litellm_service.complete(
         messages=[{"role": "user", "content": "hi"}],
         model="complex_reasoning",
         max_tokens=16,

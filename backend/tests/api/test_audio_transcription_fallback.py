@@ -7,7 +7,8 @@ openai/azure/nvidia_riva/soniox/bedrock, and Groq is reached as the
 openai-compatible one). So a network-level denial of Groq — the 403-on-egress
 symptom recorded for the chat providers under some VPNs — took STT down on its
 own while chat survived. These tests pin the fallback to Gemini, and pin that
-it does not fire when it should not.
+it does not fire when it should not. They call ``litellm_service`` directly so
+they test the LiteLLM path regardless of the configured default gateway.
 """
 
 from __future__ import annotations
@@ -66,7 +67,7 @@ async def test_primary_provider_answers_without_touching_the_fallback(monkeypatc
     monkeypatch.setattr(litellm_client.litellm, "atranscription", fake_atranscription)
     monkeypatch.setattr(litellm_client.litellm, "acompletion", fake_acompletion)
 
-    text = await litellm_client.ai_client.transcribe_audio(_audio())
+    text = await litellm_client.litellm_service.transcribe_audio(_audio())
 
     assert text == "hello from groq"
     assert calls[0]["model"] == litellm_client.settings.STT_PRIMARY_MODEL
@@ -89,7 +90,7 @@ async def test_groq_failure_falls_back_to_gemini_with_the_audio(monkeypatch):
     monkeypatch.setattr(litellm_client.litellm, "acompletion", fake_acompletion)
 
     raw = b"\x1aE\xdf\xa3the-actual-audio"
-    text = await litellm_client.ai_client.transcribe_audio(_audio(data=raw))
+    text = await litellm_client.litellm_service.transcribe_audio(_audio(data=raw))
 
     assert text == "hello from gemini"
     assert captured["model"] == litellm_client.settings.STT_FALLBACK_MODEL
@@ -127,7 +128,7 @@ async def test_the_fallback_reads_the_audio_the_primary_already_consumed(monkeyp
     monkeypatch.setattr(litellm_client.litellm, "acompletion", fake_acompletion)
 
     raw = b"\x1aE\xdf\xa3the-actual-audio"
-    await litellm_client.ai_client.transcribe_audio(_audio(data=raw))
+    await litellm_client.litellm_service.transcribe_audio(_audio(data=raw))
 
     file_data = next(p for p in captured["messages"][0]["content"] if p["type"] == "file")["file"]["file_data"]
     assert base64.b64decode(file_data.split(";base64,")[1]) == raw
@@ -147,7 +148,7 @@ async def test_disabled_fallback_re_raises_the_primary_error(monkeypatch):
     monkeypatch.setattr(litellm_client.litellm, "acompletion", fake_acompletion)
 
     with pytest.raises(RuntimeError, match="groq down"):
-        await litellm_client.ai_client.transcribe_audio(_audio())
+        await litellm_client.litellm_service.transcribe_audio(_audio())
 
 
 @pytest.mark.asyncio
@@ -160,7 +161,7 @@ async def test_missing_gemini_key_fails_loudly_not_silently(monkeypatch):
     monkeypatch.setattr(litellm_client.litellm, "atranscription", fake_atranscription)
 
     with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
-        await litellm_client.ai_client.transcribe_audio(_audio())
+        await litellm_client.litellm_service.transcribe_audio(_audio())
 
 
 @pytest.mark.asyncio
@@ -175,7 +176,7 @@ async def test_both_providers_failing_surfaces_the_fallback_error(monkeypatch):
     monkeypatch.setattr(litellm_client.litellm, "acompletion", fake_acompletion)
 
     with pytest.raises(RuntimeError, match="gemini also down"):
-        await litellm_client.ai_client.transcribe_audio(_audio())
+        await litellm_client.litellm_service.transcribe_audio(_audio())
 
 
 def test_audio_mime_type_maps_the_formats_the_endpoint_allows():

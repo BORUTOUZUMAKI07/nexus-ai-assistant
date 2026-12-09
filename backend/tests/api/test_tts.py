@@ -1,7 +1,8 @@
 """
 Unit tests for text-to-speech synthesis via Microsoft Edge neural voices
 (edge-tts): free and key-less — no provider key is ever required — with a
-stubbed edge_tts.Communicate for the audio-stream path.
+stubbed edge_tts.Communicate for the audio-stream path. Calls ``litellm_service``
+directly so the test does not depend on which gateway is the default.
 """
 
 import edge_tts
@@ -29,7 +30,7 @@ async def test_synthesize_speech_works_without_any_provider_key(monkeypatch):
 
     monkeypatch.setattr(edge_tts, "Communicate", FakeCommunicate)
 
-    audio = await litellm_client.ai_client.synthesize_speech("hello world")
+    audio = await litellm_client.litellm_service.synthesize_speech("hello world")
 
     assert audio == b"\x00audio-frame1\x00audio-frame2"
     assert FakeCommunicate.instances[0].text == "hello world"
@@ -50,7 +51,7 @@ async def test_synthesize_speech_uses_voice_override(monkeypatch):
 
     monkeypatch.setattr(edge_tts, "Communicate", FakeCommunicate)
 
-    await litellm_client.ai_client.synthesize_speech("x", voice="en-IE-EmilyNeural")
+    await litellm_client.litellm_service.synthesize_speech("x", voice="en-IE-EmilyNeural")
     assert FakeCommunicate.instances[0].voice == "en-IE-EmilyNeural"
 
 
@@ -66,4 +67,4 @@ async def test_synthesize_speech_raises_when_no_audio_returned(monkeypatch):
     monkeypatch.setattr(edge_tts, "Communicate", FakeCommunicate)
 
     with pytest.raises(RuntimeError, match="no audio"):
-        await litellm_client.ai_client.synthesize_speech("hello")
+        await litellm_client.litellm_service.synthesize_speech("hello")

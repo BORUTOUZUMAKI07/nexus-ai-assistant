@@ -1,11 +1,11 @@
 """Hybrid LLM gateway: custom gateway first, LiteLLM as the safety net.
 
-This exists to answer "can both be used at once?" concretely. ``LLM_GATEWAY=hybrid``
-routes chat completions through the custom OpenAI-compatible gateway and falls
-back to the in-process LiteLLM Router only when the custom path raises. It is a
-first-class option, not the default: it makes an extra attempt on every call, and
-the default LiteLLM path still owns the Router's load-balancing/rate-budget
-policy surface.
+This is the default gateway. ``LLM_GATEWAY=hybrid`` routes chat completions
+through the custom OpenAI-compatible gateway and falls back to the in-process
+LiteLLM Router only when the custom path raises. Both sides now share the same
+policy surface: ordered fallbacks, weighted deployments, per-deployment RPM/TPM
+budgets, and bounded retry/backoff. ``LLM_GATEWAY=custom`` or ``=litellm``
+selects one implementation on its own.
 
 Streaming fallback is deliberately conservative. Once the custom gateway has
 yielded a chunk, a mid-stream failure is re-raised instead of restarting on

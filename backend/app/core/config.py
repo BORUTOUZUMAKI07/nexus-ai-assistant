@@ -281,18 +281,32 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str | None = None
     GEMINI_API_KEY: str | None = None
     OPENROUTER_API_KEY: str | None = None
-    # Gateway selector. "litellm" uses the in-process LiteLLM Router (default,
-    # production path). "custom" uses the small OpenAI-compatible gateway PoC in
-    # backend/app/infrastructure/ai/custom_gateway.py (routing/fallback/latency/
-    # token/cost logging). "hybrid" runs the custom gateway first and falls back
-    # to LiteLLM on failure, so both implementations are used in one process.
-    # Kept switchable so the PoC can be benchmarked without changing defaults.
-    LLM_GATEWAY: Literal["litellm", "custom", "hybrid"] = Field(default="litellm")
+    # Gateway selector. "hybrid" (default) runs the in-repo OpenAI-compatible
+    # gateway first and falls back to the in-process LiteLLM Router only when it
+    # raises, so one process uses both implementations. "custom" runs only the
+    # in-repo gateway, and "litellm" runs only the Router. All three now share
+    # the same policy surface: ordered fallbacks, weighted deployments,
+    # per-deployment RPM/TPM budgets, and bounded retry/backoff.
+    LLM_GATEWAY: Literal["litellm", "custom", "hybrid"] = Field(default="hybrid")
     # Opt-in bounded in-process cache for deterministic (temperature 0) calls on
     # the custom/hybrid gateway. Off by default: the Redis ResponseCache at the
     # API layer already caches chat answers for both gateways, and turning this on
     # would make repeated benchmark calls hit the cache instead of the provider.
     LLM_GATEWAY_CACHE_ENABLED: bool = Field(default=False)
+    # Router-style policy for the custom gateway. Retries apply to transient
+    # failures (429/5xx/timeouts) within one deployment before the fallback chain
+    # moves on; 400/401/403/404 fail over immediately. Backoff doubles from the
+    # base, adds jitter, and is capped so one provider cannot stall a run; a
+    # provider's Retry-After wins up to the same cap.
+    CUSTOM_GATEWAY_MAX_RETRIES: int = Field(default=2, ge=0, le=10)
+    CUSTOM_GATEWAY_RETRY_BASE_SECONDS: float = Field(default=0.2, gt=0.0)
+    CUSTOM_GATEWAY_RETRY_MAX_SECONDS: float = Field(default=2.0, gt=0.0)
+    CUSTOM_GATEWAY_RETRY_JITTER: float = Field(default=0.25, ge=0.0, le=1.0)
+    # Global per-minute budgets applied to deployments that do not declare their
+    # own rpm/tpm in the Router model_list. 0 disables that dimension, which is
+    # the default: an unconfigured limit must never throttle a free-tier deploy.
+    CUSTOM_GATEWAY_DEFAULT_RPM: int = Field(default=0, ge=0)
+    CUSTOM_GATEWAY_DEFAULT_TPM: int = Field(default=0, ge=0)
     # Declared for operators who set them expecting direct-provider routing.
     # Nothing in this codebase reads them: every model in the LiteLLM Router's
     # model_list is a Groq, Gemini or OpenRouter deployment, and a bare

@@ -26,14 +26,17 @@ What it does:
   key-less, so this is the same engine LiteLLM uses, not a delegation to it
 - optional bounded in-process cache for deterministic (temperature 0) calls,
   gated by ``LLM_GATEWAY_CACHE_ENABLED`` (off by default)
+- the Router policy surface the app relies on: weighted deployment selection,
+  per-deployment RPM/TPM budgets (sliding 60s windows), and bounded
+  retry/backoff with jitter that honors ``Retry-After``
 - logs latency, token usage, estimated cost with provenance, and fallback events
 - respects BYOK keys via the existing ContextVar bridge
 
-What it deliberately does not do (why LiteLLM stays the default):
-- no weighted load balancing, per-deployment RPM/TPM budgets, retry/backoff
-  policy, or the rest of the Router policy surface
-- the opt-in cache is process-local, not a shared Redis cache (the API layer's
-  ResponseCache already covers chat for both gateways)
+Policy state lives in ``gateway_policy.py``; this module owns the HTTP call and
+the ordered fallback chain. With one deployment per group (the current Router
+config) weighted selection is a no-op, but adding a second deployment to
+``model_list`` makes it active without a code change. The opt-in cache remains
+process-local; the API-layer ResponseCache already covers chat for both gateways.
 """
 
 from __future__ import annotations
@@ -52,6 +55,15 @@ import litellm
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
 from backend.app.core.spend import BudgetExhaustedError, budget_exhausted, charge_tokens, record_provider_usage
+from backend.app.infrastructure.ai.gateway_policy import (
+    Deployment,
+    DeploymentRateLimiter,
+    WeightedDeploymentSelector,
+    estimate_prompt_tokens,
+    is_retryable,
+    load_deployments,
+    retry_delay,
+)
 from backend.app.infrastructure.ai.speech import (
     stream_speech as _tts_stream,
 )
@@ -247,6 +259,9 @@ class CustomGatewayService:
         circuit_breaker: CircuitBreaker | None = None,
         in_flight_limiter: InFlightLimiter | None = None,
         cache: _CompletionCache | None = None,
+        deployments: dict[str, list[Deployment]] | None = None,
+        weight_selector: WeightedDeploymentSelector | None = None,
+        rate_limiter: DeploymentRateLimiter | None = None,
     ):
         self.timeout_seconds = timeout_seconds
         # Per-instance by default so tests are isolated; the process-wide
@@ -259,6 +274,12 @@ class CustomGatewayService:
         )
         self._in_flight = in_flight_limiter if in_flight_limiter is not None else InFlightLimiter(max_in_flight=8)
         self._cache = cache if cache is not None else _CompletionCache()
+        # None means "load lazily from the Router's model_list on first use",
+        # which keeps importing this module free of a circular litellm_client
+        # import and lets tests inject a deployment pool directly.
+        self._deployments = deployments
+        self._selector = weight_selector if weight_selector is not None else WeightedDeploymentSelector()
+        self._limiter = rate_limiter if rate_limiter is not None else DeploymentRateLimiter()
         self._http_client: httpx.AsyncClient | None = None
 
     def _client(self) -> httpx.AsyncClient:
@@ -290,6 +311,61 @@ class CustomGatewayService:
     def _group_timeout(self, group: str) -> float:
         return _GROUP_TIMEOUTS.get(group, self.timeout_seconds)
 
+    def _deployments_for(self, group: str) -> list[Deployment]:
+        """The deployment pool for ``group``, loaded from the Router once.
+
+        The Router's ``model_list`` is the single source of truth for models,
+        timeouts, weights, and budgets, so the custom gateway reads it instead
+        of keeping a second copy that can drift. A group with no entry (or a
+        caller-supplied alias) still gets one synthetic deployment from the
+        routing helpers, which preserves the previous single-model behaviour.
+        """
+        if self._deployments is None:
+            from .litellm_client import router
+
+            self._deployments = load_deployments(
+                router,
+                default_rpm=settings.CUSTOM_GATEWAY_DEFAULT_RPM,
+                default_tpm=settings.CUSTOM_GATEWAY_DEFAULT_TPM,
+                default_timeout=self.timeout_seconds,
+            )
+        deployments = self._deployments.get(group)
+        if deployments:
+            return deployments
+
+        from .litellm_client import resolve_provider, resolve_provider_model
+
+        return [
+            Deployment(
+                group=group,
+                model=resolve_provider_model(group),
+                provider=resolve_provider(group),
+                timeout=self._group_timeout(group),
+            )
+        ]
+
+    def _ordered_deployments(self, group: str) -> list[Deployment]:
+        return self._selector.order(self._deployments_for(group))
+
+    async def _sleep_before_retry(self, attempt: int, exc: Exception, group: str, deployment: Deployment) -> None:
+        delay = retry_delay(
+            attempt,
+            exc,
+            base=settings.CUSTOM_GATEWAY_RETRY_BASE_SECONDS,
+            cap=settings.CUSTOM_GATEWAY_RETRY_MAX_SECONDS,
+            jitter=settings.CUSTOM_GATEWAY_RETRY_JITTER,
+        )
+        logger.warning(
+            "custom_gateway_retrying",
+            model=group,
+            deployment=deployment.model,
+            attempt=attempt + 1,
+            delay_ms=int(delay * 1000),
+            error_type=type(exc).__name__,
+            gateway="custom",
+        )
+        await asyncio.sleep(delay)
+
     async def complete(
         self,
         messages: list[dict[str, Any]],
@@ -309,8 +385,6 @@ class CustomGatewayService:
             _last_resolved_model,
             _normalize_messages,
             resolve_model_group,
-            resolve_provider,
-            resolve_provider_model,
         )
 
         blocked, reason = budget_exhausted()
@@ -336,155 +410,196 @@ class CustomGatewayService:
 
         client = self._client()
         exhausted_providers: set[str] = set()
+        max_retries = max(0, int(settings.CUSTOM_GATEWAY_MAX_RETRIES))
+        prompt_estimate = estimate_prompt_tokens(messages)
 
         for attempt_group in attempts:
-            provider = resolve_provider(attempt_group)
-            if provider in exhausted_providers:
-                logger.warning(
-                    "custom_gateway_provider_skipped",
-                    model=attempt_group,
-                    provider=provider,
-                    gateway="custom",
-                )
-                last_exc = last_exc or RuntimeError(f"Provider '{provider}' already failed in this call")
-                continue
+            # The breaker is per model group, not per deployment: the whole
+            # group's pool shares one cooldown, which is how the Router treats it.
             if not await self._breaker.allow(attempt_group):
                 logger.warning("llm_circuit_open_skip", model=attempt_group, gateway="custom")
                 last_exc = last_exc or RuntimeError(f"Provider circuit open for model group '{attempt_group}'")
                 continue
 
-            provider_model = resolve_provider_model(attempt_group)
-            base_url = _PROVIDER_BASE_URLS.get(provider)
-            api_key = _provider_api_key(provider)
-            if not base_url or not api_key:
-                last_exc = RuntimeError(f"Missing base URL or API key for provider '{provider}'")
-                exhausted_providers.add(provider)
-                logger.warning("custom_gateway_missing_provider", model=attempt_group, provider=provider)
-                continue
-
-            payload: dict[str, Any] = {
-                "model": _request_model(provider, provider_model),
-                "messages": _normalize_messages(messages),
-                "temperature": temperature,
-                "max_tokens": min(max(max_tokens, 1), 1000)
-                if attempt_group in ("fast_chat", "complex_reasoning")
-                else max_tokens,
-            }
-            if response_format:
-                payload["response_format"] = response_format
-            if logprobs:
-                payload["logprobs"] = True
-                payload["top_logprobs"] = top_logprobs or 20
-
-            headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-            try:
-                async with self._in_flight.acquire(attempt_group):
-                    resp = await client.post(
-                        f"{base_url}/chat/completions",
-                        headers=headers,
-                        json=payload,
-                        timeout=self._group_timeout(attempt_group),
+            # Weighted selection picks the primary deployment; the rest of the
+            # group's pool is the in-group fallback order.
+            for deployment in self._ordered_deployments(attempt_group):
+                provider = deployment.provider
+                if provider in exhausted_providers:
+                    logger.warning(
+                        "custom_gateway_provider_skipped",
+                        model=attempt_group,
+                        provider=provider,
+                        gateway="custom",
                     )
-                    resp.raise_for_status()
-                    data = resp.json()
-            except Exception as exc:
-                await self._breaker.record_failure(attempt_group)
-                if _provider_fatal(exc):
+                    last_exc = last_exc or RuntimeError(f"Provider '{provider}' already failed in this call")
+                    continue
+
+                base_url = _PROVIDER_BASE_URLS.get(provider)
+                api_key = _provider_api_key(provider)
+                if not base_url or not api_key:
+                    last_exc = RuntimeError(f"Missing base URL or API key for provider '{provider}'")
                     exhausted_providers.add(provider)
-                last_exc = exc
-                logger.warning(
-                    "custom_gateway_call_failed",
-                    model=attempt_group,
-                    provider=provider,
-                    duration_ms=int((time.perf_counter() - start) * 1000),
-                    error_type=type(exc).__name__,
-                    provider_exhausted=provider in exhausted_providers,
-                )
-                continue
+                    logger.warning("custom_gateway_missing_provider", model=attempt_group, provider=provider)
+                    continue
 
-            choices = data.get("choices") or []
-            message = (choices[0] or {}).get("message") if choices else {}
-            content = strip_model_artifacts((message or {}).get("content") or "")
-            tool_calls = (message or {}).get("tool_calls")
-            usage = data.get("usage") or {}
-            prompt_tokens, completion_tokens = _usage_tokens(usage)
-            total_tokens = prompt_tokens + completion_tokens
-            cached_tokens = _cached_tokens(usage)
-            cost, pricing_known = _cost_usd(provider_model, prompt_tokens, completion_tokens)
+                if not self._limiter.try_acquire(deployment, prompt_estimate):
+                    logger.warning(
+                        "custom_gateway_deployment_rate_limited",
+                        model=attempt_group,
+                        deployment=deployment.model,
+                        rpm=deployment.rpm,
+                        tpm=deployment.tpm,
+                        gateway="custom",
+                    )
+                    last_exc = last_exc or RuntimeError(f"Deployment '{deployment.key}' is over its RPM/TPM budget")
+                    continue
 
-            if not content and not tool_calls:
-                # Empty output is billable; count it, then try the next group.
-                await self._breaker.record_failure(attempt_group)
-                discarded_tokens += total_tokens
-                logger.warning("custom_gateway_empty_output_retrying", model=attempt_group, provider=provider)
-                last_exc = RuntimeError("Empty model output")
-                continue
+                provider_model = deployment.model
+                payload: dict[str, Any] = {
+                    "model": _request_model(provider, provider_model),
+                    "messages": _normalize_messages(messages),
+                    "temperature": temperature,
+                    "max_tokens": min(max(max_tokens, 1), 1000)
+                    if attempt_group in ("fast_chat", "complex_reasoning")
+                    else max_tokens,
+                }
+                if response_format:
+                    payload["response_format"] = response_format
+                if logprobs:
+                    payload["logprobs"] = True
+                    payload["top_logprobs"] = top_logprobs or 20
 
-            await self._breaker.record_success(attempt_group)
-            charge_tokens(discarded_tokens + total_tokens)
-            record_provider_usage(prompt_tokens=prompt_tokens, cached_tokens=cached_tokens)
+                headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+                data: dict[str, Any] | None = None
+                for retry_attempt in range(max_retries + 1):
+                    try:
+                        async with self._in_flight.acquire(attempt_group):
+                            resp = await client.post(
+                                f"{base_url}/chat/completions",
+                                headers=headers,
+                                json=payload,
+                                timeout=deployment.timeout,
+                            )
+                            resp.raise_for_status()
+                            data = resp.json()
+                        break
+                    except Exception as exc:
+                        fatal = _provider_fatal(exc)
+                        if fatal:
+                            exhausted_providers.add(provider)
+                        last_exc = exc
+                        # A fatal provider error (bad key / unreachable host)
+                        # will fail again immediately, so it skips retries and
+                        # the rest of that provider's groups.
+                        retryable = is_retryable(exc) and not fatal and retry_attempt < max_retries
+                        logger.warning(
+                            "custom_gateway_call_failed",
+                            model=attempt_group,
+                            provider=provider,
+                            deployment=deployment.model,
+                            duration_ms=int((time.perf_counter() - start) * 1000),
+                            error_type=type(exc).__name__,
+                            retry=retry_attempt,
+                            retryable=retryable,
+                            provider_exhausted=provider in exhausted_providers,
+                        )
+                        if retryable:
+                            await self._sleep_before_retry(retry_attempt, exc, attempt_group, deployment)
+                            continue
+                        await self._breaker.record_failure(attempt_group)
+                        break
 
-            resolved_name = str(data.get("model") or provider_model)
-            resolved_group = resolve_model_group(resolved_name)
-            if resolved_group in _GROUP_NAMES and resolved_group != group:
-                logger.warning(
-                    "llm_provider_fallback",
+                if data is None:
+                    continue
+
+                choices = data.get("choices") or []
+                message = (choices[0] or {}).get("message") if choices else {}
+                content = strip_model_artifacts((message or {}).get("content") or "")
+                tool_calls = (message or {}).get("tool_calls")
+                usage = data.get("usage") or {}
+                prompt_tokens, completion_tokens = _usage_tokens(usage)
+                total_tokens = prompt_tokens + completion_tokens
+                cached_tokens = _cached_tokens(usage)
+                cost, pricing_known = _cost_usd(provider_model, prompt_tokens, completion_tokens)
+                # Reconcile the TPM budget with what the provider actually
+                # generated. The prompt was reserved at admission time.
+                self._limiter.record_tokens(deployment, completion_tokens)
+
+                if not content and not tool_calls:
+                    # Empty output is billable; count it, then try the next
+                    # deployment or group.
+                    await self._breaker.record_failure(attempt_group)
+                    discarded_tokens += total_tokens
+                    logger.warning("custom_gateway_empty_output_retrying", model=attempt_group, provider=provider)
+                    last_exc = RuntimeError("Empty model output")
+                    continue
+
+                await self._breaker.record_success(attempt_group)
+                charge_tokens(discarded_tokens + total_tokens)
+                record_provider_usage(prompt_tokens=prompt_tokens, cached_tokens=cached_tokens)
+
+                resolved_name = str(data.get("model") or provider_model)
+                resolved_group = resolve_model_group(resolved_name)
+                if resolved_group in _GROUP_NAMES and resolved_group != group:
+                    logger.warning(
+                        "llm_provider_fallback",
+                        model=group,
+                        resolved=resolved_name,
+                        resolved_group=resolved_group,
+                        gateway="custom",
+                    )
+                    count_fallback("llm_provider_fallback")
+
+                duration_ms = int((time.perf_counter() - start) * 1000)
+                logger.info(
+                    "llm_completion_ok",
+                    gateway="custom",
                     model=group,
                     resolved=resolved_name,
-                    resolved_group=resolved_group,
-                    gateway="custom",
+                    provider=provider,
+                    duration_ms=duration_ms,
+                    tokens_input=prompt_tokens,
+                    tokens_output=completion_tokens,
+                    cached_tokens=cached_tokens,
+                    cost_usd=cost,
+                    pricing_known=pricing_known,
                 )
-                count_fallback("llm_provider_fallback")
+                _last_resolved_model.set(resolved_name)
 
-            duration_ms = int((time.perf_counter() - start) * 1000)
-            logger.info(
-                "llm_completion_ok",
-                gateway="custom",
-                model=group,
-                resolved=resolved_name,
-                provider=provider,
-                duration_ms=duration_ms,
-                tokens_input=prompt_tokens,
-                tokens_output=completion_tokens,
-                cached_tokens=cached_tokens,
-                cost_usd=cost,
-                pricing_known=pricing_known,
-            )
-            _last_resolved_model.set(resolved_name)
+                # Build a minimal response object for logprob extraction compatibility.
+                response_obj = type("Resp", (), {})()
+                response_obj.choices = choices
+                response_obj.usage = usage
+                response_obj.model = resolved_name
+                # Convert dict choices to attribute-friendly objects for extractor.
+                try:
+                    normalized_choices = []
+                    for c in choices:
+                        msg = c.get("message", {})
+                        msg_obj = type("Msg", (), msg)()
+                        c_obj = type("Choice", (), {**c, "message": msg_obj})()
+                        lp = c.get("logprobs")
+                        if isinstance(lp, dict):
+                            c_obj.logprobs = type("LP", (), lp)()
+                        normalized_choices.append(c_obj)
+                    response_obj.choices = normalized_choices
+                except Exception:
+                    pass
 
-            # Build a minimal response object for logprob extraction compatibility.
-            response_obj = type("Resp", (), {})()
-            response_obj.choices = choices
-            response_obj.usage = usage
-            response_obj.model = resolved_name
-            # Convert dict choices to attribute-friendly objects for extractor.
-            try:
-                normalized_choices = []
-                for c in choices:
-                    msg = c.get("message", {})
-                    msg_obj = type("Msg", (), msg)()
-                    c_obj = type("Choice", (), {**c, "message": msg_obj})()
-                    lp = c.get("logprobs")
-                    if isinstance(lp, dict):
-                        c_obj.logprobs = type("LP", (), lp)()
-                    normalized_choices.append(c_obj)
-                response_obj.choices = normalized_choices
-            except Exception:
-                pass
-
-            result = {
-                "content": content,
-                "model": resolved_name,
-                "tokens_input": prompt_tokens,
-                "tokens_output": completion_tokens,
-                "cached_tokens": cached_tokens,
-                "cost_usd": cost,
-                "pricing_known": pricing_known,
-                "logprobs": _extract_logprobs(response_obj) if logprobs else None,
-            }
-            if cache_key is not None:
-                self._cache.set(cache_key, dict(result))
-            return result
+                result = {
+                    "content": content,
+                    "model": resolved_name,
+                    "tokens_input": prompt_tokens,
+                    "tokens_output": completion_tokens,
+                    "cached_tokens": cached_tokens,
+                    "cost_usd": cost,
+                    "pricing_known": pricing_known,
+                    "logprobs": _extract_logprobs(response_obj) if logprobs else None,
+                }
+                if cache_key is not None:
+                    self._cache.set(cache_key, dict(result))
+                return result
 
         if last_exc:
             raise last_exc
@@ -521,8 +636,6 @@ class CustomGatewayService:
             _normalize_messages,
             _supports_stream_options,
             resolve_model_group,
-            resolve_provider,
-            resolve_provider_model,
         )
 
         blocked, reason = budget_exhausted()
@@ -535,129 +648,178 @@ class CustomGatewayService:
         start = time.perf_counter()
         last_exc: Exception | None = None
         exhausted_providers: set[str] = set()
+        max_retries = max(0, int(settings.CUSTOM_GATEWAY_MAX_RETRIES))
+        prompt_estimate = estimate_prompt_tokens(messages)
 
         for attempt_group in attempts:
-            provider = resolve_provider(attempt_group)
-            if provider in exhausted_providers:
-                logger.warning(
-                    "custom_gateway_provider_skipped",
-                    model=attempt_group,
-                    provider=provider,
-                    gateway="custom",
-                )
-                continue
             if not await self._breaker.allow(attempt_group):
                 logger.warning("llm_circuit_open_skip", model=attempt_group, gateway="custom")
                 last_exc = last_exc or RuntimeError(f"Provider circuit open for model group '{attempt_group}'")
                 continue
 
-            provider_model = resolve_provider_model(attempt_group)
-            base_url = _PROVIDER_BASE_URLS.get(provider)
-            api_key = _provider_api_key(provider)
-            if not base_url or not api_key:
-                exhausted_providers.add(provider)
-                continue
-            payload: dict[str, Any] = {
-                "model": _request_model(provider, provider_model),
-                "messages": _normalize_messages(messages),
-                "temperature": temperature,
-                "max_tokens": min(max(max_tokens, 1), 1000)
-                if attempt_group in ("fast_chat", "complex_reasoning")
-                else max_tokens,
-                "stream": True,
-            }
-            # Ask for provider-reported usage when this group advertises the
-            # parameter; otherwise the honest chars/4 estimate stands.
-            if _supports_stream_options(attempt_group):
-                payload["stream_options"] = {"include_usage": True}
+            for deployment in self._ordered_deployments(attempt_group):
+                provider = deployment.provider
+                if provider in exhausted_providers:
+                    logger.warning(
+                        "custom_gateway_provider_skipped",
+                        model=attempt_group,
+                        provider=provider,
+                        gateway="custom",
+                    )
+                    continue
 
-            headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-            streamed = 0
-            streamed_usage: dict[str, Any] | None = None
-            resolved_name = provider_model
-            try:
-                async with self._in_flight.acquire(attempt_group):
-                    async with self._client().stream(
-                        "POST",
-                        f"{base_url}/chat/completions",
-                        headers=headers,
-                        json=payload,
-                        timeout=self._group_timeout(attempt_group),
-                    ) as resp:
-                        resp.raise_for_status()
-                        async for line in resp.aiter_lines():
-                            if not line or not line.startswith("data:"):
-                                continue
-                            data = line[len("data:") :].strip()
-                            if data == "[DONE]":
-                                break
-                            try:
-                                chunk = json.loads(data)
-                            except Exception:
-                                continue
-                            if chunk.get("model"):
-                                resolved_name = str(chunk["model"])
-                            usage = chunk.get("usage")
-                            if isinstance(usage, dict):
-                                streamed_usage = usage
-                            delta = (((chunk.get("choices") or [{}])[0]).get("delta") or {}).get("content") or ""
-                            if delta:
-                                streamed += len(delta)
-                                yield delta
-            except Exception as exc:
-                await self._breaker.record_failure(attempt_group)
-                if _provider_fatal(exc):
+                base_url = _PROVIDER_BASE_URLS.get(provider)
+                api_key = _provider_api_key(provider)
+                if not base_url or not api_key:
                     exhausted_providers.add(provider)
-                last_exc = exc
-                logger.warning(
-                    "custom_gateway_stream_failed",
-                    model=attempt_group,
-                    provider=provider,
-                    error_type=type(exc).__name__,
-                )
-                # Once bytes reached the caller, a retry would duplicate them.
-                # Surface the failure instead of silently restarting on the
-                # next group.
-                if streamed > 0:
-                    raise
-                continue
-            if streamed == 0:
-                await self._breaker.record_failure(attempt_group)
-                last_exc = RuntimeError("Empty stream")
-                continue
-            await self._breaker.record_success(attempt_group)
+                    continue
 
-            if streamed_usage:
-                prompt_tokens, completion_tokens = _usage_tokens(streamed_usage)
-                record_provider_usage(
-                    prompt_tokens=prompt_tokens,
-                    cached_tokens=_cached_tokens(streamed_usage),
-                )
-                charge_tokens(prompt_tokens + completion_tokens)
-            else:
-                charge_tokens((streamed + 3) // 4)
+                if not self._limiter.try_acquire(deployment, prompt_estimate):
+                    logger.warning(
+                        "custom_gateway_deployment_rate_limited",
+                        model=attempt_group,
+                        deployment=deployment.model,
+                        rpm=deployment.rpm,
+                        tpm=deployment.tpm,
+                        gateway="custom",
+                    )
+                    last_exc = last_exc or RuntimeError(f"Deployment '{deployment.key}' is over its RPM/TPM budget")
+                    continue
 
-            resolved_group = resolve_model_group(resolved_name)
-            if resolved_group in _GROUP_NAMES and resolved_group != group:
-                logger.warning(
-                    "llm_provider_fallback",
+                provider_model = deployment.model
+                payload: dict[str, Any] = {
+                    "model": _request_model(provider, provider_model),
+                    "messages": _normalize_messages(messages),
+                    "temperature": temperature,
+                    "max_tokens": min(max(max_tokens, 1), 1000)
+                    if attempt_group in ("fast_chat", "complex_reasoning")
+                    else max_tokens,
+                    "stream": True,
+                }
+                # Ask for provider-reported usage when this deployment
+                # advertises the parameter; otherwise the honest chars/4
+                # estimate stands.
+                if _supports_stream_options(deployment.model):
+                    payload["stream_options"] = {"include_usage": True}
+
+                headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+                streamed = 0
+                streamed_usage: dict[str, Any] | None = None
+                resolved_name = provider_model
+                failed = False
+
+                for retry_attempt in range(max_retries + 1):
+                    streamed_usage = None
+                    try:
+                        async with self._in_flight.acquire(attempt_group):
+                            async with self._client().stream(
+                                "POST",
+                                f"{base_url}/chat/completions",
+                                headers=headers,
+                                json=payload,
+                                timeout=deployment.timeout,
+                            ) as resp:
+                                resp.raise_for_status()
+                                async for line in resp.aiter_lines():
+                                    if not line or not line.startswith("data:"):
+                                        continue
+                                    data = line[len("data:") :].strip()
+                                    if data == "[DONE]":
+                                        break
+                                    try:
+                                        chunk = json.loads(data)
+                                    except Exception:
+                                        continue
+                                    if chunk.get("model"):
+                                        resolved_name = str(chunk["model"])
+                                    usage = chunk.get("usage")
+                                    if isinstance(usage, dict):
+                                        streamed_usage = usage
+                                    delta = (((chunk.get("choices") or [{}])[0]).get("delta") or {}).get(
+                                        "content"
+                                    ) or ""
+                                    if delta:
+                                        streamed += len(delta)
+                                        yield delta
+                        break
+                    except Exception as exc:
+                        # Once bytes reached the caller, a retry would duplicate
+                        # them. Surface the failure instead of silently
+                        # restarting on the next deployment or group.
+                        if streamed > 0:
+                            await self._breaker.record_failure(attempt_group)
+                            logger.warning(
+                                "custom_gateway_stream_failed_midstream",
+                                model=attempt_group,
+                                provider=provider,
+                                deployment=deployment.model,
+                                error_type=type(exc).__name__,
+                                gateway="custom",
+                            )
+                            raise
+
+                        fatal = _provider_fatal(exc)
+                        if fatal:
+                            exhausted_providers.add(provider)
+                        last_exc = exc
+                        retryable = is_retryable(exc) and not fatal and retry_attempt < max_retries
+                        logger.warning(
+                            "custom_gateway_stream_failed",
+                            model=attempt_group,
+                            provider=provider,
+                            deployment=deployment.model,
+                            error_type=type(exc).__name__,
+                            retry=retry_attempt,
+                            retryable=retryable,
+                        )
+                        if retryable:
+                            await self._sleep_before_retry(retry_attempt, exc, attempt_group, deployment)
+                            continue
+                        await self._breaker.record_failure(attempt_group)
+                        failed = True
+                        break
+
+                if streamed == 0:
+                    if not failed:
+                        await self._breaker.record_failure(attempt_group)
+                        last_exc = RuntimeError("Empty stream")
+                    continue
+
+                await self._breaker.record_success(attempt_group)
+
+                if streamed_usage:
+                    prompt_tokens, completion_tokens = _usage_tokens(streamed_usage)
+                    self._limiter.record_tokens(deployment, completion_tokens)
+                    record_provider_usage(
+                        prompt_tokens=prompt_tokens,
+                        cached_tokens=_cached_tokens(streamed_usage),
+                    )
+                    charge_tokens(prompt_tokens + completion_tokens)
+                else:
+                    self._limiter.record_tokens(deployment, (streamed + 3) // 4)
+                    charge_tokens((streamed + 3) // 4)
+
+                resolved_group = resolve_model_group(resolved_name)
+                if resolved_group in _GROUP_NAMES and resolved_group != group:
+                    logger.warning(
+                        "llm_provider_fallback",
+                        model=group,
+                        resolved=resolved_name,
+                        resolved_group=resolved_group,
+                        gateway="custom",
+                    )
+                    count_fallback("llm_provider_fallback")
+                _last_resolved_model.set(resolved_name)
+                logger.info(
+                    "llm_stream_ok",
+                    gateway="custom",
                     model=group,
                     resolved=resolved_name,
-                    resolved_group=resolved_group,
-                    gateway="custom",
+                    provider=provider,
+                    duration_ms=int((time.perf_counter() - start) * 1000),
+                    chars=streamed,
                 )
-                count_fallback("llm_provider_fallback")
-            _last_resolved_model.set(resolved_name)
-            logger.info(
-                "llm_stream_ok",
-                gateway="custom",
-                model=group,
-                resolved=resolved_name,
-                provider=provider,
-                duration_ms=int((time.perf_counter() - start) * 1000),
-                chars=streamed,
-            )
-            return
+                return
         if last_exc:
             raise last_exc
         raise RuntimeError("All model groups failed to stream in custom gateway.")

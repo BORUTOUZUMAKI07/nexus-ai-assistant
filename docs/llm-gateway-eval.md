@@ -17,19 +17,22 @@ Candidates considered:
 
 | Option | Role | Status |
 |---|---|---|
-| LiteLLM (in-project router/groups) | Multi-provider gateway: model groups, provider fallback, request shaping, usage/cost hooks | **Adopted (default)** |
+| LiteLLM (in-project router/groups) | Multi-provider gateway: model groups, provider fallback, request shaping, usage/cost hooks | **Adopted; selectable and the hybrid fallback** |
 | Direct provider SDKs (OpenAI/Groq/Gemini separately) | No gateway abstraction | Rejected for app runtime (duplicated routing/fallback/cost logic) |
-| Custom gateway (in-repo) | OpenAI-compatible gateway with full parity to every `ai_client` method the app calls | **Built at feature parity; first-class opt-in** |
+| Custom gateway (in-repo) | OpenAI-compatible gateway with full parity to every `ai_client` method the app calls, plus Router-style policies | **Built at full parity; default primary under `hybrid`** |
 | Open-Jev decision runtime | Typed decision model (not a general LLM gateway) | **Evaluated, not adopted** as a runtime dependency; useful idea reimplemented in-house. See [`upstream-adoption.md`](upstream-adoption.md) |
 
 ## Which gateway runs today
 
-- **Default:** `LLM_GATEWAY=litellm`. The in-process LiteLLM Router serves the
-  chat/agent path unless the flag is changed.
-- `LLM_GATEWAY=custom`: the custom gateway serves chat, streaming, speech-to-text,
-  text-to-speech, and token counting.
-- `LLM_GATEWAY=hybrid`: the custom gateway serves first and LiteLLM is the
-  fallback, so both implementations are used in one process.
+- **Default:** `LLM_GATEWAY=hybrid`. The custom gateway serves the chat/agent path
+  and LiteLLM is the fallback when the custom path raises, so both
+  implementations are used in one process.
+- `LLM_GATEWAY=custom`: only the custom gateway serves chat, streaming,
+  speech-to-text, text-to-speech, and token counting.
+- `LLM_GATEWAY=litellm`: only the in-process LiteLLM Router serves the path.
+- All three share the same policy surface: ordered fallbacks, weighted
+  deployment selection, per-deployment RPM/TPM budgets, and bounded
+  retry/backoff with jitter.
 - Both gateways implement STT and TTS directly. TTS is a single shared edge-tts
   helper (`backend/app/infrastructure/ai/speech.py`) — it is provider-agnostic and
   key-less, so neither gateway "delegates" it to the other. STT is implemented per
@@ -66,15 +69,29 @@ The custom gateway is not a chat-only wrapper: it implements the full public
 | STT fallback (Gemini) | Multimodal chat path | Native `generateContent` | Custom primary, then LiteLLM |
 | TTS synthesize / stream | Shared edge-tts | Shared edge-tts | Custom primary, then LiteLLM |
 | Token counting | `litellm.encode` | `litellm.encode` | LiteLLM |
-| Router load balancing / RPM / TPM budgets | Yes | No | Only via LiteLLM fallback |
-| Router retry/backoff policy | Yes | No | Only via LiteLLM fallback |
+| Router load balancing / RPM / TPM budgets | Yes | Yes (`gateway_policy.py`) | Custom primary |
+| Router retry/backoff policy | Yes | Yes (bounded, jittered, honors `Retry-After`) | Custom primary |
 | Instructor structured-output pipeline | Yes | `response_format` passthrough only | Custom primary, LiteLLM on failure |
 | Cross-worker response cache | Redis (litellm cache) | Process-local opt-in cache | Custom cache + Redis above |
 
-What the custom gateway deliberately does not reimplement (why LiteLLM stays the
-default): weighted load balancing, per-deployment RPM/TPM budgets, and the
-Router's retry/backoff policy. Those are real production requirements, not
-polish.
+The custom gateway now implements the Router policies that were the last real gap.
+`backend/app/infrastructure/ai/gateway_policy.py` owns them:
+
+- **Weighted deployment selection:** a group's `model_list` entries are ordered
+  by weighted random permutation (LiteLLM's default `simple-shuffle` family).
+  A `weight <= 0` deployment is only used after every positive-weight deployment
+  fails. With the current one-deployment-per-group config the weighting is inert;
+  adding a second deployment activates it without a code change.
+- **Per-deployment RPM/TPM budgets:** sliding 60-second windows keyed by
+  deployment, admitted against an estimated prompt and reconciled with reported
+  completion tokens. Budgets default to `0` (disabled) and can be set per
+  deployment or globally via `CUSTOM_GATEWAY_DEFAULT_RPM` / `_TPM`.
+- **Retry/backoff:** transient failures (408/409/425/429/5xx/timeouts) retry
+  within the same deployment before the fallback chain moves on. Backoff doubles
+  from `CUSTOM_GATEWAY_RETRY_BASE_SECONDS`, adds jitter, is capped by
+  `CUSTOM_GATEWAY_RETRY_MAX_SECONDS`, and honors a provider's `Retry-After` up to
+  that cap. 400/401/403/404 fail over immediately. Streaming retries only happen
+  before the first byte reaches the caller.
 
 ## Network / VPN behavior
 
@@ -120,9 +137,11 @@ Full rationale: [`upstream-adoption.md`](upstream-adoption.md).
   (`HybridGatewayService`) runs the custom gateway first and falls back to
   LiteLLM on failure, for chat and speech.
 - Selector: `LLM_GATEWAY` in `backend/app/core/config.py`
-  (`litellm` default; `custom` and `hybrid` opt-in).
+  (`hybrid` default; `custom` and `litellm` select one implementation).
 - Wiring: `backend/app/infrastructure/ai/litellm_client.py` chooses the
-  implementation for `ai_client`; default behavior is unchanged.
+  implementation for `ai_client`.
+- Policy module: `backend/app/infrastructure/ai/gateway_policy.py` supplies
+  weighted deployment selection, RPM/TPM admission, and retry/backoff.
 - Benchmark: `scripts/bench_llm_gateway.py` (real calls only with `--live`;
   `--include-audio` adds TTS and STT).
 
@@ -141,6 +160,9 @@ What it does:
   provider are skipped rather than retried.
 - The same `CircuitBreaker` and `InFlightLimiter` used by LiteLLM, and the same
   per-group timeouts declared in the Router's `model_list`.
+- Weighted deployment selection within a group, per-deployment RPM/TPM budgets
+  over sliding 60-second windows, and bounded retry/backoff with jitter that
+  honors `Retry-After` (see the policy section above).
 - Streaming usage accounting: requests `stream_options.include_usage` where the
   provider supports it and records provider-reported usage; otherwise the honest
   chars/4 estimate stands.
@@ -268,40 +290,40 @@ uv run --project backend python scripts/bench_llm_gateway.py \
   --live --calls 3 --model fast_chat --timeout 90 --force-fallback
 ```
 
-To wire the custom implementation into the app for a local comparison:
+To select a gateway for a local comparison:
 
 ```bash
 # Custom gateway only
 LLM_GATEWAY=custom
 
-# Custom primary with LiteLLM fallback (both used)
+# Custom primary with LiteLLM fallback (default)
 LLM_GATEWAY=hybrid
 ```
 
-Leave it unset (or `litellm`) for the production path. The opt-in in-process
+Leaving `LLM_GATEWAY` unset uses `hybrid`. The opt-in in-process
 cache is off by default; set `LLM_GATEWAY_CACHE_ENABLED=true` to enable it.
 
 ## Decision summary
 
-- **Keep LiteLLM as the default** in-repo model gateway for routing/fallback/group
-  selection: it is already the production dependency and owns the full Router
-  policy surface (load balancing, rate/TPM budgets, retries/backoff) that the
-  custom implementation does not reimplement.
-- **Custom gateway is now at feature parity for everything the app calls**
-  (chat, streaming, STT, TTS, token counting) and is competitive on latency:
-  ~94 ms chat p50, ~247 ms warm STT p50, same TTS engine. It is still not the
-  default because the remaining Router policies are real production
-  requirements, not polish.
-- **`LLM_GATEWAY=hybrid`** shows both implementations in one process: custom
-  first, LiteLLM on failure. It is a first-class option, but not the default
-  because it makes an extra attempt on every call and still relies on LiteLLM for
-  the Router's policy surface.
+- **Default gateway is `hybrid`:** the custom gateway serves first and the
+  in-process LiteLLM Router is the fallback when the custom path raises, so both
+  implementations are exercised in one process.
+- **The custom gateway is at feature and policy parity for everything the app
+  calls** (chat, streaming, STT, TTS, token counting) and is competitive on
+  latency: ~94 ms chat p50, ~247 ms warm STT p50, same TTS engine. It now also
+  implements weighted deployment selection, per-deployment RPM/TPM budgets, and
+  bounded retry/backoff with jitter, closing the last Router-policy gap.
+- **`LLM_GATEWAY=litellm` and `=custom` remain selectable** for comparing one
+  implementation on its own or rolling back without a code change.
+- **The policy layer does not change healthy-path numbers.** The measured run
+  above had no failures, so no retry or budget fired; those rows remain the
+  honest normal-path comparison.
 - **Do not adopt Open-Jev** runtime; keep the typed-decision idea and implement
   it on LiteLLM logprobs.
-- **Next step if the custom gateway becomes a production candidate:** add
-  per-deployment RPM/TPM budgets and retry/backoff, move the opt-in cache to
-  Redis for multi-worker runs, then compare against a LiteLLM proxy deployment
-  (centralized keys, rate limits, cross-service observability).
+- **Next steps:** move the opt-in gateway cache to Redis for multi-worker runs,
+  add a second deployment to a group to exercise weighted selection in a live
+  benchmark, and compare against a LiteLLM proxy deployment (centralized keys,
+  rate limits, cross-service observability).
 
 ## Sources used
 

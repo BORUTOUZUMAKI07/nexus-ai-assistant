@@ -422,3 +422,161 @@ def test_count_tokens_matches_the_litellm_service():
 
     text = "hello world, this is a token count parity check."
     assert cg.CustomGatewayService().count_tokens(text) == litellm_service.count_tokens(text)
+
+
+# ── Router policy wiring ─────────────────────────────────────────────────────
+
+
+def _status(code: int, headers: dict[str, str] | None = None) -> httpx.HTTPStatusError:
+    request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    response = httpx.Response(code, request=request, headers=headers or {})
+    return httpx.HTTPStatusError("provider error", request=request, response=response)
+
+
+def _deployment(model: str, *, group: str = "fast_chat", provider: str = "groq", **kwargs: Any) -> Any:
+    return cg.Deployment(group=group, model=model, provider=provider, **kwargs)
+
+
+@pytest.mark.asyncio
+async def test_complete_uses_the_weighted_selector_primary(monkeypatch):
+    """The selector's first deployment is the one actually called."""
+
+    chosen = _deployment("groq/model-a")
+    other = _deployment("groq/model-b")
+
+    class _Selector:
+        def order(self, deployments):
+            return [chosen, other]
+
+    client = _FakeClient([_FakeResponse(_payload("model-a", "picked"))])
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+    service = cg.CustomGatewayService(
+        deployments={"fast_chat": [other, chosen]},
+        weight_selector=_Selector(),
+    )
+
+    result = await service.complete(messages=[{"role": "user", "content": "hi"}], model="fast_chat", max_tokens=8)
+
+    assert result["content"] == "picked"
+    assert client.payloads[0]["model"] == "model-a"
+
+
+@pytest.mark.asyncio
+async def test_transient_failure_is_retried_before_falling_back(monkeypatch):
+    monkeypatch.setattr(cg.settings, "CUSTOM_GATEWAY_MAX_RETRIES", 2)
+    slept: list[float] = []
+
+    async def _sleep(delay: float) -> None:
+        slept.append(delay)
+
+    monkeypatch.setattr(cg.asyncio, "sleep", _sleep)
+    client = _FakeClient([_status(503), _FakeResponse(_payload("qwen/qwen3.8-27b", "eventual"))])
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+    breaker = _RecordingBreaker()
+
+    result = await cg.CustomGatewayService(circuit_breaker=breaker).complete(
+        messages=[{"role": "user", "content": "hi"}],
+        model="fast_chat",
+        max_tokens=8,
+    )
+
+    assert result["content"] == "eventual"
+    assert client.calls == 2
+    assert len(slept) == 1
+    assert breaker.failures == [], "a retried success is not a breaker failure"
+    assert breaker.successes == ["fast_chat"]
+
+
+@pytest.mark.asyncio
+async def test_exhausted_retries_move_to_the_next_group(monkeypatch):
+    monkeypatch.setattr(cg.settings, "CUSTOM_GATEWAY_MAX_RETRIES", 2)
+
+    async def _sleep(_delay: float) -> None:
+        return None
+
+    monkeypatch.setattr(cg.asyncio, "sleep", _sleep)
+    client = _FakeClient(
+        [
+            _status(503),
+            _status(503),
+            _status(429),
+            _FakeResponse(_payload("openai/gpt-oss-120b", "fallback after retries")),
+        ]
+    )
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+    breaker = _RecordingBreaker()
+
+    result = await cg.CustomGatewayService(circuit_breaker=breaker).complete(
+        messages=[{"role": "user", "content": "hi"}],
+        model="fast_chat",
+        max_tokens=8,
+    )
+
+    assert result["content"] == "fallback after retries"
+    assert client.calls == 4, "3 attempts on fast_chat, then one on large_context"
+    assert breaker.failures == ["fast_chat"]
+    assert breaker.successes == ["large_context"]
+
+
+@pytest.mark.asyncio
+async def test_non_retryable_client_error_fails_over_immediately(monkeypatch):
+    monkeypatch.setattr(cg.settings, "CUSTOM_GATEWAY_MAX_RETRIES", 2)
+    slept: list[float] = []
+
+    async def _sleep(delay: float) -> None:
+        slept.append(delay)
+
+    monkeypatch.setattr(cg.asyncio, "sleep", _sleep)
+    client = _FakeClient([_status(400), _FakeResponse(_payload("openai/gpt-oss-120b", "fallback"))])
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+    breaker = _RecordingBreaker()
+
+    result = await cg.CustomGatewayService(circuit_breaker=breaker).complete(
+        messages=[{"role": "user", "content": "hi"}],
+        model="fast_chat",
+        max_tokens=8,
+    )
+
+    assert result["content"] == "fallback"
+    assert client.calls == 2
+    assert slept == [], "a 400 is not retried"
+    assert breaker.failures == ["fast_chat"]
+
+
+@pytest.mark.asyncio
+async def test_a_rate_limited_deployment_is_skipped(monkeypatch):
+    client = _FakeClient(
+        [
+            _FakeResponse(_payload("qwen/qwen3.8-27b", "first")),
+            _FakeResponse(_payload("gemini-3.5-flash-lite", "second")),
+        ]
+    )
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+    service = cg.CustomGatewayService(
+        deployments={
+            "fast_chat": [_deployment("groq/qwen/qwen3.8-27b", rpm=1)],
+            "large_context": [_deployment("gemini/gemini-3.5-flash-lite", group="large_context", provider="gemini")],
+        }
+    )
+
+    first = await service.complete(messages=[{"role": "user", "content": "hi"}], model="fast_chat", max_tokens=8)
+    second = await service.complete(messages=[{"role": "user", "content": "hi"}], model="fast_chat", max_tokens=8)
+
+    assert first["content"] == "first"
+    assert second["content"] == "second"
+    assert [p["model"] for p in client.payloads] == ["qwen/qwen3.8-27b", "gemini-3.5-flash-lite"]
+
+
+def test_llm_gateway_defaults_to_hybrid():
+    from backend.app.core.config import Settings
+
+    assert Settings.model_fields["LLM_GATEWAY"].default == "hybrid"
+
+
+def test_select_ai_client_returns_hybrid_when_configured(monkeypatch):
+    from backend.app.infrastructure.ai import litellm_client as lc
+    from backend.app.infrastructure.ai.hybrid_gateway import HybridGatewayService
+
+    monkeypatch.setattr(lc.settings, "LLM_GATEWAY", "hybrid")
+
+    assert isinstance(lc._select_ai_client(), HybridGatewayService)
