@@ -36,7 +36,7 @@ Nexus is a full-stack AI assistant platform built with Next.js and FastAPI. It c
 - Hybrid dense + sparse BM25 retrieval in Qdrant with RRF fusion, FlashRank reranking, MMR diversification, citations, and CRAG routing to web search when local evidence is weak.
 
 **Models, tools & media**
-- Provider-agnostic model access through LiteLLM (Groq, Gemini, OpenRouter), with fast/complex routing and per-user BYOK keys.
+- LiteLLM-backed model gateway/routing across Groq, Gemini, and OpenRouter, with fast-vs-complex model selection, provider fallback, per-user BYOK, a per-run budget ceiling, and usage/cost telemetry.
 - E2B Python sandbox for code execution; web search falls back Tavily → Firecrawl → DuckDuckGo; a FastMCP server and client expose and consume tools.
 - Image generation plus speech-to-text and text-to-speech endpoints.
 
@@ -56,7 +56,7 @@ Nexus is a full-stack AI assistant platform built with Next.js and FastAPI. It c
 - **Agent graph execution:** model router + execution-mode routing, bootstrap/planner/orchestrator/subagent/tool/critic/synthesizer/artifact nodes, checkpointed state (Postgres saver / memory fallback), and failure fallbacks.
 - **Safe PWA behavior:** service worker caches only static assets and `/offline`; never caches `/api`, auth, non-GET, streaming, or dynamic data.
 - **Rate limiting that fails safe:** Redis Lua token-bucket/sliding-window limits by route tier, with bounded in-process fallback when Redis is unavailable.
-- **Production hygiene:** Alembic migrations, env-based config, OpenTelemetry hooks, Docker/Render/Vercel deploy setup, and GitHub Actions CI gates.
+- **Gateway & ops controls:** LiteLLM model-gateway routing with fallback-aware execution and spend limits, OpenTelemetry/LangSmith observability, Docker/Render/Vercel deploys, health checks, and GitHub Actions CI gates.
 
 ## Architecture (system)
 
@@ -371,6 +371,7 @@ npm run build
 - [Architecture](docs/architecture.md)
 - [API reference](docs/api-reference.md)
 - [Upstream adoption decisions (incl. Open-Jev)](docs/upstream-adoption.md)
+- [LLM gateway evaluation](docs/llm-gateway-eval.md)
 - [Interview prep / resume bullets](docs/interview-prep.md)
 - [Database](docs/database.md)
 - [Frontend design](docs/frontend-design.md)

@@ -18,6 +18,24 @@
 5. “The backend uses Postgres for app data, Redis for rate limiting/cache, and Qdrant for vector search. I also added safe service-worker caching so API/auth data is never cached.”
 6. “In settings/admin, you can see the product controls around auth, usage, and operations. CI runs tests/lint/build before deploy.”
 
+## Demandbase (AI platform / DevOps intern) — tailored bullets
+
+Use these when the role emphasizes internal AI agents, LLM gateway/routing, runtime services, and developer enablement. All grounded in this repo.
+
+- Built Nexus as a custom internal-style AI agent platform: a LangGraph-based runtime (planner/router/subagents/tools/critic/synthesizer) with HITL approvals, checkpointed state, bounded retries/timeouts, and fail-closed routing.
+- Integrated LiteLLM-backed multi-provider model gateway/routing (Groq/Gemini/OpenRouter) with fast-vs-complex model groups, per-user BYOK, per-run spend/budget guardrails, usage/cost telemetry, and fallback-aware execution.
+- Evaluated an external decision-model approach (Open-Jev) and documented a no-adopt decision based on measured quality and operational tradeoffs; implemented a lightweight in-house logprob decision layer instead (see [`upstream-adoption.md`](upstream-adoption.md) and `backend/app/services/confidence/decision.py`).
+- Added developer/ops enablement: Docker/Render/Vercel deploys, health checks, CI quality gates (lint/types/tests/e2e/security/LLM eval), OpenTelemetry/LangSmith observability, env-driven config, and Makefile workflows.
+
+## Application / interview story (for this role)
+
+Lead with: “I built Nexus, a custom internal AI agent platform.” Then show:
+
+1. **Agent runtime:** the LangGraph graph (`backend/app/agents/orchestrator/graph.py`) — routing, tool calling, subagents, critic loop, HITL, checkpointing, and failure fallbacks.
+2. **LLM gateway/routing:** LiteLLM model groups/fallbacks, fast-vs-complex selection, BYOK, budget ceiling, and cost/usage observability.
+3. **Evaluation mindset (PoC style):** the Open-Jev evaluation (`docs/upstream-adoption.md`) — measured results, operational cost, and a documented adopt/reject decision; then the small in-house logprob decision layer built on the existing gateway.
+4. **Developer enablement/ops:** Docker, Makefile, CI gates, health checks, deploy configs, and docs that make the system runnable and diagnosable.
+
 ## 5-minute architecture walkthrough
 
 - **Frontend:** Next.js App Router UI, BFF/API routes, TanStack Query, SSE streaming UI.
