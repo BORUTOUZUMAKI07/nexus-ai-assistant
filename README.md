@@ -6,18 +6,44 @@ Nexus is a full-stack AI assistant platform built with Next.js and FastAPI. It c
 > **App:** https://nexus-ai-assistant-azure.vercel.app/app  
 > **Release:** `v1.0.0`
 
-[What it does](#what-it-does) · [Engineering highlights](#engineering-highlights) · [Architecture](#architecture-system) · [Typed decisions](#jev-style-typed-decisions-built-in-house) · [Context Engineering 2.0](#context-engineering-20-assembler) · [Agent graph](#agent-graph-runtime-flow) · [Request lifecycle](#request-lifecycle) · [Tech stack](#tech-stack) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Testing](#testing) · [Deployment](#deployment) · [Docs](#docs)
+[What it does](#what-it-does) · [Feature tour](#feature-tour) · [Engineering highlights](#engineering-highlights) · [Architecture](#architecture-system) · [Typed decisions](#jev-style-typed-decisions-built-in-house) · [Context Engineering 2.0](#context-engineering-20-assembler) · [Agent graph](#agent-graph-runtime-flow) · [Request lifecycle](#request-lifecycle) · [Knowledge & retrieval](#knowledge--retrieval) · [Security & privacy](#security--privacy) · [Tech stack](#tech-stack) · [Project structure](#project-structure) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Configuration](#configuration) · [Testing](#testing) · [CI quality gates](#ci-quality-gates) · [Deployment](#deployment) · [Docs](#docs)
 
 ## What it does
 
 - **Streaming chat UX** - Real-time responses over SSE with resumable runs.
 - **Agentic workflows** - LangGraph orchestration for planning, routing, tool use, critique, and synthesis.
-- **RAG / knowledge** - Document ingestion + semantic retrieval using Postgres/pgvector and Qdrant.
+- **RAG / knowledge** - Document ingestion plus hybrid dense + sparse retrieval in Qdrant, with reranking, citations, and a CRAG critique pass.
 - **Tools & MCP** - Built-in tools and FastMCP integration for external capabilities.
 - **Auditable context & decisions** - Deterministic Context Engineering 2.0 assembly plus Jev-style typed decisions with measured probabilities.
 - **Auth & access control** - JWT + OAuth sign-in, role-based access, org/admin surfaces.
 - **PWA** - Installable app with safe offline fallback (static assets only; API/auth/dynamic data never cached).
 - **Operational controls** - Usage tracking, observability, health checks, CI/CD, and deploy configs.
+
+## Feature tour
+
+**Chat & agents**
+- SSE streaming with resumable runs, thinking blocks, inline citations, regenerate/edit, and per-message feedback.
+- Deep Agent (full graph / Tree of Thoughts) and Fast Chat modes, with Web, Code, Plan, and Image toggles. Slash commands: `/image`, `/code`, `/web`, `/deep`, `/doc`, `/review`, `/research`.
+- Plan mode drafts an actionable plan first and only pins it to the system prompt after human approval; tool calls can require HITL approval.
+- Conversation fork from any message, a ⌘K command palette, and versioned artifacts rendered in a side canvas.
+
+**Knowledge**
+- Upload PDF, Markdown, plain text, JSON, and source files (4 MB default cap) into a per-user knowledge base.
+- Hybrid dense + sparse BM25 retrieval in Qdrant with RRF fusion, FlashRank reranking, MMR diversification, citations, and CRAG routing to web search when local evidence is weak.
+
+**Models, tools & media**
+- Provider-agnostic model access through LiteLLM (Groq, Gemini, OpenRouter), with fast/complex routing and per-user BYOK keys.
+- E2B Python sandbox for code execution; web search falls back Tavily → Firecrawl → DuckDuckGo; a FastMCP server and client expose and consume tools.
+- Image generation plus speech-to-text and text-to-speech endpoints.
+
+**Memory & caching**
+- One canonical memory service over working, episodic, and procedural tiers, with Mem0-backed long-term memory and a PostgreSQL fallback.
+- Confidence decays on a half-life and is reinforced on recall, so stale preferences lose rank instead of living forever.
+- Optional exact and semantic response caching that fails open on any miss or error.
+
+**Collaboration & administration**
+- Projects, organizations and invites, public conversation shares with a TTL (capped at 90 days), and HMAC-signed webhooks with delivery history and bounded retries.
+- Usage and cost dashboards, audit logs, and an admin console for users, evaluation, monitoring (drift, slices, fairness, bandits), and system status.
 
 ## Engineering highlights
 
@@ -47,7 +73,7 @@ graph TD
   ORCH --> TOOLS[Tools / MCP / Web / Code Exec]
   ORCH --> CKPT[(Checkpointer: Postgres / Memory)]
 
-  RAG --> PG[(PostgreSQL + pgvector)]
+  RAG --> PG[(PostgreSQL: chunks + metadata)]
   RAG --> QD[(Qdrant)]
   RAG --> DECIDE
   DECIDE --> LLM
@@ -144,11 +170,61 @@ The runtime is a LangGraph state machine (`backend/app/agents/orchestrator/graph
 7. **Synthesis.** The synthesizer streams the answer and, for code/research tasks, runs a bounded critic-driven revision loop with its own spend check.
 8. **Safety and quality gates.** Guardrails and redaction run over the final text; the calibrated confidence gate records a verdict and may hedge or abstain. Artifacts are versioned, and traces/metrics are emitted.
 
+## Knowledge & retrieval
+
+The RAG pipeline (`backend/app/services/rag/`) is a staged system, not a single vector lookup:
+
+1. **Ingest.** PDF, Markdown, text, JSON, and source files are uploaded through the files API (4 MB default, `MAX_UPLOAD_SIZE_MB`). PDFs extract with PyMuPDF, fall back to pypdf, and use a vision model for scanned pages with no text layer.
+2. **Chunk.** Markdown-header-aware semantic chunking produces parent chunks (~512 tokens) and overlapping child chunks (~128/32), so retrieval matches small passages while synthesis keeps surrounding context.
+3. **Embed.** Each chunk gets a dense embedding (`models/gemini-embedding-001` by default) and a sparse BM25 vector.
+4. **Retrieve.** Queries are rewritten into 2–4 variants with conditional HyDE; long questions can be decomposed into multi-hop sub-queries. Qdrant runs hybrid dense + sparse search fused with Reciprocal Rank Fusion.
+5. **Rerank.** FlashRank cross-encoding (`ms-marco-TinyBERT-L-2-v2`) reorders candidates, a minimum-score floor drops weak hits, and MMR removes near-duplicates.
+6. **Grade.** A CRAG critique labels evidence `relevant` / `insufficient` / `unrelated` with bounded corrective re-retrieval. Weak local evidence escalates to web search before synthesis.
+7. **Cite.** Surviving chunks become numbered context blocks and structured citations that link answer assertions back to the source document and chunk.
+8. **Answer coverage (optional).** The typed `score` decision grades whether a passage actually answers the query, dropping chunks that are merely on-topic.
+
+## Security & privacy
+
+- **Authentication and authorization.** JWT access/refresh tokens, OAuth callback flow, RBAC (`user` / `admin`), org membership checks, and per-resource ownership guards on every service path.
+- **Secrets and keys.** BYOK provider keys are encrypted at rest with AES-256-GCM (`backend/app/core/security.py`); secrets are never returned to the client, and the app refuses to boot in production on example secrets.
+- **Input guards.** PII redaction, prompt-injection and jailbreak detection with Unicode/leet normalization, and an untrusted-data wrapper around retrieved or tool-provided text.
+- **Abuse controls.** Tiered Redis token-bucket/sliding-window rate limits, bounded in-process fallback, upload size caps, and SSRF checks that block private/link-local webhook targets.
+- **Webhooks.** `X-Nexus-Signature: sha256=<hex hmac>` over the raw JSON body, per-endpoint secrets, delivery records, and bounded retries.
+- **Data lifecycle.** Cross-store GDPR erasure is reconciled through an idempotent purge queue across Postgres, Qdrant, Supabase storage, and Mem0, so a partially failed delete is retried rather than silently leaving copies behind.
+- **Auditing.** Admin audit logs, run/usage records, and OpenTelemetry/RED metrics provide an evidence trail for privileged actions.
+
 ## Tech stack
 
-**Frontend:** Next.js 16, React 19, TypeScript, TanStack Query, Tailwind CSS, Vercel AI SDK  
-**Backend:** FastAPI, LangGraph, LangChain/LiteLLM, SQLModel, Alembic, Pydantic v2, Uvicorn  
-**Data/Infra:** PostgreSQL (+ pgvector), Redis, Qdrant, Supabase/S3-compatible storage, OpenTelemetry, Docker
+**Frontend:** Next.js 16 (App Router, React Compiler), React 19, TypeScript, TanStack Query, Tailwind CSS 4, Radix UI, `cmdk`, Motion, Mermaid, `react-syntax-highlighter`, `remark`/`rehype`; Vitest, Testing Library, MSW, and Playwright.
+
+**Backend:** FastAPI, LangGraph, LangChain Core, LiteLLM, SQLModel, Alembic, Pydantic v2, Uvicorn, FastMCP.
+
+**AI & retrieval:** Groq / Gemini / OpenRouter through LiteLLM, Gemini embeddings, Qdrant (dense + sparse), FlashRank, Mem0, E2B, Tavily / Firecrawl / DuckDuckGo.
+
+**Data/Infra:** PostgreSQL, Redis, Qdrant, Supabase/S3-compatible storage, OpenTelemetry, Docker.
+
+## Project structure
+
+```text
+backend/
+  app/
+    agents/          # LangGraph orchestrator, subagents, node policies, HITL
+    api/v1/          # FastAPI routers (auth, conversations, files, admin, ...)
+    core/            # config, security, encryption, redaction, rate limiting
+    domain/          # SQLModel domain models and repositories
+    infrastructure/  # Qdrant, Redis, storage, resilience adapters
+    mcp/             # FastMCP server and MCP client manager
+    services/        # RAG, context assembler, decisions, memory, evaluation, ...
+    main.py          # app factory and lifespan
+  migrations/        # Alembic revisions
+  tests/             # unit, integration, e2e, behavioral invariants
+frontend/
+  src/app/           # Next.js routes + BFF API handlers
+  src/features/      # chat, workspace, settings, usage, admin, auth
+  src/components/    # layout, shared, PWA, UI primitives
+docs/                # architecture, API, database, deployment, runbooks, screenshots
+scripts/, docker/    # local tooling, infra config, typecheck allowlist
+```
 
 ## Screenshots
 
@@ -176,13 +252,23 @@ cp backend/.env.example backend/.env
 ```
 Fill required values in `backend/.env` (DB/Redis/Qdrant/auth/provider keys as needed). Do not commit secrets.
 
-### Run with Docker Compose
+### Infrastructure (Docker Compose)
+The compose stack provides local infrastructure only (Postgres, Redis, Qdrant, OTel collector); run the app processes against it:
 ```bash
-docker compose up --build
+docker compose up -d
 ```
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:8000
-- API Docs: http://localhost:8000/docs
+Then start the backend and frontend with the commands below, or use `make dev`.
+
+### Makefile shortcuts
+```bash
+make setup       # first-time dependencies and environment
+make infra       # start Postgres, Redis, Qdrant, OTel
+make migrate     # apply Alembic migrations
+make backend     # FastAPI with hot reload
+make frontend    # Next.js dev server
+make check       # lint + types + unit tests + frontend tests + security
+make security    # secret scan, Bandit, pip-audit, npm audit
+```
 
 ### Local development
 
@@ -202,6 +288,32 @@ npm ci --legacy-peer-deps
 npm run dev
 ```
 
+The app is then at http://localhost:3000, the API at http://localhost:8000, and Swagger UI at http://localhost:8000/docs.
+
+## Configuration
+
+Configuration is environment-driven through `backend/.env` (Pydantic settings in `backend/app/core/config.py`); `backend/.env.example` is the authoritative template and documents each switch. Key variables:
+
+| Variable | Purpose | Default / note |
+|---|---|---|
+| `DATABASE_URL` | Async PostgreSQL DSN | `postgresql+asyncpg://nexus:nexus@localhost:5432/nexus_dev` |
+| `REDIS_URL` | Cache, rate-limit, and state backend | `redis://localhost:6379/0` |
+| `QDRANT_URL` | Vector database | `http://localhost:6333` |
+| `QDRANT_COLLECTION_NAME` | Knowledge collection | `nexus_knowledge` |
+| `SECRET_KEY` / `ENCRYPTION_KEY` | JWT signing / AES-256-GCM key material | Required outside dev; production refuses example values |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | Model provider credentials | At least one provider needed for live answers |
+| `DEFAULT_MODEL` / `FAST_MODEL` | Primary and cheap model groups | `groq/openai/gpt-oss-120b` / `groq/qwen/qwen3.8-27b` |
+| `EMBEDDING_MODEL` | Dense embedding model | `models/gemini-embedding-001` |
+| `E2B_API_KEY` | Python sandbox execution | Optional; `/code` degrades gracefully without it |
+| `TAVILY_API_KEY`, `FIRECRAWL_API_KEY` | Web search providers | Optional; DuckDuckGo is the zero-key fallback |
+| `MEM0_API_KEY` | Long-term memory backend | Optional; PostgreSQL fallback is used |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Object storage | Required for file/artifact uploads |
+| `LANGSMITH_API_KEY`, `LANGSMITH_TRACING` | LLM/agent tracing | Optional |
+| `RATE_LIMIT_PER_MINUTE` | Default request budget | `100` |
+| `SHARE_DEFAULT_TTL_SECONDS` | Public share lifetime | Capped at 90 days |
+
+Feature switches (memory tiers, semantic response cache, query decomposition, answer coverage, CRAG revisions, reranker model, chunk sizes) are documented inline in `config.py` with the reason each default was chosen.
+
 ## Testing
 
 **Backend:**
@@ -220,6 +332,21 @@ npm run test
 npm run build
 ```
 
+## CI quality gates
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+- **Secret scan** — tracked files are checked for committed credentials.
+- **Lint** — Ruff over `app`, `tests`, `scripts`, and `migrations`.
+- **Types** — mypy over an explicit allowlist (`scripts/typecheck.sh`), so the enforced surface is intentional rather than the whole legacy graph.
+- **Backend tests** — `pytest -m "not e2e"`, including behavioral-invariant suites.
+- **Frontend** — `next typegen`, `tsc`, ESLint, Vitest, and a production build.
+- **Backend E2E** — HTTP flows against ephemeral infrastructure (testcontainers).
+- **Security** — Bandit, `pip-audit`, and an npm audit gate.
+- **Live LLM-judge gates** — prompt regression, arena, conversational, and RAG quality checks (key-gated).
+
+`make check` mirrors lint, type-check, unit tests, frontend tests, and security scans locally; `.pre-commit-config.yaml` adds fast checks before commit.
+
 ## Deployment
 
 - **Frontend:** Vercel
@@ -234,6 +361,7 @@ npm run build
 - [Interview prep / resume bullets](docs/interview-prep.md)
 - [Database](docs/database.md)
 - [Frontend design](docs/frontend-design.md)
+- [Feature & service audit](docs/feature-service-audit.md)
 - [Golden paths](docs/golden-paths.md)
 - [SLOs](docs/slo.md)
 - [Deployment guide](docs/deployment-guide.md)
