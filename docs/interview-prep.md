@@ -6,6 +6,8 @@
 - Designed backend services with PostgreSQL + Alembic migrations, Redis rate limiting/caching, and Qdrant vector search; implemented safe service-worker caching that excludes API/auth/non-GET/dynamic data.
 - Hardened production behavior with JWT/OAuth authentication, request validation/guardrails, tiered rate limiting (Redis Lua scripts with bounded in-process fallback), and observability/health checks.
 - Set up CI/CD and deployment workflows (GitHub Actions, Docker/Render, Vercel) and maintained regression coverage with Vitest and Pytest.
+- Built an in-house typed-decision layer (`noul` / `choice` / `score`) that reads real model logprobs for closed-set judgements instead of trusting self-reported confidence, and used it to grade whether retrieved passages actually answer a query; evaluated Open-Jev and rejected it as a runtime dependency (GPU/weights/loader cost) while reimplementing the useful core on the existing LiteLLM router.
+- Designed a deterministic context assembler (Context Engineering 2.0) that ranks evidence by source/status trust, resolves conflicts, dedupes, enforces a token budget, and emits an auditable trace of selected/dropped items.
 
 ## 2-minute demo script (word-for-word)
 
@@ -46,6 +48,12 @@ Yes, as a development accelerator for scaffolding, debugging, and cleanup. I rev
 
 ### 6) "What would you improve next?"
 Stronger end-to-end test coverage, clearer SLO/alerting dashboards, more evaluation/quality gates for agent outputs, and tighter cost/performance budgets for LLM/tool calls.
+
+### 7) "You mentioned Jev-style decisions - what does that mean?"
+Open-Jev returns typed decisions (`choice` / `noul` / `score`) as probabilities without generating an answer, but it needs pinned Qwen base weights, a LoRA + decision-head loader, and a GPU serving path. I evaluated it and rejected it as a runtime dependency. Instead I implemented the useful core in `services/confidence/decision.py`: ask the model for one label from a closed set, read the per-token logprobs, match the candidate labels, and renormalise that mass into a distribution. A score question collapses to an expected value in 0..1. The key design rule is that a probability only exists when a real distribution was read - a deterministic rule returns a label with `probability = None`, so a heuristic can never be laundered into a confident-looking 0.93. If logprobs are unavailable or fewer than two labels match, the layer returns `None` rather than guessing.
+
+### 8) "Why does retrieval need a decision layer at all?"
+Similarity search answers "is this about the same subject", not "does this answer the question". A passage about the wrong version or edition scores well at every stage. I use the `score` decision to grade the leading chunks and drop one only when a measured distribution puts it below the threshold; if the decision is unavailable, the chunk is kept, because losing evidence is worse than citing something redundant.
 
 ## Topics to be ready to whiteboard
 
