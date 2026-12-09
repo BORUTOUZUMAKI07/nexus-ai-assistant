@@ -495,7 +495,8 @@ async def main() -> int:
             (
                 "hybrid",
                 HybridGatewayService(
-                    primary=CustomGatewayService(), fallback=LiteLLMService()
+                    primary=CustomGatewayService(enable_fallback_chain=False, max_retries=0),
+                    fallback=LiteLLMService(),
                 ),
             )
         )

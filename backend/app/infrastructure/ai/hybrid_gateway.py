@@ -19,6 +19,7 @@ wrapper tries the primary first for both, and falls back to LiteLLM on failure.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncGenerator
 from typing import Any
 
@@ -26,12 +27,123 @@ from backend.app.core.logging import logger
 from backend.app.services.observability.fallbacks import count_fallback
 
 
-class HybridGatewayService:
-    """Custom primary with a LiteLLM fallback for chat completions."""
+def _task_ok(task: asyncio.Future) -> bool:
+    """True when a completed task produced a value instead of raising."""
+    return not task.cancelled() and task.exception() is None
 
-    def __init__(self, primary: Any, fallback: Any):
+
+def _first_chunk_result(task: asyncio.Future) -> tuple[bool, Any, BaseException | None]:
+    """Classify a completed ``__anext__`` task as (ok, value, error).
+
+    ``StopAsyncIteration`` means the generator ended without yielding a chunk,
+    which is not an error -- it is an empty stream -- so it is reported as
+    ``(False, None, None)`` rather than surfaced to the caller.
+    """
+    if task.cancelled():
+        return (False, None, None)
+    exc = task.exception()
+    if isinstance(exc, StopAsyncIteration):
+        return (False, None, None)
+    if exc is not None:
+        return (False, None, exc)
+    return (True, task.result(), None)
+
+
+async def _race_complete(
+    primary_factory: Any,
+    fallback_factory: Any,
+    *,
+    delay: float,
+    on_primary_failure: Any,
+) -> Any:
+    """Return the first successful completion, hedging after ``delay`` seconds.
+
+    The primary is started immediately. If it has not settled within ``delay``,
+    the fallback is started too and the first success wins; the loser is
+    cancelled. A failure on either side does not abort the race while the other
+    is still running, so a slow primary that eventually fails still lets the
+    fallback answer.
+    """
+    primary_task = asyncio.ensure_future(primary_factory())
+    fallback_task: asyncio.Future | None = None
+    try:
+        done, _ = await asyncio.wait({primary_task}, timeout=delay)
+        if primary_task in done:
+            try:
+                return primary_task.result()
+            except Exception as exc:
+                on_primary_failure(exc)
+                return await fallback_factory()
+
+        fallback_task = asyncio.ensure_future(fallback_factory())
+        tasks = {primary_task, fallback_task}
+        last_exc: Exception | None = None
+        while tasks:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                tasks.discard(task)
+                try:
+                    result = task.result()
+                except Exception as exc:
+                    if task is primary_task:
+                        on_primary_failure(exc)
+                    last_exc = exc
+                    continue
+                losers = list(tasks)
+                for loser in losers:
+                    loser.cancel()
+                if losers:
+                    await asyncio.gather(*losers, return_exceptions=True)
+                return result
+        if last_exc is None:
+            raise RuntimeError("hedged completion produced no result")
+        raise last_exc
+    finally:
+        pending = [t for t in (primary_task, fallback_task) if t is not None and not t.done()]
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+
+
+class HybridGatewayService:
+    """Custom primary with a LiteLLM fallback for chat completions.
+
+    With hedging enabled (off by default), the primary gets
+    ``CUSTOM_GATEWAY_HEDGE_DELAY_SECONDS`` to produce a result. If it has not,
+    the LiteLLM fallback is started in parallel and the first success wins; the
+    loser is cancelled. That caps tail latency at the cost of an extra provider
+    call on slow requests.
+    """
+
+    def __init__(
+        self,
+        primary: Any,
+        fallback: Any,
+        *,
+        hedge_enabled: bool | None = None,
+        hedge_delay_seconds: float | None = None,
+    ):
         self._primary = primary
         self._fallback = fallback
+        if hedge_enabled is None or hedge_delay_seconds is None:
+            from backend.app.core.config import settings
+
+            if hedge_enabled is None:
+                hedge_enabled = bool(settings.CUSTOM_GATEWAY_HEDGE_ENABLED)
+            if hedge_delay_seconds is None:
+                hedge_delay_seconds = float(settings.CUSTOM_GATEWAY_HEDGE_DELAY_SECONDS)
+        self._hedge_enabled = bool(hedge_enabled)
+        self._hedge_delay = max(0.0, float(hedge_delay_seconds))
+
+    def _log_primary_failure(self, exc: Exception, model: str, *, stream: bool) -> None:
+        logger.warning(
+            "hybrid_gateway_stream_primary_failed" if stream else "hybrid_gateway_primary_failed",
+            model=model,
+            error_type=type(exc).__name__,
+            gateway="hybrid",
+        )
+        count_fallback("hybrid_gateway_primary")
 
     async def complete(
         self,
@@ -46,39 +158,47 @@ class HybridGatewayService:
         logprobs: bool = False,
         top_logprobs: int = 0,
     ) -> dict[str, Any]:
+        def call_primary() -> Any:
+            return self._primary.complete(
+                messages=messages,
+                model=model,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                user_id=user_id,
+                conversation_id=conversation_id,
+                session_name=session_name,
+                response_format=response_format,
+                logprobs=logprobs,
+                top_logprobs=top_logprobs,
+            )
+
+        def call_fallback() -> Any:
+            return self._fallback.complete(
+                messages=messages,
+                model=model,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                user_id=user_id,
+                conversation_id=conversation_id,
+                session_name=session_name,
+                response_format=response_format,
+                logprobs=logprobs,
+                top_logprobs=top_logprobs,
+            )
+
+        if self._hedge_enabled:
+            return await _race_complete(
+                call_primary,
+                call_fallback,
+                delay=self._hedge_delay,
+                on_primary_failure=lambda exc: self._log_primary_failure(exc, model, stream=False),
+            )
+
         try:
-            return await self._primary.complete(
-                messages=messages,
-                model=model,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                user_id=user_id,
-                conversation_id=conversation_id,
-                session_name=session_name,
-                response_format=response_format,
-                logprobs=logprobs,
-                top_logprobs=top_logprobs,
-            )
+            return await call_primary()
         except Exception as exc:
-            logger.warning(
-                "hybrid_gateway_primary_failed",
-                model=model,
-                error_type=type(exc).__name__,
-                gateway="hybrid",
-            )
-            count_fallback("hybrid_gateway_primary")
-            return await self._fallback.complete(
-                messages=messages,
-                model=model,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                user_id=user_id,
-                conversation_id=conversation_id,
-                session_name=session_name,
-                response_format=response_format,
-                logprobs=logprobs,
-                top_logprobs=top_logprobs,
-            )
+            self._log_primary_failure(exc, model, stream=False)
+            return await call_fallback()
 
     async def completion(
         self,
@@ -120,20 +240,29 @@ class HybridGatewayService:
         max_tokens: int = 4096,
         user_id: str | None = None,
     ) -> AsyncGenerator[str, None]:
-        emitted = False
-        try:
-            async for chunk in self._primary.astream(
+        def primary_stream() -> AsyncGenerator[str, None]:
+            return self._primary.astream(
                 messages=messages,
                 model=model,
                 temperature=temperature,
                 max_tokens=max_tokens,
                 user_id=user_id,
-            ):
-                emitted = True
-                yield chunk
-            return
-        except Exception as exc:
-            if emitted:
+            )
+
+        def fallback_stream() -> AsyncGenerator[str, None]:
+            return self._fallback.astream(
+                messages=messages,
+                model=model,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                user_id=user_id,
+            )
+
+        async def drain(gen: AsyncGenerator[str, None]) -> AsyncGenerator[str, None]:
+            try:
+                async for chunk in gen:
+                    yield chunk
+            except Exception as exc:
                 logger.warning(
                     "hybrid_gateway_stream_failed_midstream",
                     model=model,
@@ -141,21 +270,96 @@ class HybridGatewayService:
                     gateway="hybrid",
                 )
                 raise
-            logger.warning(
-                "hybrid_gateway_stream_primary_failed",
+
+        primary_gen = primary_stream()
+        fallback_gen: AsyncGenerator[str, None] | None = None
+        primary_first: asyncio.Future | None = None
+        fallback_first: asyncio.Future | None = None
+        try:
+            primary_first = asyncio.ensure_future(primary_gen.__anext__())
+
+            if self._hedge_enabled:
+                done, _ = await asyncio.wait({primary_first}, timeout=self._hedge_delay)
+            else:
+                await asyncio.wait({primary_first})
+                done = {primary_first}
+
+            if primary_first in done:
+                ok, value, err = _first_chunk_result(primary_first)
+                if ok:
+                    yield value
+                    async for chunk in drain(primary_gen):
+                        yield chunk
+                    return
+                if err is not None:
+                    self._log_primary_failure(err, model, stream=True)
+                # Empty or failed before the first chunk: hand off sequentially.
+                fallback_gen = fallback_stream()
+                async for chunk in drain(fallback_gen):
+                    yield chunk
+                return
+
+            # Hedging: the primary has not produced a first chunk in time.
+            logger.info(
+                "hybrid_gateway_hedge_started",
                 model=model,
-                error_type=type(exc).__name__,
+                delay=self._hedge_delay,
                 gateway="hybrid",
             )
-            count_fallback("hybrid_gateway_primary")
-        async for chunk in self._fallback.astream(
-            messages=messages,
-            model=model,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            user_id=user_id,
-        ):
-            yield chunk
+            fallback_gen = fallback_stream()
+            fallback_first = asyncio.ensure_future(fallback_gen.__anext__())
+            tasks = {primary_first, fallback_first}
+            winner: asyncio.Future | None = None
+            winner_value: Any = None
+            last_exc: Exception | None = None
+            while tasks:
+                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    tasks.discard(task)
+                    ok, value, err = _first_chunk_result(task)
+                    if ok:
+                        winner, winner_value = task, value
+                        break
+                    if err is not None:
+                        if task is primary_first:
+                            self._log_primary_failure(err, model, stream=True)
+                        last_exc = err
+                if winner is not None:
+                    break
+            if winner is None:
+                if last_exc is not None:
+                    raise last_exc
+                return
+
+            # Stop the loser before streaming the winner's remaining chunks.
+            if winner is primary_first:
+                winner_gen, loser_gen, loser_first = primary_gen, fallback_gen, fallback_first
+            else:
+                winner_gen, loser_gen, loser_first = fallback_gen, primary_gen, primary_first
+            if not loser_first.done():
+                loser_first.cancel()
+            await asyncio.gather(loser_first, return_exceptions=True)
+            try:
+                await loser_gen.aclose()
+            except Exception:
+                pass
+
+            yield winner_value
+            async for chunk in drain(winner_gen):
+                yield chunk
+        finally:
+            for task in (primary_first, fallback_first):
+                if task is not None and not task.done():
+                    task.cancel()
+            pending = [t for t in (primary_first, fallback_first) if t is not None]
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+            for gen in (primary_gen, fallback_gen):
+                if gen is not None:
+                    try:
+                        await gen.aclose()
+                    except Exception:
+                        pass
 
     async def stream_completion(
         self,

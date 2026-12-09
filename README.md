@@ -56,7 +56,7 @@ Nexus is a full-stack AI assistant platform built with Next.js and FastAPI. It c
 - **Agent graph execution:** model router + execution-mode routing, bootstrap/planner/orchestrator/subagent/tool/critic/synthesizer/artifact nodes, checkpointed state (Postgres saver / memory fallback), and failure fallbacks.
 - **Safe PWA behavior:** service worker caches only static assets and `/offline`; never caches `/api`, auth, non-GET, streaming, or dynamic data.
 - **Rate limiting that fails safe:** Redis Lua token-bucket/sliding-window limits by route tier, with bounded in-process fallback when Redis is unavailable.
-- **Gateway & ops controls:** LiteLLM model-gateway routing with fallback-aware execution and spend limits, plus a full-parity custom OpenAI-compatible gateway (`LLM_GATEWAY=custom|hybrid`, default `hybrid`) that implements chat, streaming, speech-to-text (Groq Whisper + Gemini fallback), text-to-speech (shared edge-tts), and token counting behind the same `ai_client` interface — with one shared fallback chain, per-group timeouts, provider-aware short-circuiting, connection pooling, weighted deployment selection, per-deployment RPM/TPM budgets, bounded retry/backoff with jitter, a shared circuit breaker/bulkhead, and an opt-in deterministic cache. Benchmarked end-to-end against LiteLLM (`docs/llm-gateway-eval.md`); OpenTelemetry/LangSmith observability, Docker/Render/Vercel deploys, health checks, and GitHub Actions CI gates.
+- **Gateway & ops controls:** LiteLLM model-gateway routing with fallback-aware execution and spend limits, plus a full-parity custom OpenAI-compatible gateway (`LLM_GATEWAY=custom|hybrid`, default `hybrid`) that implements chat, streaming, speech-to-text (Groq Whisper + Gemini fallback), text-to-speech (shared edge-tts), and token counting behind the same `ai_client` interface — with one shared fallback chain (standalone) and a single fallback owner under hybrid, per-group timeouts, provider-aware short-circuiting, connection pooling, weighted deployment selection, per-deployment RPM/TPM budgets, bounded retry/backoff with jitter, a shared circuit breaker/bulkhead, an opt-in deterministic cache, and opt-in hedged tail latency. Benchmarked end-to-end against LiteLLM (`docs/llm-gateway-eval.md`); OpenTelemetry/LangSmith observability, Docker/Render/Vercel deploys, health checks, and GitHub Actions CI gates.
 
 ## Architecture (system)
 
@@ -309,7 +309,8 @@ Configuration is environment-driven through `backend/.env` (Pydantic settings in
 | `DEFAULT_MODEL` / `FAST_MODEL` | Primary and cheap model groups | `groq/openai/gpt-oss-120b` / `groq/qwen/qwen3.8-27b` |
 | `LLM_GATEWAY` | Which gateway serves `ai_client` | `hybrid` (default: custom first, LiteLLM fallback), `custom`, or `litellm` |
 | `LLM_GATEWAY_CACHE_ENABLED` | Custom gateway's process-local deterministic cache | `false` by default; API-layer Redis cache already covers both |
-| `CUSTOM_GATEWAY_MAX_RETRIES` | Retries per deployment for transient failures (429/5xx/timeouts) | `2`; `0` disables |
+| `CUSTOM_GATEWAY_MAX_RETRIES` | Retries per deployment for transient failures (429/5xx/timeouts) | `1`; `0` disables (hybrid's primary forces `0`) |
+| `CUSTOM_GATEWAY_HEDGE_ENABLED` / `_DELAY_SECONDS` | Hybrid-only parallel hedge: start LiteLLM if the primary misses the delay | `false` / `0.8` |
 | `CUSTOM_GATEWAY_DEFAULT_RPM` / `CUSTOM_GATEWAY_DEFAULT_TPM` | Global per-minute budgets for deployments without their own | `0` (disabled) |
 | `EMBEDDING_MODEL` | Dense embedding model | `models/gemini-embedding-001` |
 | `E2B_API_KEY` | Python sandbox execution | Optional; `/code` degrades gracefully without it |
@@ -326,11 +327,11 @@ Feature switches (memory tiers, semantic response cache, query decomposition, an
 
 `LLM_GATEWAY` picks the implementation behind the same `ai_client` interface. All three share the same policy surface — ordered fallbacks, weighted deployments, per-deployment RPM/TPM budgets, and bounded retry/backoff:
 
-- `hybrid` (default) — custom gateway first, LiteLLM Router as the fallback when the custom path raises; both implementations are used in one process.
+- `hybrid` (default) — custom gateway first, LiteLLM Router as the fallback when the custom path raises; both implementations are used in one process. The custom primary tries only its own model group and runs with retries `0`, so LiteLLM owns the fallback chain instead of both layers stacking retry/backoff before the hand-off. An opt-in hedge (`CUSTOM_GATEWAY_HEDGE_ENABLED=true`) starts LiteLLM in parallel if the primary misses a first-result deadline; the first success wins and the loser is cancelled.
 - `custom` — full-parity in-repo gateway only (chat, streaming, STT, TTS, token counting) with pooled connections, provider-aware fallback, the same circuit breaker/bulkhead, weighted deployment selection, sliding-window RPM/TPM budgets, and retry/backoff with jitter.
 - `litellm` — in-process LiteLLM Router only; full Router policy surface (load balancing, RPM/TPM budgets, retries/backoff).
 
-Policy knobs are env-driven: `CUSTOM_GATEWAY_MAX_RETRIES` (default `2`), `CUSTOM_GATEWAY_RETRY_BASE_SECONDS` / `_MAX_SECONDS` / `_JITTER`, and optional global `CUSTOM_GATEWAY_DEFAULT_RPM` / `_TPM`. A deployment's own `weight`/`rpm`/`tpm` in the Router `model_list` takes precedence; today each group has one deployment, so weighting is inert until a second is added.
+Policy knobs are env-driven: `CUSTOM_GATEWAY_MAX_RETRIES` (default `1`), `CUSTOM_GATEWAY_RETRY_BASE_SECONDS` / `_MAX_SECONDS` / `_JITTER`, the hedge `CUSTOM_GATEWAY_HEDGE_ENABLED` / `_DELAY_SECONDS`, and optional global `CUSTOM_GATEWAY_DEFAULT_RPM` / `_TPM`. A deployment's own `weight`/`rpm`/`tpm` in the Router `model_list` takes precedence. For `fast_chat`, Groq `qwen3.8-27b` carries the healthy path (weight 4) while Gemini `gemini-3.5-flash-lite` is a failover-only deployment (weight 0): a measured run showed that actively spreading traffic to the much slower Gemini path inflated p95, so it is used only when Groq fails. Both use a tightened 12 s timeout.
 
 Both gateways call the same external services: Groq, OpenRouter, and Gemini for models/STT, and Microsoft edge-tts (WebSocket) for TTS. **A VPN is not gateway-specific:** if it blocks one provider, multi-provider fallback recovers on either gateway; if it blocks all providers or Microsoft's WSS, both fail, and TTS is the most sensitive because it is a WebSocket. See [`docs/llm-gateway-eval.md`](docs/llm-gateway-eval.md) for measured results.
 

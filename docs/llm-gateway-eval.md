@@ -53,7 +53,7 @@ The custom gateway is not a chat-only wrapper: it implements the full public
 | Capability | LiteLLM | Custom | Hybrid |
 |---|---|---|---|
 | Model-group routing / provider resolution | Yes | Yes | Custom primary |
-| Ordered fallback chain | Router `fallbacks` | Shared `CHAT_FALLBACK_GROUPS` | Custom chain, then LiteLLM |
+| Ordered fallback chain | Router `fallbacks` | Shared `CHAT_FALLBACK_GROUPS` | Primary group only, then LiteLLM (single fallback owner) |
 | Provider-aware short-circuit (401/403/connect) | Router policy | Yes | Yes (custom primary) |
 | Circuit breaker + in-flight bulkhead | Yes | Same guards | Same guards |
 | Per-group timeouts | Router `model_list` | `_GROUP_TIMEOUTS` (mirrors router) | Custom + LiteLLM |
@@ -70,7 +70,8 @@ The custom gateway is not a chat-only wrapper: it implements the full public
 | TTS synthesize / stream | Shared edge-tts | Shared edge-tts | Custom primary, then LiteLLM |
 | Token counting | `litellm.encode` | `litellm.encode` | LiteLLM |
 | Router load balancing / RPM / TPM budgets | Yes | Yes (`gateway_policy.py`) | Custom primary |
-| Router retry/backoff policy | Yes | Yes (bounded, jittered, honors `Retry-After`) | Custom primary |
+| Router retry/backoff policy | Yes | Yes (bounded, jittered, honors `Retry-After`) | Custom primary (retries 0; LiteLLM retries) |
+| Opt-in hedged tail latency | No | No | Yes (off by default) |
 | Instructor structured-output pipeline | Yes | `response_format` passthrough only | Custom primary, LiteLLM on failure |
 | Cross-worker response cache | Redis (litellm cache) | Process-local opt-in cache | Custom cache + Redis above |
 
@@ -80,8 +81,14 @@ The custom gateway now implements the Router policies that were the last real ga
 - **Weighted deployment selection:** a group's `model_list` entries are ordered
   by weighted random permutation (LiteLLM's default `simple-shuffle` family).
   A `weight <= 0` deployment is only used after every positive-weight deployment
-  fails. With the current one-deployment-per-group config the weighting is inert;
-  adding a second deployment activates it without a code change.
+  fails. `fast_chat` now pools Groq `qwen3.8-27b` (weight 4, the healthy path)
+  with Gemini `gemini-3.5-flash-lite` as a **failover-only** deployment
+  (weight 0). A live run showed Gemini flash-lite is ~10x slower than Groq
+  (~1 s typical, with 8–12 s stalls, vs ~85–210 ms on Groq), so sending it
+  healthy traffic inflated p95 by 30–65x. Weight 0 keeps the failover benefit —
+  a bad Groq moment is routed around *inside* the group instead of paying a whole
+  cross-group fallback — without the tail cost. Both deployments use the
+  tightened 12 s timeout.
 - **Per-deployment RPM/TPM budgets:** sliding 60-second windows keyed by
   deployment, admitted against an estimated prompt and reconciled with reported
   completion tokens. Budgets default to `0` (disabled) and can be set per
@@ -91,7 +98,17 @@ The custom gateway now implements the Router policies that were the last real ga
   from `CUSTOM_GATEWAY_RETRY_BASE_SECONDS`, adds jitter, is capped by
   `CUSTOM_GATEWAY_RETRY_MAX_SECONDS`, and honors a provider's `Retry-After` up to
   that cap. 400/401/403/404 fail over immediately. Streaming retries only happen
-  before the first byte reaches the caller.
+  before the first byte reaches the caller. The default is one retry; hybrid
+  constructs its custom primary with `max_retries=0` and the fallback chain
+  disabled, so LiteLLM is the only fallback owner and there is no stacked
+  retry/backoff budget before the hand-off.
+- **Opt-in hedging (hybrid only):** with
+  `CUSTOM_GATEWAY_HEDGE_ENABLED=true`, the primary gets
+  `CUSTOM_GATEWAY_HEDGE_DELAY_SECONDS` (default 0.8 s) to produce a completion or
+  first stream chunk. If it has not, the LiteLLM fallback starts in parallel and
+  the first success wins; the loser is cancelled. It spends an extra provider
+  call on slow requests and does not help when the fallback shares the same slow
+  provider, so it is off by default.
 
 ## Network / VPN behavior
 
@@ -135,7 +152,10 @@ Full rationale: [`upstream-adoption.md`](upstream-adoption.md).
   (`synthesize_speech`, `stream_speech`, `tts_media_type`), used by both gateways.
 - Hybrid wrapper: `backend/app/infrastructure/ai/hybrid_gateway.py`
   (`HybridGatewayService`) runs the custom gateway first and falls back to
-  LiteLLM on failure, for chat and speech.
+  LiteLLM on failure. In hybrid mode the custom primary only tries its own model
+  group (its multi-group chain is disabled) and retries are 0, so the two layers
+  do not both own the fallback. Speech follows the same primary-then-fallback
+  shape.
 - Selector: `LLM_GATEWAY` in `backend/app/core/config.py`
   (`hybrid` default; `custom` and `litellm` select one implementation).
 - Wiring: `backend/app/infrastructure/ai/litellm_client.py` chooses the
@@ -152,17 +172,24 @@ What it does:
   `https://generativelanguage.googleapis.com/v1beta/openai/`).
 - Group aliasing and provider/model resolution from the existing routing tables,
   and the **same ordered fallback chain** as the LiteLLM service
-  (`CHAT_FALLBACK_GROUPS`), so the benchmark compares one policy rather than two.
+  (`CHAT_FALLBACK_GROUPS`) when the custom gateway runs standalone
+  (`LLM_GATEWAY=custom`). Under `hybrid` the chain is deliberately handed to
+  LiteLLM so there is a single fallback owner.
 - One pooled `httpx.AsyncClient` per service instance, so connections are reused
   across calls instead of paying client setup on every request.
 - Provider-aware short-circuiting: a 401/403 or connection failure marks that
   provider exhausted for the current call, so the remaining groups on the same
   provider are skipped rather than retried.
 - The same `CircuitBreaker` and `InFlightLimiter` used by LiteLLM, and the same
-  per-group timeouts declared in the Router's `model_list`.
-- Weighted deployment selection within a group, per-deployment RPM/TPM budgets
+  per-group timeouts declared in the Router's `model_list` (`fast_chat` is 12 s;
+  the other groups remain 20–30 s).
+- Weighted deployment selection within a group (`fast_chat` pools Groq with a
+  Gemini failover-only deployment at weight 0), per-deployment RPM/TPM budgets
   over sliding 60-second windows, and bounded retry/backoff with jitter that
   honors `Retry-After` (see the policy section above).
+- On `hybrid`, an opt-in hedge that starts LiteLLM in parallel if the custom
+  primary has not produced a result or first chunk within the configured delay;
+  the first success wins and the loser is cancelled.
 - Streaming usage accounting: requests `stream_options.include_usage` where the
   provider supports it and records provider-reported usage; otherwise the honest
   chars/4 estimate stands.
@@ -179,7 +206,7 @@ What it does:
 
 ## Measured results (full-parity build)
 
-**Run:** 2026-12-09, local Windows development machine, Python 3.12.13.
+**Run:** 2026-12-10, local Windows development machine, Python 3.12.13.
 **Chat workload:** `fast_chat` (`groq/qwen/qwen3.8-27b`), prompt
 "Reply with the single word OK and nothing else.", `max_tokens=8`,
 `temperature=0.0`, 10 calls per gateway.
@@ -203,9 +230,9 @@ uv run --project backend python scripts/bench_llm_gateway.py \
 
 | Candidate | p50 ms | p95 ms | Min / Max ms | Success | Resolved model | Tokens in/out per call | Cost field |
 |---|---:|---:|---:|---:|---|---|---|
-| LiteLLM Router | 107.4 | 693.4 | 93.7 / 1135.4 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
-| Custom gateway | 91.8 | 170.8 | 85.4 / 225.6 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
-| Hybrid (custom first) | 155.2 | 3100.2 | 88.3 / 5135.6 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
+| LiteLLM Router | 129.3 | 1012.1 | 92.3 / 1028.9 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
+| Custom gateway | 160.8 | 425.3 | 93.9 / 452.7 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
+| Hybrid (custom first) | 99.7 | 159.0 | 83.9 / 201.5 | 10/10 | `qwen/qwen3.8-27b` | 22 / 2 | `0.0` (pricing known) |
 
 Notes:
 
@@ -213,21 +240,25 @@ Notes:
   not a stable ranking. The meaningful earlier delta was connection pooling
   (custom ~1070 ms p50 before pooling).
 - All three returned identical token counts and resolved the same provider
-  model. No fallback fired on the normal path.
-- Hybrid runs the custom gateway first and only calls LiteLLM if the custom path
-  raises, so its healthy-path latency should track the custom gateway. This run
-  was pulled by provider jitter on the custom path (two ~0.5–0.6 s calls and one
-  5.1 s stall), not by a second call; the min (88.3 ms) shows the same fast path.
-  Those outliers drive the p95/max, so read them as provider noise rather than
-  hybrid overhead.
+  model (`qwen/qwen3.8-27b`). No fallback fired on the normal path.
+- The `fast_chat` group now carries a second Gemini flash-lite deployment at
+  weight `0` (failover-only). An earlier 4:1 run that let Gemini take ~20% of
+  healthy traffic inflated custom/hybrid p95 to ~5.1 s / ~11.1 s, because
+  flash-lite is ~1 s typical with 8–12 s stalls versus ~85–210 ms on Groq. With
+  weight 0 no chat call in this run touched Gemini and p95 returned to
+  sub-second, while the deployment stays available for in-group failover.
+- LiteLLM's p95 here is two ~1 s warm-up spikes (calls 1 and 5), not steady-state
+  latency; the steady state is ~92–169 ms. Hybrid tracks the custom gateway's
+  fast path (p50 99.7 ms, min 83.9 ms) because the custom side answers without a
+  second call.
 
 ### Text-to-speech (4 calls per gateway)
 
 | Candidate | p50 ms | p95 ms | Min / Max ms | Success | Audio bytes | Engine |
 |---|---:|---:|---:|---:|---:|---|
-| LiteLLM | 920.4 | 939.7 | 856.7 / 942.5 | 4/4 | 27648 | Shared edge-tts |
-| Custom | 988.3 | 1687.8 | 898.4 / 1809.9 | 4/4 | 27648 | Shared edge-tts |
-| Hybrid (custom first) | 1068.9 | 1633.1 | 998.3 / 1731.0 | 4/4 | 27648 | Shared edge-tts |
+| LiteLLM | 1020.9 | 1228.3 | 911.7 / 1261.8 | 4/4 | 27648 | Shared edge-tts |
+| Custom | 854.9 | 868.7 | 851.0 / 870.7 | 4/4 | 27648 | Shared edge-tts |
+| Hybrid (custom first) | 972.5 | 1065.8 | 929.2 / 1081.7 | 4/4 | 27648 | Shared edge-tts |
 
 TTS is the same shared helper in every gateway, so identical byte counts are
 expected and the timing spread is network jitter to Microsoft's endpoint.
@@ -236,14 +267,14 @@ expected and the timing spread is network jitter to Microsoft's endpoint.
 
 | Candidate | p50 ms | p95 ms | Min / Max ms | Success | Transcript word hits | Primary |
 |---|---:|---:|---:|---:|---:|---|
-| LiteLLM (`litellm.atranscription`) | 331.3 | 2123.7 | 305.1 / 2436.8 | 4/4 | 7/9 | Groq Whisper |
-| Custom (raw HTTP) | 295.8 | 342.8 | 243.3 / 348.7 | 4/4 | 7/9 | Groq Whisper |
-| Hybrid (custom first) | 310.2 | 387.7 | 301.0 / 401.0 | 4/4 | 7/9 | Groq Whisper |
+| LiteLLM (`litellm.atranscription`) | 335.5 | 1627.8 | 297.4 / 1851.0 | 4/4 | 7/9 | Groq Whisper |
+| Custom (raw HTTP) | 331.1 | 399.8 | 307.6 / 407.9 | 4/4 | 7/9 | Groq Whisper |
+| Hybrid (custom first) | 320.0 | 372.3 | 279.9 / 379.2 | 4/4 | 7/9 | Groq Whisper |
 
 Notes:
 
-- The first LiteLLM STT call in a process is ~2.4 s (client/import warm-up); warm
-  calls are ~305–349 ms. The custom raw-HTTP path is ~243–349 ms throughout, with
+- The first LiteLLM STT call in a process is ~1.9 s (client/import warm-up); warm
+  calls are ~297–363 ms. The custom raw-HTTP path is ~308–408 ms throughout, with
   no cold-start spike.
 - `7/9` word hits is expected: edge-tts says "river bank" as two words but the
   recognizer returns "riverbank" as one token, so `river` and `bank` are not
@@ -312,22 +343,31 @@ cache is off by default; set `LLM_GATEWAY_CACHE_ENABLED=true` to enable it.
 - **Default gateway is `hybrid`:** the custom gateway serves first and the
   in-process LiteLLM Router is the fallback when the custom path raises, so both
   implementations are exercised in one process.
+- **Hybrid has a single fallback owner.** The custom primary tries its own model
+  group only, with retries 0; LiteLLM owns the cross-group chain and its own
+  retry policy. This removes the stacked retry/timeout budget that used to sit
+  before the hand-off.
 - **The custom gateway is at feature and policy parity for everything the app
   calls** (chat, streaming, STT, TTS, token counting) and is competitive on
-  latency: ~92 ms chat p50, ~296 ms warm STT p50, same TTS engine. It now also
-  implements weighted deployment selection, per-deployment RPM/TPM budgets, and
-  bounded retry/backoff with jitter, closing the last Router-policy gap.
+  latency. It now also implements weighted deployment selection (with
+  `fast_chat`'s Gemini deployment kept at weight 0, failover-only),
+  per-deployment RPM/TPM budgets, and bounded retry/backoff with jitter, closing
+  the last Router-policy gap.
 - **`LLM_GATEWAY=litellm` and `=custom` remain selectable** for comparing one
   implementation on its own or rolling back without a code change.
 - **The policy layer does not change healthy-path numbers.** The measured run
   above had no failures, so no retry or budget fired; those rows remain the
-  honest normal-path comparison.
+  honest normal-path comparison. p50 is already near the free-provider floor, so
+  the optimization work targets failure paths and the tail, not the median.
+- **Hedging is opt-in.** It is the only mechanism that can cut a provider stall
+  that is still under the timeout, but it spends extra quota and cannot help if
+  the fallback shares the slow provider, so it stays off by default.
 - **Do not adopt Open-Jev** runtime; keep the typed-decision idea and implement
   it on LiteLLM logprobs.
 - **Next steps:** move the opt-in gateway cache to Redis for multi-worker runs,
-  add a second deployment to a group to exercise weighted selection in a live
-  benchmark, and compare against a LiteLLM proxy deployment (centralized keys,
-  rate limits, cross-service observability).
+  evaluate hedging with a live run when tail latency matters, and compare against
+  a LiteLLM proxy deployment (centralized keys, rate limits, cross-service
+  observability).
 
 ## Sources used
 

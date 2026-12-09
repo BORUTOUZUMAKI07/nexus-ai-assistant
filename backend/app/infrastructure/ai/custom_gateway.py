@@ -29,13 +29,16 @@ What it does:
 - the Router policy surface the app relies on: weighted deployment selection,
   per-deployment RPM/TPM budgets (sliding 60s windows), and bounded
   retry/backoff with jitter that honors ``Retry-After``
+- two fallback modes: standalone (this gateway owns the multi-group chain) and
+  single-owner (hybrid disables the chain so it can hand off to LiteLLM after
+  one group instead of stacking two fallback layers)
 - logs latency, token usage, estimated cost with provenance, and fallback events
 - respects BYOK keys via the existing ContextVar bridge
 
 Policy state lives in ``gateway_policy.py``; this module owns the HTTP call and
-the ordered fallback chain. With one deployment per group (the current Router
-config) weighted selection is a no-op, but adding a second deployment to
-``model_list`` makes it active without a code change. The opt-in cache remains
+the ordered fallback chain. Selection is live: ``fast_chat`` now has a second
+deployment (Gemini flash-lite) alongside Groq, so the weighted permutation
+actually spreads and fails over inside the group. The opt-in cache remains
 process-local; the API-layer ResponseCache already covers chat for both gateways.
 """
 
@@ -95,7 +98,7 @@ _GEMINI_NATIVE_BASE = "https://generativelanguage.googleapis.com/v1beta"
 # model_list. Keeping these in sync matters: a fallback group with a tighter
 # quota must not inherit the primary's longer budget and stall the chain.
 _GROUP_TIMEOUTS: dict[str, float] = {
-    "fast_chat": 25.0,
+    "fast_chat": 12.0,
     "complex_reasoning": 30.0,
     "large_context": 30.0,
     "vision_analysis": 30.0,
@@ -262,8 +265,20 @@ class CustomGatewayService:
         deployments: dict[str, list[Deployment]] | None = None,
         weight_selector: WeightedDeploymentSelector | None = None,
         rate_limiter: DeploymentRateLimiter | None = None,
+        enable_fallback_chain: bool = True,
+        max_retries: int | None = None,
     ):
         self.timeout_seconds = timeout_seconds
+        # Hybrid delegates the fallback chain to LiteLLM. Running this
+        # gateway's own multi-group chain first would stack two fallback layers
+        # and spend the retry/timeout budget twice before the safety net is even
+        # tried, so hybrid disables the chain and hands off on the primary
+        # group's failure.
+        self._fallback_chain_enabled = bool(enable_fallback_chain)
+        # ``None`` defers to ``CUSTOM_GATEWAY_MAX_RETRIES``. Hybrid passes 0
+        # because the LiteLLM safety net already retries, so retrying here only
+        # adds dead backoff before the hand-off.
+        self._max_retries_override = max_retries
         # Per-instance by default so tests are isolated; the process-wide
         # singleton keeps one breaker for the life of the app, which is the
         # cooldown behaviour we want.
@@ -304,9 +319,18 @@ class CustomGatewayService:
                 pass
 
     def _attempt_groups(self, group: str) -> list[str]:
+        # Single-owner fallback: hybrid already has LiteLLM as its safety net,
+        # so this gateway must not also walk its own multi-group chain.
+        if not self._fallback_chain_enabled:
+            return [group]
         from .litellm_client import CHAT_FALLBACK_GROUPS
 
         return [group] + [g for g in CHAT_FALLBACK_GROUPS if g != group]
+
+    def _effective_max_retries(self) -> int:
+        if self._max_retries_override is not None:
+            return max(0, int(self._max_retries_override))
+        return max(0, int(settings.CUSTOM_GATEWAY_MAX_RETRIES))
 
     def _group_timeout(self, group: str) -> float:
         return _GROUP_TIMEOUTS.get(group, self.timeout_seconds)
@@ -346,6 +370,20 @@ class CustomGatewayService:
 
     def _ordered_deployments(self, group: str) -> list[Deployment]:
         return self._selector.order(self._deployments_for(group))
+
+    @staticmethod
+    def _same_model(first: str, second: str) -> bool:
+        return first == second or first.split("/", 1)[-1] == second.split("/", 1)[-1]
+
+    def _is_own_deployment(self, group: str, resolved_name: str) -> bool:
+        """True when ``resolved_name`` is one of ``group``'s own deployments.
+
+        Weighted routing across two deployments of one group can report a model
+        whose slug also belongs to another group (``fast_chat``'s Gemini
+        fallback shares ``gemini_free``'s model). That is in-group routing, not
+        a cross-group fallback, and must not inflate the fallback metric.
+        """
+        return any(self._same_model(resolved_name, deployment.model) for deployment in self._deployments_for(group))
 
     async def _sleep_before_retry(self, attempt: int, exc: Exception, group: str, deployment: Deployment) -> None:
         delay = retry_delay(
@@ -410,7 +448,7 @@ class CustomGatewayService:
 
         client = self._client()
         exhausted_providers: set[str] = set()
-        max_retries = max(0, int(settings.CUSTOM_GATEWAY_MAX_RETRIES))
+        max_retries = self._effective_max_retries()
         prompt_estimate = estimate_prompt_tokens(messages)
 
         for attempt_group in attempts:
@@ -541,7 +579,11 @@ class CustomGatewayService:
 
                 resolved_name = str(data.get("model") or provider_model)
                 resolved_group = resolve_model_group(resolved_name)
-                if resolved_group in _GROUP_NAMES and resolved_group != group:
+                if (
+                    resolved_group in _GROUP_NAMES
+                    and resolved_group != group
+                    and not self._is_own_deployment(group, resolved_name)
+                ):
                     logger.warning(
                         "llm_provider_fallback",
                         model=group,
@@ -648,7 +690,7 @@ class CustomGatewayService:
         start = time.perf_counter()
         last_exc: Exception | None = None
         exhausted_providers: set[str] = set()
-        max_retries = max(0, int(settings.CUSTOM_GATEWAY_MAX_RETRIES))
+        max_retries = self._effective_max_retries()
         prompt_estimate = estimate_prompt_tokens(messages)
 
         for attempt_group in attempts:
@@ -800,7 +842,11 @@ class CustomGatewayService:
                     charge_tokens((streamed + 3) // 4)
 
                 resolved_group = resolve_model_group(resolved_name)
-                if resolved_group in _GROUP_NAMES and resolved_group != group:
+                if (
+                    resolved_group in _GROUP_NAMES
+                    and resolved_group != group
+                    and not self._is_own_deployment(group, resolved_name)
+                ):
                     logger.warning(
                         "llm_provider_fallback",
                         model=group,

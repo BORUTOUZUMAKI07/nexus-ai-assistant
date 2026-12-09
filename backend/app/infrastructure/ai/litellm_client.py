@@ -189,7 +189,35 @@ model_list = [
             "api_base": "https://api.groq.com/openai/v1",
             "max_tokens": 4096,
             "temperature": 0.7,
-            "timeout": 25,
+            # fast_chat caps output at 1000 tokens, so a 25 s timeout was mostly
+            # a way to wait on a stalled provider. 12 s bounds that without
+            # truncating a normal short answer.
+            "timeout": 12,
+            # Two deployments of the *same* group: Groq is the healthy-path
+            # target (positive weight) and Gemini flash-lite is failover-only
+            # (weight 0). A weight-0 deployment is only tried after every
+            # positive-weight deployment fails, so a bad Groq moment is routed
+            # around inside the group without sending normal traffic to the much
+            # slower Gemini path (measured ~1 s typical, with 8-12 s stalls, vs
+            # ~85-210 ms on Groq). Gemini is used rather than the OpenRouter free
+            # slugs because those are a reasoning model that fails small token
+            # budgets and a 2.6B model kept as a last resort; flash-lite is the
+            # non-reasoning free model that actually fits fast_chat.
+            "weight": 4,
+            **_CACHE_COST_FIELDS,
+        },
+    },
+    {
+        "model_name": "fast_chat",
+        "litellm_params": {
+            "model": "gemini/gemini-3.5-flash-lite",
+            "api_key": settings.GEMINI_API_KEY,
+            "max_tokens": 4096,
+            "temperature": 0.7,
+            "timeout": 12,
+            # Failover-only: see the Groq entry. Weight 0 keeps this out of the
+            # healthy path but still available when Groq fails.
+            "weight": 0,
             **_CACHE_COST_FIELDS,
         },
     },
@@ -1253,11 +1281,18 @@ def _select_ai_client():
     """Select the gateway implementation; hybrid is the default."""
     gateway = str(getattr(settings, "LLM_GATEWAY", "hybrid") or "hybrid").lower().strip()
     if gateway == "hybrid":
-        from backend.app.infrastructure.ai.custom_gateway import custom_gateway_service
+        from backend.app.infrastructure.ai.custom_gateway import CustomGatewayService
         from backend.app.infrastructure.ai.hybrid_gateway import HybridGatewayService
 
         logger.info("llm_gateway_selected", gateway="hybrid")
-        return HybridGatewayService(primary=custom_gateway_service, fallback=litellm_service)
+        # Single-owner fallback: the custom primary only tries its own model
+        # group, then hybrid hands the request to LiteLLM. Retries are 0 because
+        # the LiteLLM safety net already retries; retrying here would stack two
+        # fallback layers and add dead backoff before the hand-off.
+        return HybridGatewayService(
+            primary=CustomGatewayService(enable_fallback_chain=False, max_retries=0),
+            fallback=litellm_service,
+        )
     if gateway == "custom":
         from backend.app.infrastructure.ai.custom_gateway import custom_gateway_service
 

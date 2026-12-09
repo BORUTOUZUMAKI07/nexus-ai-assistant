@@ -113,6 +113,23 @@ def _audio(data: bytes = b"\x1aE\xdf\xa3payload", name: str = "recording.webm") 
     return buf
 
 
+def _fast_chat_only(**kwargs: Any) -> cg.CustomGatewayService:
+    """A service with a single ``fast_chat`` deployment.
+
+    The live Router now declares two ``fast_chat`` deployments so weighted
+    selection is active. These tests are about chain and retry ownership, so
+    they pin one deployment instead of depending on which one selection picks.
+    """
+    return cg.CustomGatewayService(
+        deployments={
+            "fast_chat": [
+                cg.Deployment(group="fast_chat", model="groq/qwen/qwen3.8-27b", provider="groq"),
+            ]
+        },
+        **kwargs,
+    )
+
+
 def _unauthorized() -> httpx.HTTPStatusError:
     request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
     response = httpx.Response(401, request=request)
@@ -159,7 +176,7 @@ async def test_complete_uses_the_router_per_group_timeout(monkeypatch):
         max_tokens=8,
     )
 
-    assert client.requests[0]["timeout"] == 25.0
+    assert client.requests[0]["timeout"] == 12.0
 
 
 @pytest.mark.asyncio
@@ -210,7 +227,7 @@ async def test_complete_falls_back_after_primary_failure(monkeypatch):
 
     monkeypatch.setattr(cg, "logger", _Logger())
 
-    result = await cg.CustomGatewayService().complete(
+    result = await _fast_chat_only().complete(
         messages=[{"role": "user", "content": "hi"}],
         model="fast_chat",
         max_tokens=8,
@@ -225,12 +242,45 @@ async def test_complete_falls_back_after_primary_failure(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_second_deployment_of_a_group_is_not_logged_as_a_cross_group_fallback(monkeypatch):
+    """fast_chat's Gemini deployment shares gemini_free's slug; that is in-group.
+
+    Weighted selection across two deployments must not look like a provider
+    fallback just because the second slug also names another group.
+    """
+    events: list[tuple[str, dict]] = []
+
+    class _Logger:
+        def warning(self, event, **kwargs):
+            events.append((event, kwargs))
+
+        def info(self, event, **kwargs):
+            events.append((event, kwargs))
+
+    monkeypatch.setattr(cg, "logger", _Logger())
+    client = _FakeClient([_FakeResponse(_payload("gemini-3.5-flash-lite", "in-group"))])
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+    service = cg.CustomGatewayService(
+        deployments={
+            "fast_chat": [
+                _deployment("gemini/gemini-3.5-flash-lite", provider="gemini"),
+            ]
+        }
+    )
+
+    result = await service.complete(messages=[{"role": "user", "content": "hi"}], model="fast_chat", max_tokens=8)
+
+    assert result["content"] == "in-group"
+    assert not [kw for name, kw in events if name == "llm_provider_fallback"]
+
+
+@pytest.mark.asyncio
 async def test_fatal_provider_error_skips_rest_of_provider(monkeypatch):
     """A 401 on Groq must not burn the other Groq groups before Gemini."""
     client = _FakeClient([_unauthorized(), _FakeResponse(_payload("gemini-3.5-flash-lite", "from gemini"))])
     monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
 
-    result = await cg.CustomGatewayService().complete(
+    result = await _fast_chat_only().complete(
         messages=[{"role": "user", "content": "hi"}],
         model="fast_chat",
         max_tokens=8,
@@ -252,7 +302,7 @@ async def test_complete_records_breaker_outcomes(monkeypatch):
     monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
     breaker = _RecordingBreaker()
 
-    await cg.CustomGatewayService(circuit_breaker=breaker).complete(
+    await _fast_chat_only(circuit_breaker=breaker).complete(
         messages=[{"role": "user", "content": "hi"}],
         model="fast_chat",
         max_tokens=8,
@@ -417,6 +467,56 @@ def test_chat_fallback_chain_matches_litellm_and_has_no_duplicates():
     assert service._attempt_groups("fast_chat")[1:] == list(CHAT_FALLBACK_GROUPS)
 
 
+def test_single_owner_mode_tries_only_the_requested_group():
+    """Hybrid hands off to LiteLLM, so this gateway must not also own a chain."""
+    service = cg.CustomGatewayService(enable_fallback_chain=False)
+    for group in CHAT_FALLBACK_GROUPS:
+        assert service._attempt_groups(group) == [group]
+
+
+def test_effective_max_retries_defaults_to_the_setting(monkeypatch):
+    monkeypatch.setattr(cg.settings, "CUSTOM_GATEWAY_MAX_RETRIES", 1)
+    assert cg.CustomGatewayService()._effective_max_retries() == 1
+
+
+@pytest.mark.asyncio
+async def test_single_owner_mode_raises_after_the_primary_group(monkeypatch):
+    """No in-gateway chain and no retries means one group, one attempt."""
+    client = _FakeClient([_status(503), _FakeResponse(_payload("openai/gpt-oss-120b", "should not run"))])
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+    breaker = _RecordingBreaker()
+    service = cg.CustomGatewayService(
+        deployments={"fast_chat": [_deployment("groq/qwen/qwen3.8-27b")]},
+        circuit_breaker=breaker,
+        enable_fallback_chain=False,
+        max_retries=0,
+    )
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await service.complete(messages=[{"role": "user", "content": "hi"}], model="fast_chat", max_tokens=8)
+
+    assert client.calls == 1
+    assert breaker.allowed == ["fast_chat"]
+    assert breaker.failures == ["fast_chat"]
+
+
+@pytest.mark.asyncio
+async def test_retry_override_zero_disables_retries_even_when_configured(monkeypatch):
+    monkeypatch.setattr(cg.settings, "CUSTOM_GATEWAY_MAX_RETRIES", 2)
+    client = _FakeClient([_status(503), _FakeResponse(_payload("qwen/qwen3.8-27b", "unused"))])
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+    service = cg.CustomGatewayService(
+        deployments={"fast_chat": [_deployment("groq/qwen/qwen3.8-27b")]},
+        enable_fallback_chain=False,
+        max_retries=0,
+    )
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await service.complete(messages=[{"role": "user", "content": "hi"}], model="fast_chat", max_tokens=8)
+
+    assert client.calls == 1, "the override must win over CUSTOM_GATEWAY_MAX_RETRIES"
+
+
 def test_count_tokens_matches_the_litellm_service():
     from backend.app.infrastructure.ai.litellm_client import litellm_service
 
@@ -474,7 +574,7 @@ async def test_transient_failure_is_retried_before_falling_back(monkeypatch):
     monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
     breaker = _RecordingBreaker()
 
-    result = await cg.CustomGatewayService(circuit_breaker=breaker).complete(
+    result = await _fast_chat_only(circuit_breaker=breaker).complete(
         messages=[{"role": "user", "content": "hi"}],
         model="fast_chat",
         max_tokens=8,
@@ -506,7 +606,7 @@ async def test_exhausted_retries_move_to_the_next_group(monkeypatch):
     monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
     breaker = _RecordingBreaker()
 
-    result = await cg.CustomGatewayService(circuit_breaker=breaker).complete(
+    result = await _fast_chat_only(circuit_breaker=breaker).complete(
         messages=[{"role": "user", "content": "hi"}],
         model="fast_chat",
         max_tokens=8,
@@ -531,7 +631,7 @@ async def test_non_retryable_client_error_fails_over_immediately(monkeypatch):
     monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
     breaker = _RecordingBreaker()
 
-    result = await cg.CustomGatewayService(circuit_breaker=breaker).complete(
+    result = await _fast_chat_only(circuit_breaker=breaker).complete(
         messages=[{"role": "user", "content": "hi"}],
         model="fast_chat",
         max_tokens=8,
@@ -580,3 +680,22 @@ def test_select_ai_client_returns_hybrid_when_configured(monkeypatch):
     monkeypatch.setattr(lc.settings, "LLM_GATEWAY", "hybrid")
 
     assert isinstance(lc._select_ai_client(), HybridGatewayService)
+
+
+def test_hybrid_primary_owns_no_fallback_chain_and_no_retries(monkeypatch):
+    """LiteLLM is the single fallback owner in hybrid mode."""
+    from backend.app.infrastructure.ai import litellm_client as lc
+
+    monkeypatch.setattr(lc.settings, "LLM_GATEWAY", "hybrid")
+    client = lc._select_ai_client()
+
+    assert client._primary._fallback_chain_enabled is False
+    assert client._primary._max_retries_override == 0
+
+
+def test_gateway_retry_and_hedge_defaults():
+    from backend.app.core.config import Settings
+
+    assert Settings.model_fields["CUSTOM_GATEWAY_MAX_RETRIES"].default == 1
+    assert Settings.model_fields["CUSTOM_GATEWAY_HEDGE_ENABLED"].default is False
+    assert Settings.model_fields["CUSTOM_GATEWAY_HEDGE_DELAY_SECONDS"].default == 0.8

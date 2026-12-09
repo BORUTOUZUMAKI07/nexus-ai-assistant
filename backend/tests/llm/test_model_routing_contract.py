@@ -27,6 +27,11 @@ from backend.app.infrastructure.ai import litellm_client as lc
 
 GROUPS = [entry["model_name"] for entry in lc.model_list]
 
+# A group may deliberately appear more than once so weighted load balancing has
+# something to select between. Any *other* repeated group is an accident and is
+# rejected below.
+MULTI_DEPLOYMENT_GROUPS = {"fast_chat"}
+
 
 def _model_of(group: str) -> str:
     for entry in lc.model_list:
@@ -38,10 +43,17 @@ def _model_of(group: str) -> str:
 # ── model_list itself ────────────────────────────────────────────────────────
 
 
-def test_every_group_is_unique():
-    """A duplicate model_name makes the router's fallback map ambiguous."""
-    duplicates = sorted({g for g in GROUPS if GROUPS.count(g) > 1})
-    assert duplicates == [], f"duplicate model_name entries: {duplicates}"
+def test_groups_are_unique_except_documented_multi_deployment_groups():
+    """A duplicate model_name is only valid when it is a deliberate pool.
+
+    Several deployments under one ``model_name`` are what makes weighted
+    selection and in-group failover work. Everywhere else, a duplicate still
+    makes the router's fallback map ambiguous, so it is only allowed for the
+    groups declared in ``MULTI_DEPLOYMENT_GROUPS``.
+    """
+    duplicates = {g for g in GROUPS if GROUPS.count(g) > 1}
+    undeclared = sorted(duplicates - MULTI_DEPLOYMENT_GROUPS)
+    assert undeclared == [], f"undeclared duplicate model_name entries: {undeclared}"
 
 
 def test_every_group_declares_a_model_and_a_key():
@@ -55,18 +67,37 @@ def test_every_group_declares_a_model_and_a_key():
         assert "api_key" in params, f"{entry['model_name']} never sets api_key"
 
 
+def test_fast_chat_has_a_second_failover_deployment():
+    """`fast_chat` pools Groq with a Gemini failover-only deployment.
+
+    Weight 0 is deliberate: measured Gemini flash-lite is ~10x slower than Groq
+    with multi-second stalls, so it must not take healthy traffic. It is still in
+    the group, so a Groq failure fails over inside the group instead of paying a
+    whole cross-group fallback.
+    """
+    deployments = [entry for entry in lc.model_list if entry["model_name"] == "fast_chat"]
+    assert len(deployments) == 2, "fast_chat should pool Groq with a second deployment"
+    models = [entry["litellm_params"]["model"] for entry in deployments]
+    assert models[0] == "groq/qwen/qwen3.8-27b", "the first entry stays the cost/attribution primary"
+    weights = [entry["litellm_params"].get("weight", 1) for entry in deployments]
+    assert weights[0] > 0, "Groq must serve the healthy path"
+    assert weights[1] == 0, "Gemini is failover-only; weight 0 keeps it out of the healthy path"
+    assert all(entry["litellm_params"]["timeout"] == 12 for entry in deployments)
+
+
 def test_groups_that_share_a_model_are_declared_not_accidental():
     """A shared slug is allowed, but only if the code says so on purpose.
 
-    `large_context` deliberately reuses `fast_chat`'s model (see the comment on
-    the entry). This test exists so that adding a *second* silent repeat -- which
-    is what turns one provider outage into a total outage -- has to be
-    acknowledged here first.
+    `large_context` deliberately reuses `fast_chat`'s model, and the second
+    `fast_chat` deployment deliberately reuses `gemini_free`'s flash-lite slug
+    so the group has a non-Groq failover option. This test exists so that adding
+    a *silent* repeat -- which is what turns one provider outage into a total
+    outage -- has to be acknowledged here first.
     """
-    documented = {("fast_chat", "large_context")}
+    documented = {("fast_chat", "large_context"), ("fast_chat", "gemini_free")}
     seen: dict[str, list[str]] = {}
-    for group in GROUPS:
-        seen.setdefault(_model_of(group), []).append(group)
+    for entry in lc.model_list:
+        seen.setdefault(entry["litellm_params"]["model"], []).append(entry["model_name"])
     for model, groups in seen.items():
         if len(groups) < 2:
             continue

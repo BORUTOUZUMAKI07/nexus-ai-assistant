@@ -298,10 +298,22 @@ class Settings(BaseSettings):
     # moves on; 400/401/403/404 fail over immediately. Backoff doubles from the
     # base, adds jitter, and is capped so one provider cannot stall a run; a
     # provider's Retry-After wins up to the same cap.
-    CUSTOM_GATEWAY_MAX_RETRIES: int = Field(default=2, ge=0, le=10)
+    # Default 1 (was 2): a retry is worth one quick second chance, but with the
+    # LiteLLM safety net in hybrid mode another attempt only delays the hand-off.
+    # Hybrid constructs its custom primary with this override set to 0.
+    CUSTOM_GATEWAY_MAX_RETRIES: int = Field(default=1, ge=0, le=10)
     CUSTOM_GATEWAY_RETRY_BASE_SECONDS: float = Field(default=0.2, gt=0.0)
     CUSTOM_GATEWAY_RETRY_MAX_SECONDS: float = Field(default=2.0, gt=0.0)
     CUSTOM_GATEWAY_RETRY_JITTER: float = Field(default=0.25, ge=0.0, le=1.0)
+    # Opt-in hedging for the hybrid gateway. When the primary has not produced a
+    # result after ``CUSTOM_GATEWAY_HEDGE_DELAY_SECONDS``, the LiteLLM fallback is
+    # started in parallel and the first success wins; the loser is cancelled. This
+    # caps tail latency at the cost of an extra provider call on slow requests, so
+    # it is off by default. It does not help when the primary provider itself is
+    # slow, because the fallback may share that provider; it helps when the
+    # fallback can route to a different deployment or provider.
+    CUSTOM_GATEWAY_HEDGE_ENABLED: bool = Field(default=False)
+    CUSTOM_GATEWAY_HEDGE_DELAY_SECONDS: float = Field(default=0.8, gt=0.0)
     # Global per-minute budgets applied to deployments that do not declare their
     # own rpm/tpm in the Router model_list. 0 disables that dimension, which is
     # the default: an unconfigured limit must never throttle a free-tier deploy.
