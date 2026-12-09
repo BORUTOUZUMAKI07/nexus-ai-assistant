@@ -1,20 +1,24 @@
-"""Unit tests for the custom OpenAI-compatible gateway PoC.
+"""Unit tests for the custom OpenAI-compatible gateway.
 
-These use a fake HTTP client, so they need no provider key and make no network
-calls. They cover the behaviors that matter for the PoC: a successful completion
-returns the same shape as ``LiteLLMService.complete``, a failed primary attempt
-falls through to the next group, a fatal provider error skips the rest of that
-provider's groups, the HTTP client is reused across calls, the circuit breaker is
-wired in, and the opt-in cache short-circuits a repeated deterministic call.
+These use a fake HTTP client and a stubbed edge-tts, so they need no provider key
+and make no network calls. They cover the behaviors that matter for parity: a
+successful completion returns the same shape as ``LiteLLMService.complete``, a
+failed primary attempt falls through the shared chain, a fatal provider error
+skips the rest of that provider's groups, the HTTP client is reused, the circuit
+breaker is wired in, streaming reports provider usage when available, STT hits
+Groq then Gemini, TTS uses the shared edge-tts helper, and the opt-in cache
+short-circuits a repeated deterministic call.
 """
 
 from __future__ import annotations
 
+import io
 from typing import Any
 
 import httpx
 import pytest
 from backend.app.infrastructure.ai import custom_gateway as cg
+from backend.app.infrastructure.ai.litellm_client import CHAT_FALLBACK_GROUPS
 
 
 class _FakeResponse:
@@ -52,6 +56,9 @@ class _FakeClient:
         self._lines = lines or []
         self.calls = 0
         self.payloads: list[dict[str, Any]] = []
+        self.requests: list[dict[str, Any]] = []
+        self.urls: list[str] = []
+        self.stream_kwargs: list[dict[str, Any]] = []
 
     async def __aenter__(self) -> "_FakeClient":
         return self
@@ -59,15 +66,19 @@ class _FakeClient:
     async def __aexit__(self, *_args: Any) -> bool:
         return False
 
-    async def post(self, *_args: Any, **_kwargs: Any) -> _FakeResponse:
-        self.payloads.append(_kwargs.get("json") or {})
-        response = self._responses[self.calls]
+    async def post(self, url: Any, **kwargs: Any) -> _FakeResponse:
         self.calls += 1
+        self.urls.append(str(url))
+        self.requests.append(kwargs)
+        self.payloads.append(kwargs.get("json") or {})
+        response = self._responses[self.calls - 1]
         if isinstance(response, Exception):
             raise response
         return response
 
-    def stream(self, *_args: Any, **_kwargs: Any) -> _FakeStream:
+    def stream(self, method: str, url: Any, **kwargs: Any) -> _FakeStream:
+        self.urls.append(str(url))
+        self.stream_kwargs.append(kwargs)
         return _FakeStream(self._lines)
 
 
@@ -94,6 +105,12 @@ def _payload(model: str, content: str = "OK") -> dict[str, Any]:
         "choices": [{"message": {"content": content}}],
         "usage": {"prompt_tokens": 5, "completion_tokens": 1},
     }
+
+
+def _audio(data: bytes = b"\x1aE\xdf\xa3payload", name: str = "recording.webm") -> io.BytesIO:
+    buf = io.BytesIO(data)
+    buf.name = name
+    return buf
 
 
 def _unauthorized() -> httpx.HTTPStatusError:
@@ -129,6 +146,20 @@ async def test_complete_returns_litellm_compatible_shape(monkeypatch):
     assert result["cost_usd"] == 0.0
     assert result["pricing_known"] is True
     assert result["logprobs"] is None
+
+
+@pytest.mark.asyncio
+async def test_complete_uses_the_router_per_group_timeout(monkeypatch):
+    client = _FakeClient([_FakeResponse(_payload("qwen/qwen3.8-27b", "OK"))])
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+
+    await cg.CustomGatewayService().complete(
+        messages=[{"role": "user", "content": "hi"}],
+        model="fast_chat",
+        max_tokens=8,
+    )
+
+    assert client.requests[0]["timeout"] == 25.0
 
 
 @pytest.mark.asyncio
@@ -227,9 +258,10 @@ async def test_complete_records_breaker_outcomes(monkeypatch):
         max_tokens=8,
     )
 
-    assert breaker.allowed[:2] == ["fast_chat", "complex_reasoning"]
+    # The shared chain is fast_chat -> large_context -> gemini_free -> ...
+    assert breaker.allowed[:2] == ["fast_chat", "large_context"]
     assert breaker.failures == ["fast_chat"]
-    assert breaker.successes == ["complex_reasoning"]
+    assert breaker.successes == ["large_context"]
 
 
 @pytest.mark.asyncio
@@ -281,9 +313,112 @@ async def test_astream_yields_delta_content(monkeypatch):
     assert chunks == ["O", "K"]
 
 
-def test_fallback_chain_has_no_duplicate_primary():
+@pytest.mark.asyncio
+async def test_astream_requests_and_records_provider_usage(monkeypatch):
+    from backend.app.infrastructure.ai import litellm_client as lc
+
+    monkeypatch.setattr(lc, "_supports_stream_options", lambda _group: True)
+    recorded: dict[str, Any] = {}
+    monkeypatch.setattr(cg, "record_provider_usage", lambda **kwargs: recorded.update(kwargs))
+
+    lines = [
+        'data: {"model": "qwen/qwen3.8-27b", "choices": [{"delta": {"content": "O"}}]}',
+        'data: {"model": "qwen/qwen3.8-27b", "choices": [{"delta": {"content": "K"}}]}',
+        'data: {"model": "qwen/qwen3.8-27b", "choices": [], "usage": {"prompt_tokens": 7, "completion_tokens": 3}}',
+        "data: [DONE]",
+    ]
+    client = _FakeClient([], lines=lines)
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+
+    chunks = [
+        chunk
+        async for chunk in cg.CustomGatewayService().astream(
+            messages=[{"role": "user", "content": "hi"}],
+            model="fast_chat",
+            max_tokens=8,
+        )
+    ]
+
+    assert chunks == ["O", "K"]
+    assert client.stream_kwargs[0]["json"]["stream_options"] == {"include_usage": True}
+    assert recorded == {"prompt_tokens": 7, "cached_tokens": 0}
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audio_uses_the_groq_openai_endpoint(monkeypatch):
+    client = _FakeClient([_FakeResponse({"text": "hello from groq"})])
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+
+    text = await cg.CustomGatewayService().transcribe_audio(_audio())
+
+    assert text == "hello from groq"
+    assert client.urls[0].endswith("/audio/transcriptions")
+    assert client.requests[0]["data"]["model"] == "whisper-large-v3"
+    assert client.requests[0]["files"]["file"][0] == "recording.webm"
+    assert client.requests[0]["files"]["file"][2] == "audio/webm"
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audio_falls_back_to_gemini_native(monkeypatch):
+    client = _FakeClient(
+        [
+            RuntimeError("groq down"),
+            _FakeResponse({"candidates": [{"content": {"parts": [{"text": "hello from gemini"}]}}]}),
+        ]
+    )
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+
+    text = await cg.CustomGatewayService().transcribe_audio(_audio())
+
+    assert text == "hello from gemini"
+    assert client.urls[1].endswith(":generateContent")
+    assert client.requests[1]["headers"]["x-goog-api-key"] == "test-key"
+    assert "inline_data" in client.requests[1]["json"]["contents"][0]["parts"][1]
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audio_disabled_fallback_reraises(monkeypatch):
+    monkeypatch.setattr(cg.settings, "STT_FALLBACK_ENABLED", False)
+    client = _FakeClient([RuntimeError("groq down")])
+    monkeypatch.setattr(cg.httpx, "AsyncClient", lambda **_kwargs: client)
+
+    with pytest.raises(RuntimeError, match="groq down"):
+        await cg.CustomGatewayService().transcribe_audio(_audio())
+
+
+@pytest.mark.asyncio
+async def test_synthesize_speech_uses_the_shared_edge_tts_helper(monkeypatch):
+    import edge_tts
+
+    class FakeCommunicate:
+        def __init__(self, text, voice):
+            self.text = text
+            self.voice = voice
+
+        async def stream(self):
+            yield {"type": "audio", "data": b"\x00a"}
+            yield {"type": "audio", "data": b"\x00b"}
+
+    monkeypatch.setattr(edge_tts, "Communicate", FakeCommunicate)
+
+    audio = await cg.CustomGatewayService().synthesize_speech("hello")
+
+    assert audio == b"\x00a\x00b"
+
+
+def test_chat_fallback_chain_matches_litellm_and_has_no_duplicates():
     service = cg.CustomGatewayService()
-    for group in cg._FALLBACKS:
+    for group in CHAT_FALLBACK_GROUPS:
         attempts = service._attempt_groups(group)
         assert attempts[0] == group
         assert len(attempts) == len(set(attempts))
+    # fast_chat is not itself in the fallback tuple, so its chain is the tuple
+    # verbatim after the primary.
+    assert service._attempt_groups("fast_chat")[1:] == list(CHAT_FALLBACK_GROUPS)
+
+
+def test_count_tokens_matches_the_litellm_service():
+    from backend.app.infrastructure.ai.litellm_client import litellm_service
+
+    text = "hello world, this is a token count parity check."
+    assert cg.CustomGatewayService().count_tokens(text) == litellm_service.count_tokens(text)

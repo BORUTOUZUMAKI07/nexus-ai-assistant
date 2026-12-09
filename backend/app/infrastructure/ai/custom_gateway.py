@@ -1,31 +1,45 @@
-"""Small custom LLM gateway PoC (OpenAI-compatible).
+"""Custom OpenAI-compatible LLM gateway with full parity to the LiteLLM path.
 
-This is an intentionally small, benchmarkable alternative to the in-process
-LiteLLM Router. It keeps the same `ai_client` interface used by Nexus code:
-`complete`, `completion`, `astream`, `stream_completion`, `synthesize_speech`,
-`stream_speech`, and `transcribe_audio`.
+This is a benchmarkable alternative to the in-process LiteLLM Router, not a
+thin wrapper around it. It implements the same ``ai_client`` surface Nexus
+actually calls -- ``complete``, ``completion``, ``astream``,
+``stream_completion``, ``transcribe_audio``, ``synthesize_speech``,
+``stream_speech`` and ``count_tokens`` -- without importing LiteLLM for any of
+the runtime behaviour (LiteLLM is only consulted for the tokenizer/cost table).
 
-What it does (PoC scope):
-- routes model/group names using the same group->model mapping as litellm_client
-- calls OpenAI-compatible chat-completions endpoints (Groq/OpenRouter/Gemini)
-  through one pooled ``httpx.AsyncClient`` (connection reuse across calls)
-- applies ordered fallback across model groups on error/empty output, and skips
-  the rest of a provider's groups once that provider fails fatally (bad key /
-  unreachable), so an auth failure does not burn every Groq group
-- respects the same circuit breaker + in-flight bulkhead as LiteLLM, so a dead
-  group is skipped during its cooldown
+What it does:
+- routes model/group names with the same group->model mapping as litellm_client
+- calls the providers' OpenAI-compatible chat-completions endpoints
+  (Groq/OpenRouter/Gemini) through one pooled ``httpx.AsyncClient``
+- executes the *same* ordered fallback chain as ``LiteLLMService``
+  (``CHAT_FALLBACK_GROUPS``), and skips the rest of a provider's groups once that
+  provider fails fatally (bad key / unreachable)
+- respects the same circuit breaker + in-flight bulkhead as LiteLLM, and uses
+  the per-group timeouts declared in the Router's model list
+- reports provider usage on streaming calls when the provider advertises
+  ``stream_options``, falling back to the chars/4 estimate otherwise
+- transcribes audio directly: Groq Whisper through the OpenAI-compatible
+  ``/audio/transcriptions`` endpoint, then Gemini's native ``generateContent``
+  for the same free fallback the LiteLLM path uses
+- synthesizes/streams speech through the shared edge-tts helper
+  (``infrastructure/ai/speech.py``) -- edge-tts is provider-agnostic and
+  key-less, so this is the same engine LiteLLM uses, not a delegation to it
 - optional bounded in-process cache for deterministic (temperature 0) calls,
   gated by ``LLM_GATEWAY_CACHE_ENABLED`` (off by default)
 - logs latency, token usage, estimated cost with provenance, and fallback events
 - respects BYOK keys via the existing ContextVar bridge
 
-What it does NOT do (LiteLLM still does more):
-- no weighted load balancing, per-deployment RPM/TPM budgets, or the rest of the
-  Router policy surface. Use `LLM_GATEWAY=litellm` for production.
+What it deliberately does not do (why LiteLLM stays the default):
+- no weighted load balancing, per-deployment RPM/TPM budgets, retry/backoff
+  policy, or the rest of the Router policy surface
+- the opt-in cache is process-local, not a shared Redis cache (the API layer's
+  ResponseCache already covers chat for both gateways)
 """
 
 from __future__ import annotations
 
+import asyncio
+import base64
 import hashlib
 import json
 import time
@@ -38,13 +52,19 @@ import litellm
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
 from backend.app.core.spend import BudgetExhaustedError, budget_exhausted, charge_tokens, record_provider_usage
+from backend.app.infrastructure.ai.speech import (
+    stream_speech as _tts_stream,
+)
+from backend.app.infrastructure.ai.speech import (
+    synthesize_speech as _tts_synthesize,
+)
 from backend.app.infrastructure.resilience.guards import CircuitBreaker, InFlightLimiter
 from backend.app.services.llm.byok import get_byok_key
 from backend.app.services.llm.text_cleanup import strip_model_artifacts
 from backend.app.services.observability.fallbacks import count_fallback
 
-# NOTE: helpers are imported lazily from litellm_client inside methods where
-# needed to avoid a circular import (litellm_client selects this gateway).
+# NOTE: routing helpers are imported lazily from litellm_client inside methods
+# where needed to avoid a circular import (litellm_client selects this gateway).
 
 # OpenAI-compatible chat-completions endpoints (official docs patterns).
 _PROVIDER_BASE_URLS: dict[str, str] = {
@@ -54,20 +74,27 @@ _PROVIDER_BASE_URLS: dict[str, str] = {
     "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
 }
 
-# Keep fallback behavior explicit and small; mirrors the intent of router.fallbacks.
-_FALLBACKS: dict[str, list[str]] = {
-    "fast_chat": ["complex_reasoning", "large_context", "gemini_free", "vision_analysis", "liquid_fallback"],
-    "complex_reasoning": ["fast_chat", "large_context", "gemini_free", "vision_analysis", "liquid_fallback"],
-    "large_context": ["complex_reasoning", "fast_chat", "gemini_free", "vision_analysis", "liquid_fallback"],
-    "vision_analysis": ["gemini_free", "vision_fallback", "fast_chat", "complex_reasoning"],
-    "vision_fallback": ["gemini_free", "fast_chat", "complex_reasoning"],
-    "gemini_free": ["fast_chat", "complex_reasoning", "large_context"],
-    "liquid_fallback": ["fast_chat", "complex_reasoning"],
+# Gemini's native REST host, used only for the STT fallback: the
+# OpenAI-compatibility layer is chat-shaped and does not take audio uploads,
+# while `generateContent` accepts inline audio bytes.
+_GEMINI_NATIVE_BASE = "https://generativelanguage.googleapis.com/v1beta"
+
+# Per-group request timeouts, mirroring the `timeout` values in the Router's
+# model_list. Keeping these in sync matters: a fallback group with a tighter
+# quota must not inherit the primary's longer budget and stall the chain.
+_GROUP_TIMEOUTS: dict[str, float] = {
+    "fast_chat": 25.0,
+    "complex_reasoning": 30.0,
+    "large_context": 30.0,
+    "vision_analysis": 30.0,
+    "vision_fallback": 25.0,
+    "liquid_fallback": 20.0,
+    "gemini_free": 30.0,
 }
 
 # Cache bounds for the opt-in deterministic-response cache. Deliberately small:
-# this is a PoC cache, not a replacement for the Redis ResponseCache the API
-# layer already runs above the gateway for both implementations.
+# this is a process-local cache, not a replacement for the Redis ResponseCache
+# the API layer already runs above the gateway for both implementations.
 _CACHE_MAX_ENTRIES = 256
 _CACHE_TTL_SECONDS = 300.0
 
@@ -132,6 +159,13 @@ def _cached_tokens(usage: Any) -> int:
     return 0
 
 
+def _usage_tokens(usage: Any) -> tuple[int, int]:
+    """(prompt_tokens, completion_tokens) from a plain usage dict."""
+    if not isinstance(usage, dict):
+        return (0, 0)
+    return (int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0))
+
+
 def _provider_fatal(exc: Exception) -> bool:
     """True when the provider, not just this model group, is unusable.
 
@@ -168,6 +202,13 @@ def _cache_key(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def _request_model(provider: str, provider_model: str) -> str:
+    """Strip the router's provider prefix to the slug the provider expects."""
+    if provider == "openrouter":
+        return provider_model.removeprefix("openrouter/")
+    return provider_model.split("/", 1)[-1] if "/" in provider_model else provider_model
+
+
 class _CompletionCache:
     """Bounded, TTL'd exact-match cache for deterministic completions."""
 
@@ -198,7 +239,7 @@ class _CompletionCache:
 
 
 class CustomGatewayService:
-    """Minimal OpenAI-compatible gateway with routing/fallback/observability."""
+    """OpenAI-compatible gateway with routing/fallback/speech parity."""
 
     def __init__(
         self,
@@ -242,8 +283,12 @@ class CustomGatewayService:
                 pass
 
     def _attempt_groups(self, group: str) -> list[str]:
-        fallbacks = _FALLBACKS.get(group, [])
-        return [group] + [g for g in fallbacks if g != group]
+        from .litellm_client import CHAT_FALLBACK_GROUPS
+
+        return [group] + [g for g in CHAT_FALLBACK_GROUPS if g != group]
+
+    def _group_timeout(self, group: str) -> float:
+        return _GROUP_TIMEOUTS.get(group, self.timeout_seconds)
 
     async def complete(
         self,
@@ -259,6 +304,7 @@ class CustomGatewayService:
         top_logprobs: int = 0,
     ) -> dict[str, Any]:
         from .litellm_client import (
+            _GROUP_NAMES,
             _extract_logprobs,
             _last_resolved_model,
             _normalize_messages,
@@ -317,9 +363,7 @@ class CustomGatewayService:
                 continue
 
             payload: dict[str, Any] = {
-                "model": provider_model.split("/", 1)[-1]
-                if provider != "openrouter"
-                else provider_model.removeprefix("openrouter/"),
+                "model": _request_model(provider, provider_model),
                 "messages": _normalize_messages(messages),
                 "temperature": temperature,
                 "max_tokens": min(max(max_tokens, 1), 1000)
@@ -335,7 +379,12 @@ class CustomGatewayService:
             headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
             try:
                 async with self._in_flight.acquire(attempt_group):
-                    resp = await client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
+                    resp = await client.post(
+                        f"{base_url}/chat/completions",
+                        headers=headers,
+                        json=payload,
+                        timeout=self._group_timeout(attempt_group),
+                    )
                     resp.raise_for_status()
                     data = resp.json()
             except Exception as exc:
@@ -358,8 +407,7 @@ class CustomGatewayService:
             content = strip_model_artifacts((message or {}).get("content") or "")
             tool_calls = (message or {}).get("tool_calls")
             usage = data.get("usage") or {}
-            prompt_tokens = int(usage.get("prompt_tokens") or 0)
-            completion_tokens = int(usage.get("completion_tokens") or 0)
+            prompt_tokens, completion_tokens = _usage_tokens(usage)
             total_tokens = prompt_tokens + completion_tokens
             cached_tokens = _cached_tokens(usage)
             cost, pricing_known = _cost_usd(provider_model, prompt_tokens, completion_tokens)
@@ -378,7 +426,7 @@ class CustomGatewayService:
 
             resolved_name = str(data.get("model") or provider_model)
             resolved_group = resolve_model_group(resolved_name)
-            if resolved_group != group:
+            if resolved_group in _GROUP_NAMES and resolved_group != group:
                 logger.warning(
                     "llm_provider_fallback",
                     model=group,
@@ -468,8 +516,10 @@ class CustomGatewayService:
         user_id: str | None = None,
     ) -> AsyncGenerator[str, None]:
         from .litellm_client import (
+            _GROUP_NAMES,
             _last_resolved_model,
             _normalize_messages,
+            _supports_stream_options,
             resolve_model_group,
             resolve_provider,
             resolve_provider_model,
@@ -507,10 +557,8 @@ class CustomGatewayService:
             if not base_url or not api_key:
                 exhausted_providers.add(provider)
                 continue
-            payload = {
-                "model": provider_model.split("/", 1)[-1]
-                if provider != "openrouter"
-                else provider_model.removeprefix("openrouter/"),
+            payload: dict[str, Any] = {
+                "model": _request_model(provider, provider_model),
                 "messages": _normalize_messages(messages),
                 "temperature": temperature,
                 "max_tokens": min(max(max_tokens, 1), 1000)
@@ -518,12 +566,23 @@ class CustomGatewayService:
                 else max_tokens,
                 "stream": True,
             }
+            # Ask for provider-reported usage when this group advertises the
+            # parameter; otherwise the honest chars/4 estimate stands.
+            if _supports_stream_options(attempt_group):
+                payload["stream_options"] = {"include_usage": True}
+
             headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
             streamed = 0
+            streamed_usage: dict[str, Any] | None = None
+            resolved_name = provider_model
             try:
                 async with self._in_flight.acquire(attempt_group):
                     async with self._client().stream(
-                        "POST", f"{base_url}/chat/completions", headers=headers, json=payload
+                        "POST",
+                        f"{base_url}/chat/completions",
+                        headers=headers,
+                        json=payload,
+                        timeout=self._group_timeout(attempt_group),
                     ) as resp:
                         resp.raise_for_status()
                         async for line in resp.aiter_lines():
@@ -536,6 +595,11 @@ class CustomGatewayService:
                                 chunk = json.loads(data)
                             except Exception:
                                 continue
+                            if chunk.get("model"):
+                                resolved_name = str(chunk["model"])
+                            usage = chunk.get("usage")
+                            if isinstance(usage, dict):
+                                streamed_usage = usage
                             delta = (((chunk.get("choices") or [{}])[0]).get("delta") or {}).get("content") or ""
                             if delta:
                                 streamed += len(delta)
@@ -562,13 +626,33 @@ class CustomGatewayService:
                 last_exc = RuntimeError("Empty stream")
                 continue
             await self._breaker.record_success(attempt_group)
-            charge_tokens((streamed + 3) // 4)
-            _last_resolved_model.set(provider_model)
+
+            if streamed_usage:
+                prompt_tokens, completion_tokens = _usage_tokens(streamed_usage)
+                record_provider_usage(
+                    prompt_tokens=prompt_tokens,
+                    cached_tokens=_cached_tokens(streamed_usage),
+                )
+                charge_tokens(prompt_tokens + completion_tokens)
+            else:
+                charge_tokens((streamed + 3) // 4)
+
+            resolved_group = resolve_model_group(resolved_name)
+            if resolved_group in _GROUP_NAMES and resolved_group != group:
+                logger.warning(
+                    "llm_provider_fallback",
+                    model=group,
+                    resolved=resolved_name,
+                    resolved_group=resolved_group,
+                    gateway="custom",
+                )
+                count_fallback("llm_provider_fallback")
+            _last_resolved_model.set(resolved_name)
             logger.info(
                 "llm_stream_ok",
                 gateway="custom",
                 model=group,
-                resolved=provider_model,
+                resolved=resolved_name,
                 provider=provider,
                 duration_ms=int((time.perf_counter() - start) * 1000),
                 chars=streamed,
@@ -588,21 +672,125 @@ class CustomGatewayService:
         async for chunk in self.astream(messages=messages, model=model, temperature=temperature, max_tokens=max_tokens):
             yield chunk
 
+    # ── Speech-to-text ───────────────────────────────────────────────────────
     async def transcribe_audio(self, audio_file: Any, model: str | None = None) -> str:
-        # Reuse the existing LiteLLM-based STT path for now (small PoC scope).
-        from .litellm_client import litellm_service
+        """Transcribe audio with Groq Whisper, falling back to Gemini.
 
-        return await litellm_service.transcribe_audio(audio_file=audio_file, model=model)
+        Mirrors ``LiteLLMService.transcribe_audio``: Groq is the primary free
+        provider, and when it fails the same bytes are retried on Gemini's
+        multimodal path so a Groq egress/rate failure cannot take STT down on
+        its own. The file is read once up front, so the fallback sees the same
+        bytes even after the primary consumed the stream.
+        """
+        raw, filename, mime = self._read_audio(audio_file)
+        primary = model or settings.STT_PRIMARY_MODEL
+        try:
+            return await asyncio.wait_for(
+                self._transcribe_groq(raw, filename, mime, primary),
+                settings.STT_PRIMARY_TIMEOUT_SECONDS,
+            )
+        except Exception as exc:
+            logger.warning(
+                "custom_gateway_transcription_primary_failed",
+                provider="groq",
+                model=primary,
+                error_type=type(exc).__name__,
+                gateway="custom",
+            )
+            if not settings.STT_FALLBACK_ENABLED:
+                raise
+            return await self._transcribe_via_gemini(raw, mime)
 
+    @staticmethod
+    def _read_audio(audio_file: Any) -> tuple[bytes, str, str]:
+        """Read the upload once and derive its filename + MIME type."""
+        from .litellm_client import _audio_mime_type
+
+        filename = getattr(audio_file, "name", None) or "recording.webm"
+        if hasattr(audio_file, "seek"):
+            audio_file.seek(0)
+        raw = audio_file.read() if hasattr(audio_file, "read") else audio_file
+        if isinstance(raw, str):  # pragma: no cover - defensive
+            raw = raw.encode("utf-8")
+        if not raw:
+            raise RuntimeError("Empty audio recording received")
+        return raw, filename, _audio_mime_type(filename)
+
+    async def _transcribe_groq(self, raw: bytes, filename: str, mime: str, model: str) -> str:
+        """Groq Whisper via its OpenAI-compatible ``/audio/transcriptions``."""
+        api_key = _provider_api_key("groq")
+        if not api_key:
+            raise RuntimeError("GROQ_API_KEY is not configured for speech-to-text")
+        provider_model = model.split("/", 1)[-1] if "/" in model else model
+        resp = await self._client().post(
+            f"{_PROVIDER_BASE_URLS['groq']}/audio/transcriptions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            files={"file": (filename, raw, mime)},
+            data={"model": provider_model, "response_format": "json"},
+            timeout=settings.STT_PRIMARY_TIMEOUT_SECONDS,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        text = payload.get("text") if isinstance(payload, dict) else None
+        return str(text or "").strip()
+
+    async def _transcribe_via_gemini(self, raw: bytes, mime: str) -> str:
+        """Gemini native ``generateContent`` fallback with audio inline.
+
+        The OpenAI-compatibility endpoint is chat-shaped and does not accept an
+        audio upload, so the fallback speaks the native REST API directly. This
+        is the same model the LiteLLM path falls back to.
+        """
+        from .litellm_client import _TRANSCRIBE_PROMPT
+
+        api_key = _provider_api_key("gemini")
+        if not api_key:
+            raise RuntimeError("audio transcription failed and no GEMINI_API_KEY is configured for the fallback")
+        model = settings.STT_FALLBACK_MODEL
+        model_id = model.split("/", 1)[-1] if "/" in model else model
+        body = {
+            "contents": [
+                {
+                    "parts": [
+                        {"text": _TRANSCRIBE_PROMPT},
+                        {
+                            "inline_data": {
+                                "mime_type": mime,
+                                "data": base64.b64encode(raw).decode("ascii"),
+                            }
+                        },
+                    ]
+                }
+            ]
+        }
+        try:
+            resp = await self._client().post(
+                f"{_GEMINI_NATIVE_BASE}/models/{model_id}:generateContent",
+                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                json=body,
+                timeout=settings.STT_FALLBACK_TIMEOUT_SECONDS,
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+        except Exception as exc:
+            logger.error(
+                "custom_gateway_transcription_fallback_failed",
+                error_type=type(exc).__name__,
+                gateway="custom",
+            )
+            raise
+        candidates = payload.get("candidates") if isinstance(payload, dict) else None
+        if not candidates:
+            return ""
+        parts = ((candidates[0] or {}).get("content") or {}).get("parts") or []
+        return "".join(str(part.get("text") or "") for part in parts if isinstance(part, dict)).strip()
+
+    # ── Text-to-speech (shared edge-tts helper, not a LiteLLM delegation) ────
     async def synthesize_speech(self, text: str, voice: str | None = None, model: str | None = None) -> bytes:
-        from .litellm_client import litellm_service
-
-        return await litellm_service.synthesize_speech(text=text, voice=voice, model=model)
+        return await _tts_synthesize(text, voice=voice)
 
     async def stream_speech(self, text: str, voice: str | None = None, model: str | None = None):
-        from .litellm_client import litellm_service
-
-        async for chunk in litellm_service.stream_speech(text=text, voice=voice, model=model):
+        async for chunk in _tts_stream(text, voice=voice):
             yield chunk
 
     def count_tokens(self, text: str, model: str = "complex_reasoning") -> int:

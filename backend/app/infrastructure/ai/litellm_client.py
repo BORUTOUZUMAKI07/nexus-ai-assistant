@@ -13,6 +13,15 @@ from backend.app.core.spend import (
     charge_tokens,
     record_provider_usage,
 )
+from backend.app.infrastructure.ai.speech import (
+    stream_speech as _tts_stream,
+)
+from backend.app.infrastructure.ai.speech import (
+    synthesize_speech as _tts_synthesize,
+)
+from backend.app.infrastructure.ai.speech import (
+    tts_media_type as tts_media_type,
+)
 from backend.app.infrastructure.resilience.guards import CircuitBreaker, InFlightLimiter
 from backend.app.services.llm.byok import get_byok_key
 from backend.app.services.llm.text_cleanup import strip_model_artifacts
@@ -582,37 +591,9 @@ def get_last_resolved_model() -> str | None:
     return _last_resolved_model.get()
 
 
-# The only TTS engine this codebase ships, and the only container edge-tts can
-# emit. Both were declared as settings (TTS_MODEL, TTS_FORMAT) and read by
-# nothing, so pointing them at anything else was silently a no-op.
-_TTS_ENGINES = {"edge-tts"}
-_TTS_MEDIA_TYPES = {"mp3": "audio/mpeg"}
-
-
-def tts_media_type() -> str:
-    """Validate the configured TTS engine/format and return the HTTP media type.
-
-    edge-tts streams a single fixed encoding (24 kHz, 48 kbit/s, mono MP3) and
-    offers no model selection, so these two settings cannot in fact steer the
-    output. What they can do is be checked: rather than accept a value and
-    quietly ignore it, an unsupported engine or format is rejected with a
-    message naming the supported ones. That is the difference between a
-    misconfiguration that is visible and one that is not.
-    """
-    engine = (settings.TTS_MODEL or "").strip().lower()
-    fmt = (settings.TTS_FORMAT or "").strip().lower().lstrip(".")
-
-    if engine not in _TTS_ENGINES:
-        raise ValueError(
-            f"TTS_MODEL={settings.TTS_MODEL!r} is not a supported TTS engine. "
-            f"Supported: {', '.join(sorted(_TTS_ENGINES))}."
-        )
-    if fmt not in _TTS_MEDIA_TYPES:
-        raise ValueError(
-            f"TTS_FORMAT={settings.TTS_FORMAT!r} is not a format edge-tts can "
-            f"produce. Supported: {', '.join(sorted(_TTS_MEDIA_TYPES))}."
-        )
-    return _TTS_MEDIA_TYPES[fmt]
+# TTS lives in ``infrastructure/ai/speech.py``: edge-tts is provider-agnostic
+# (free, key-less, not an LLM call), so both gateways use the same helpers and
+# ``tts_media_type`` is re-exported above for the audio router.
 
 
 # ── Speech-to-text audio MIME types ──────────────────────────────────────────
@@ -683,6 +664,19 @@ router = Router(
     timeout=25,
 )
 
+# The ordered chat fallback chain shared by ``complete``/``astream`` and the
+# custom gateway. Keeping one definition matters: the two implementations drifted
+# once (the custom copy omitted ``vision_fallback`` and used per-group maps the
+# LiteLLM service never actually executed), so a benchmark was comparing two
+# different policies. This tuple is the policy.
+CHAT_FALLBACK_GROUPS: tuple[str, ...] = (
+    "large_context",
+    "gemini_free",
+    "vision_analysis",
+    "vision_fallback",
+    "liquid_fallback",
+)
+
 # Resilience guards (HLD: circuit breaker + bulkhead in-flight cap), keyed per
 # model group. A dead provider trips its group's breaker so later requests skip
 # that group immediately instead of grinding through every fallback; the
@@ -691,9 +685,8 @@ router = Router(
 _llm_breaker = CircuitBreaker(failure_threshold=5, open_timeout_seconds=60.0)
 _llm_in_flight = InFlightLimiter(max_in_flight=8)
 
-# TTS edge-tts opens a websocket to Microsoft; bound concurrent calls and
-# per-call duration so a hung websocket cannot occupy a worker indefinitely.
-_tts_in_flight = InFlightLimiter(max_in_flight=settings.TTS_MAX_CONCURRENT)
+# The TTS concurrency cap and timeout live with the shared edge-tts helpers in
+# ``infrastructure/ai/speech.py`` so every gateway shares one process-wide cap.
 
 
 class LiteLLMService:
@@ -791,14 +784,7 @@ class LiteLLMService:
         # because it is the most available free slug; `vision_fallback` is included so an
         # empty reply from the Gemini vision primary still gets a real vision
         # retry rather than dropping straight to a text-only group.
-        _fallback_groups = [
-            "large_context",
-            "gemini_free",
-            "vision_analysis",
-            "vision_fallback",
-            "liquid_fallback",
-        ]
-        _attempt_groups = [group] + [g for g in _fallback_groups if g != group]
+        _attempt_groups = [group] + [g for g in CHAT_FALLBACK_GROUPS if g != group]
 
         response = None
         last_exc: Exception | None = None
@@ -997,14 +983,7 @@ class LiteLLMService:
 
         # Fallback chain: if the primary group's stream yields no content, try
         # the next group before giving up — same set as complete().
-        _fallback_groups = [
-            "large_context",
-            "gemini_free",
-            "vision_analysis",
-            "vision_fallback",
-            "liquid_fallback",
-        ]
-        _attempt_groups = [group] + [g for g in _fallback_groups if g != group]
+        _attempt_groups = [group] + [g for g in CHAT_FALLBACK_GROUPS if g != group]
 
         _streamed_chars = 0
         _resolved_name = ""
@@ -1240,35 +1219,13 @@ class LiteLLMService:
         voice: str | None = None,
         model: str | None = None,
     ) -> bytes:
-        """
-        Text-to-speech via Microsoft Edge neural voices (edge-tts) — free and
-        key-less: no provider key or billing is ever required. `voice` is an
-        edge-tts voice id (default settings.TTS_VOICE). The `model` argument
-        is accepted for API compatibility and ignored; the response is still
-        a raw MP3 byte string so the /audio/speech endpoint contract holds.
+        """Synthesize speech via the shared edge-tts helper.
 
-        The configured TTS engine and format are validated first, so a bad
-        TTS_MODEL/TTS_FORMAT surfaces here instead of being ignored.
+        ``model`` is accepted for API compatibility and ignored: edge-tts has no
+        model selection. See ``infrastructure/ai/speech.py`` for the
+        implementation and the engine/format validation.
         """
-        import edge_tts
-
-        tts_media_type()
-        voice_id = voice or settings.TTS_VOICE
-        async with _tts_in_flight.acquire("tts"):
-            try:
-                async with asyncio.timeout(settings.TTS_TIMEOUT_SECONDS):
-                    communicate = edge_tts.Communicate(text, voice=voice_id)
-                    chunks: list[bytes] = []
-                    async for chunk in communicate.stream():
-                        if chunk.get("type") == "audio":
-                            chunks.append(chunk["data"])
-                    audio = b"".join(chunks)
-                    if not audio:
-                        raise RuntimeError("Edge TTS returned no audio data")
-                    return audio
-            except Exception as exc:
-                logger.error("tts_synthesis_failed", error=str(exc))
-                raise
+        return await _tts_synthesize(text, voice=voice)
 
     async def stream_speech(
         self,
@@ -1276,24 +1233,9 @@ class LiteLLMService:
         voice: str | None = None,
         model: str | None = None,
     ):
-        """
-        Streams speech audio chunks as generated by edge-tts for low-latency
-        sentence-level or chunked playback (<200ms TTFB).
-        """
-        import edge_tts
-
-        tts_media_type()
-        voice_id = voice or settings.TTS_VOICE
-        async with _tts_in_flight.acquire("tts"):
-            try:
-                async with asyncio.timeout(settings.TTS_TIMEOUT_SECONDS):
-                    communicate = edge_tts.Communicate(text, voice=voice_id)
-                    async for chunk in communicate.stream():
-                        if chunk.get("type") == "audio" and chunk.get("data"):
-                            yield chunk["data"]
-            except Exception as exc:
-                logger.error("tts_streaming_failed", error=str(exc))
-                raise
+        """Stream edge-tts audio chunks from the shared helper."""
+        async for chunk in _tts_stream(text, voice=voice):
+            yield chunk
 
     def count_tokens(self, text: str, model: str = "complex_reasoning") -> int:
         """Estimates token count using litellm encoder."""

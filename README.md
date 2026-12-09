@@ -36,7 +36,7 @@ Nexus is a full-stack AI assistant platform built with Next.js and FastAPI. It c
 - Hybrid dense + sparse BM25 retrieval in Qdrant with RRF fusion, FlashRank reranking, MMR diversification, citations, and CRAG routing to web search when local evidence is weak.
 
 **Models, tools & media**
-- LiteLLM-backed model gateway/routing across Groq, Gemini, and OpenRouter, with fast-vs-complex model selection, provider fallback, per-user BYOK, a per-run budget ceiling, and usage/cost telemetry.
+- LiteLLM-backed model gateway/routing across Groq, Gemini, and OpenRouter, with fast-vs-complex model selection, provider fallback, per-user BYOK, a per-run budget ceiling, and usage/cost telemetry. A full-parity custom gateway (`LLM_GATEWAY=custom|hybrid`) implements the same chat, streaming, speech-to-text, text-to-speech, and token-counting surface.
 - E2B Python sandbox for code execution; web search falls back Tavily → Firecrawl → DuckDuckGo; a FastMCP server and client expose and consume tools.
 - Image generation plus speech-to-text and text-to-speech endpoints.
 
@@ -56,7 +56,7 @@ Nexus is a full-stack AI assistant platform built with Next.js and FastAPI. It c
 - **Agent graph execution:** model router + execution-mode routing, bootstrap/planner/orchestrator/subagent/tool/critic/synthesizer/artifact nodes, checkpointed state (Postgres saver / memory fallback), and failure fallbacks.
 - **Safe PWA behavior:** service worker caches only static assets and `/offline`; never caches `/api`, auth, non-GET, streaming, or dynamic data.
 - **Rate limiting that fails safe:** Redis Lua token-bucket/sliding-window limits by route tier, with bounded in-process fallback when Redis is unavailable.
-- **Gateway & ops controls:** LiteLLM model-gateway routing with fallback-aware execution and spend limits, plus a switchable custom OpenAI-compatible gateway PoC (`LLM_GATEWAY=custom|hybrid`) with connection pooling, provider-aware fallback, a shared circuit breaker/bulkhead, and an opt-in deterministic cache, benchmarked against LiteLLM; OpenTelemetry/LangSmith observability, Docker/Render/Vercel deploys, health checks, and GitHub Actions CI gates.
+- **Gateway & ops controls:** LiteLLM model-gateway routing with fallback-aware execution and spend limits, plus a full-parity custom OpenAI-compatible gateway (`LLM_GATEWAY=custom|hybrid`) that implements chat, streaming, speech-to-text (Groq Whisper + Gemini fallback), text-to-speech (shared edge-tts), and token counting behind the same `ai_client` interface — with one shared fallback chain, per-group timeouts, provider-aware short-circuiting, connection pooling, a shared circuit breaker/bulkhead, and an opt-in deterministic cache. Benchmarked end-to-end against LiteLLM (`docs/llm-gateway-eval.md`); OpenTelemetry/LangSmith observability, Docker/Render/Vercel deploys, health checks, and GitHub Actions CI gates.
 
 ## Architecture (system)
 

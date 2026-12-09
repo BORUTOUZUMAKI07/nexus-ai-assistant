@@ -15,7 +15,12 @@ class _FakeGateway:
         self.error = error
         self.complete_calls = 0
         self.stream_calls = 0
+        self.transcribe_calls = 0
+        self.synthesize_calls = 0
+        self.stream_speech_calls = 0
         self.chunks: list[str] = ["a", "b"]
+        self.audio_text = "transcript"
+        self.audio_bytes = b"audio"
 
     async def complete(self, **_kwargs: Any) -> dict[str, Any]:
         self.complete_calls += 1
@@ -36,6 +41,25 @@ class _FakeGateway:
         for chunk in self.chunks:
             yield chunk
 
+    async def transcribe_audio(self, **_kwargs: Any) -> str:
+        self.transcribe_calls += 1
+        if self.error is not None:
+            raise self.error
+        return self.audio_text
+
+    async def synthesize_speech(self, **_kwargs: Any) -> bytes:
+        self.synthesize_calls += 1
+        if self.error is not None:
+            raise self.error
+        return self.audio_bytes
+
+    async def stream_speech(self, **_kwargs: Any) -> AsyncGenerator[bytes, None]:
+        self.stream_speech_calls += 1
+        if self.error is not None:
+            raise self.error
+        yield b"a"
+        yield b"b"
+
     def count_tokens(self, text: str, model: str = "x") -> int:
         return len(text)
 
@@ -45,6 +69,13 @@ class _PartialGateway(_FakeGateway):
         self.stream_calls += 1
         yield "first"
         raise RuntimeError("mid-stream failure")
+
+
+class _PartialSpeechGateway(_FakeGateway):
+    async def stream_speech(self, **_kwargs: Any) -> AsyncGenerator[bytes, None]:
+        self.stream_speech_calls += 1
+        yield b"first"
+        raise RuntimeError("mid-stream speech failure")
 
 
 @pytest.fixture(autouse=True)
@@ -104,6 +135,51 @@ async def test_stream_does_not_replay_after_partial_output():
 
     assert received == ["first"]
     assert fallback.stream_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audio_uses_primary_and_falls_back():
+    primary = _FakeGateway(error=RuntimeError("groq down"))
+    primary.audio_text = "primary transcript"
+    fallback = _FakeGateway()
+    fallback.audio_text = "fallback transcript"
+    gateway = hg.HybridGatewayService(primary=primary, fallback=fallback)
+
+    text = await gateway.transcribe_audio(audio_file=object())
+
+    assert text == "fallback transcript"
+    assert primary.transcribe_calls == 1
+    assert fallback.transcribe_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_synthesize_speech_falls_back_on_error():
+    primary = _FakeGateway(error=RuntimeError("tts down"))
+    primary.audio_bytes = b"primary audio"
+    fallback = _FakeGateway()
+    fallback.audio_bytes = b"fallback audio"
+    gateway = hg.HybridGatewayService(primary=primary, fallback=fallback)
+
+    audio = await gateway.synthesize_speech(text="hello")
+
+    assert audio == b"fallback audio"
+    assert primary.synthesize_calls == 1
+    assert fallback.synthesize_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_stream_speech_does_not_replay_after_partial_output():
+    primary = _PartialSpeechGateway()
+    fallback = _FakeGateway()
+    gateway = hg.HybridGatewayService(primary=primary, fallback=fallback)
+
+    received: list[bytes] = []
+    with pytest.raises(RuntimeError, match="mid-stream speech"):
+        async for chunk in gateway.stream_speech(text="hello"):
+            received.append(chunk)
+
+    assert received == [b"first"]
+    assert fallback.stream_speech_calls == 0
 
 
 def test_count_tokens_delegates_to_fallback():

@@ -9,9 +9,11 @@ normal path, so adding it in front of LiteLLM costs latency on every call.
 Streaming fallback is deliberately conservative. Once the custom gateway has
 yielded a chunk, a mid-stream failure is re-raised instead of restarting on
 LiteLLM, because replaying the request would duplicate already-delivered text.
+The same rule applies to streamed speech.
 
-STT/TTS/token counting delegate to LiteLLM directly; the custom gateway already
-does the same internally.
+Speech is not delegated to LiteLLM any more: the custom gateway implements STT
+(Groq Whisper + Gemini fallback) and TTS (shared edge-tts helper) itself. This
+wrapper tries the primary first for both, and falls back to LiteLLM on failure.
 """
 
 from __future__ import annotations
@@ -170,12 +172,58 @@ class HybridGatewayService:
             yield chunk
 
     async def transcribe_audio(self, audio_file: Any, model: str | None = None) -> str:
-        return await self._fallback.transcribe_audio(audio_file=audio_file, model=model)
+        try:
+            return await self._primary.transcribe_audio(audio_file=audio_file, model=model)
+        except Exception as exc:
+            logger.warning(
+                "hybrid_gateway_audio_primary_failed",
+                operation="stt",
+                error_type=type(exc).__name__,
+                gateway="hybrid",
+            )
+            count_fallback("hybrid_gateway_primary")
+            # The primary may have consumed the upload before failing; rewind so
+            # the LiteLLM path transcribes the same bytes instead of nothing.
+            if hasattr(audio_file, "seek"):
+                audio_file.seek(0)
+            return await self._fallback.transcribe_audio(audio_file=audio_file, model=model)
 
     async def synthesize_speech(self, text: str, voice: str | None = None, model: str | None = None) -> bytes:
-        return await self._fallback.synthesize_speech(text=text, voice=voice, model=model)
+        try:
+            return await self._primary.synthesize_speech(text=text, voice=voice, model=model)
+        except Exception as exc:
+            logger.warning(
+                "hybrid_gateway_audio_primary_failed",
+                operation="tts",
+                error_type=type(exc).__name__,
+                gateway="hybrid",
+            )
+            count_fallback("hybrid_gateway_primary")
+            return await self._fallback.synthesize_speech(text=text, voice=voice, model=model)
 
     async def stream_speech(self, text: str, voice: str | None = None, model: str | None = None):
+        emitted = False
+        try:
+            async for chunk in self._primary.stream_speech(text=text, voice=voice, model=model):
+                emitted = True
+                yield chunk
+            return
+        except Exception as exc:
+            if emitted:
+                logger.warning(
+                    "hybrid_gateway_stream_failed_midstream",
+                    operation="tts",
+                    error_type=type(exc).__name__,
+                    gateway="hybrid",
+                )
+                raise
+            logger.warning(
+                "hybrid_gateway_audio_primary_failed",
+                operation="tts_stream",
+                error_type=type(exc).__name__,
+                gateway="hybrid",
+            )
+            count_fallback("hybrid_gateway_primary")
         async for chunk in self._fallback.stream_speech(text=text, voice=voice, model=model):
             yield chunk
 
