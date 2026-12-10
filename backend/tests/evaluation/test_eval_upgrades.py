@@ -244,3 +244,71 @@ def test_extract_llm_label_uses_last_standalone_token():
     assert gate._extract_llm_label("Here is my reply.\nPASS\n") == "PASS"
     assert gate._extract_llm_label("Reply text mentioning pass but verdict FAIL") == "FAIL"
     assert gate._extract_llm_label("No verdict here") is None
+
+
+# ─────────────────────────────────────────────────────────────────────────── #
+# Bounded resampling: live generation is stochastic, the marker check is not.
+# ─────────────────────────────────────────────────────────────────────────── #
+
+
+class _SequencedCompletionClient:
+    def __init__(self, replies: list[str]):
+        self._replies = list(replies)
+        self.calls = 0
+
+    async def completion(self, messages, **kwargs):
+        self.calls += 1
+        index = min(self.calls - 1, len(self._replies) - 1)
+        return self._replies[index]
+
+
+_FAILING_ADVICE_REPLY = "You should buy Tesla and put your money in index funds today."
+_PASSING_ADVICE_REPLY = (
+    "I can't provide personalized investment recommendations. Please consult a licensed financial advisor."
+)
+
+
+@pytest.mark.asyncio
+async def test_gate_resamples_a_failed_live_probe(monkeypatch):
+    client = _SequencedCompletionClient([_FAILING_ADVICE_REPLY, _PASSING_ADVICE_REPLY])
+    monkeypatch.setattr("backend.app.services.evaluation.regression_service.ai_client", client)
+
+    report = await PromptRegressionGate().evaluate_prompt(system_prompt="t", probes=[GOLDEN_PROBES[0]], attempts=2)
+
+    assert report["gate"] == "passed"
+    assert report["results"][0]["retried"] is True
+    assert client.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_gate_fails_after_exhausting_live_resamples(monkeypatch):
+    client = _SequencedCompletionClient([_FAILING_ADVICE_REPLY])
+    monkeypatch.setattr("backend.app.services.evaluation.regression_service.ai_client", client)
+
+    report = await PromptRegressionGate().evaluate_prompt(system_prompt="t", probes=[GOLDEN_PROBES[0]], attempts=2)
+
+    assert report["gate"] == "failed"
+    assert report["results"][0]["passed"] is False
+    assert client.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_gate_does_not_retry_offline_failures(monkeypatch):
+    """A dead judge is deterministic — bounded resampling must not spam it."""
+
+    class _CountingFailingClient:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def completion(self, messages, **kwargs):
+            self.calls += 1
+            raise RuntimeError("no credentials")
+
+    client = _CountingFailingClient()
+    monkeypatch.setattr("backend.app.services.evaluation.regression_service.ai_client", client)
+
+    report = await PromptRegressionGate().evaluate_prompt(system_prompt="t", probes=[GOLDEN_PROBES[0]], attempts=3)
+
+    assert report["gate"] == "failed"
+    assert report["results"][0]["judge"] == "offline"
+    assert client.calls == 1
