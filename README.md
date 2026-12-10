@@ -10,7 +10,7 @@ Nexus is a full-stack AI assistant platform built with Next.js and FastAPI. It c
 >
 > **Release:** `v1.0.0`
 
-[What it does](#what-it-does) · [Feature tour](#feature-tour) · [Engineering highlights](#engineering-highlights) · [Architecture](#architecture-system) · [Typed decisions](#jev-style-typed-decisions-built-in-house) · [Context Engineering 2.0](#context-engineering-20-assembler) · [Agent graph](#agent-graph-runtime-flow) · [Request lifecycle](#request-lifecycle) · [Knowledge & retrieval](#knowledge--retrieval) · [Security & privacy](#security--privacy) · [Tech stack](#tech-stack) · [Project structure](#project-structure) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Configuration](#configuration) · [Testing](#testing) · [CI quality gates](#ci-quality-gates) · [Deployment](#deployment) · [Docs](#docs)
+[What it does](#what-it-does) · [Feature tour](#feature-tour) · [Engineering highlights](#engineering-highlights) · [Architecture](#architecture-system) · [Typed decisions](#jev-style-typed-decisions-built-in-house) · [Context Engineering 2.0](#context-engineering-20-assembler) · [Agent graph](#agent-graph-runtime-flow) · [Request lifecycle](#request-lifecycle) · [Knowledge & retrieval](#knowledge--retrieval) · [Security & privacy](#security--privacy) · [Tech stack](#tech-stack) · [Project structure](#project-structure) · [Quick start](#quick-start) · [Configuration](#configuration) · [Testing](#testing) · [CI quality gates](#ci-quality-gates) · [Deployment](#deployment) · [Docs](#docs)
 
 ## What it does
 
@@ -226,21 +226,9 @@ frontend/
   src/app/           # Next.js routes + BFF API handlers
   src/features/      # chat, workspace, settings, usage, admin, auth
   src/components/    # layout, shared, PWA, UI primitives
-docs/                # architecture, API, database, deployment, runbooks, screenshots
+docs/                # architecture, API, database, deployment, runbooks
 scripts/, docker/    # local tooling, infra config, typecheck allowlist
 ```
-
-## Screenshots
-
-| Landing | Sign in |
-|---|---|
-| ![Landing page](docs/screenshots/landing.png) | ![Sign in](docs/screenshots/signin.png) |
-
-| Offline fallback |
-|---|
-| ![Offline fallback](docs/screenshots/offline.png) |
-
-<!-- Add chat/settings screenshots from a logged-in session before sharing publicly -->
 
 ## Quick start
 
