@@ -147,7 +147,8 @@ class WeightedDeploymentSelector:
     """
 
     def __init__(self, rng: random.Random | None = None) -> None:
-        self._rng = rng or random.Random()
+        # Non-crypto: used only for weighted load-balancing order, not secrets.
+        self._rng = rng or random.Random()  # nosec B311
 
     def order(self, deployments: Sequence[Deployment]) -> list[Deployment]:
         if len(deployments) <= 1:

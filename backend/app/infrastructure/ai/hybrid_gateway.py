@@ -341,7 +341,8 @@ class HybridGatewayService:
             await asyncio.gather(loser_first, return_exceptions=True)
             try:
                 await loser_gen.aclose()
-            except Exception:
+            # Best-effort cleanup: the losing stream may already be closed/cancelling.
+            except Exception:  # nosec B110
                 pass
 
             yield winner_value
@@ -358,7 +359,8 @@ class HybridGatewayService:
                 if gen is not None:
                     try:
                         await gen.aclose()
-                    except Exception:
+                    # Best-effort cleanup during stream teardown.
+                    except Exception:  # nosec B110
                         pass
 
     async def stream_completion(

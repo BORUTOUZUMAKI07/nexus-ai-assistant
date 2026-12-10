@@ -315,7 +315,8 @@ class CustomGatewayService:
         if client is not None:
             try:
                 await client.aclose()
-            except Exception:
+            # Best-effort cleanup: the client may already be closed or mid-teardown.
+            except Exception:  # nosec B110
                 pass
 
     def _attempt_groups(self, group: str) -> list[str]:
@@ -626,7 +627,8 @@ class CustomGatewayService:
                             c_obj.logprobs = type("LP", (), lp)()
                         normalized_choices.append(c_obj)
                     response_obj.choices = normalized_choices
-                except Exception:
+                # Defensive: keep raw dict choices if shaping fails; payload is still valid.
+                except Exception:  # nosec B110
                     pass
 
                 result = {
@@ -770,7 +772,8 @@ class CustomGatewayService:
                                         break
                                     try:
                                         chunk = json.loads(data)
-                                    except Exception:
+                                    # Malformed/truncated SSE frame; keep reading the stream.
+                                    except Exception:  # nosec B112
                                         continue
                                     if chunk.get("model"):
                                         resolved_name = str(chunk["model"])
