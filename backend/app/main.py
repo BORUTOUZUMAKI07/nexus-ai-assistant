@@ -47,7 +47,7 @@ from backend.app.services.observability.startup_verification import verify_start
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse, ORJSONResponse
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 # 1. Initialize Structured Logging
@@ -519,7 +519,7 @@ app = FastAPI(
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url="/redoc",
-    default_response_class=ORJSONResponse,
+    default_response_class=JSONResponse,
 )
 
 # 1. CORS Middleware
