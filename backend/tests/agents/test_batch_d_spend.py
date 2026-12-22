@@ -6,6 +6,8 @@ the model calls it is supposed to count, and (c) does not reset when a run
 suspends for HITL. Each test fails if its fix is reverted.
 """
 
+from contextlib import contextmanager
+
 import pytest
 from backend.app.core.spend import (
     DEFAULT_STEP_TOKEN_ESTIMATE,
@@ -656,3 +658,105 @@ def nodes_settings():
     from backend.app.agents.orchestrator import nodes
 
     return nodes.settings
+
+
+# -- wiring: the gateway choke points refuse before paying a provider ---------
+
+
+@contextmanager
+def _exhausted_meter():
+    token = bind_spend_meter(limit_tokens=10, limit_steps=1)
+    charge_tokens(10)
+    try:
+        yield
+    finally:
+        reset_spend_meter(token)
+
+
+def _recording_litellm(monkeypatch, calls: list):
+    """A bare LiteLLMService whose provider call records (and forbids) traffic."""
+    from backend.app.infrastructure.ai import litellm_client as lc
+
+    class _Router:
+        async def acompletion(self, **kwargs):
+            calls.append(kwargs)
+            raise AssertionError("provider must not be called after budget exhaustion")
+
+    async def _ok():
+        return True
+
+    client = lc.LiteLLMService.__new__(lc.LiteLLMService)
+    client.router = _Router()
+    client._breaker = type(
+        "_B",
+        (),
+        {
+            "allow": staticmethod(lambda *a: _ok()),
+            "record_success": staticmethod(lambda *a: _ok()),
+        },
+    )()
+    client._in_flight = _NoInflight()
+    return client
+
+
+def test_litellm_complete_refuses_before_calling_the_provider(monkeypatch):
+    """A node that forgets to check is still bounded at the client choke point."""
+    import asyncio
+
+    from backend.app.core.spend import BudgetExhaustedError
+
+    calls: list = []
+    client = _recording_litellm(monkeypatch, calls)
+
+    async def _drive():
+        with _exhausted_meter():
+            with pytest.raises(BudgetExhaustedError):
+                await client.complete(messages=[{"role": "user", "content": "x"}])
+
+    asyncio.run(_drive())
+    assert calls == []
+
+
+def test_litellm_astream_refuses_before_calling_the_provider(monkeypatch):
+    import asyncio
+
+    from backend.app.core.spend import BudgetExhaustedError
+
+    calls: list = []
+    client = _recording_litellm(monkeypatch, calls)
+
+    async def _drive():
+        with _exhausted_meter():
+            with pytest.raises(BudgetExhaustedError):
+                async for _ in client.astream(messages=[{"role": "user", "content": "x"}]):
+                    pass
+
+    asyncio.run(_drive())
+    assert calls == []
+
+
+@pytest.mark.parametrize("method", ["complete", "astream"])
+def test_custom_gateway_refuses_before_opening_http(monkeypatch, method):
+    """The custom gateway enforces the same ceiling on both paths."""
+    import asyncio
+
+    from backend.app.core.spend import BudgetExhaustedError
+    from backend.app.infrastructure.ai import custom_gateway as cg
+
+    gateway = cg.CustomGatewayService()
+
+    def _forbidden(*args, **kwargs):
+        raise AssertionError("HTTP client must not be created after budget exhaustion")
+
+    monkeypatch.setattr(gateway, "_client", _forbidden)
+
+    async def _drive():
+        with _exhausted_meter():
+            with pytest.raises(BudgetExhaustedError):
+                if method == "complete":
+                    await gateway.complete(messages=[{"role": "user", "content": "x"}])
+                else:
+                    async for _ in gateway.astream(messages=[{"role": "user", "content": "x"}]):
+                        pass
+
+    asyncio.run(_drive())

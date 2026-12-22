@@ -33,7 +33,7 @@ import asyncio
 import json
 import operator
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -603,6 +603,49 @@ async def test_closing_the_reader_unsubscribes_it(session_factory, broker):
 
     await reader.aclose()
     assert broker.listener_count(run.id) == 0
+
+
+async def test_an_idle_reader_backs_off_and_uses_one_session_per_poll(session_factory, broker, monkeypatch):
+    """A quiet run must not cost ~4 connection checkouts/second per open tab.
+
+    The tailer backs off exponentially while silent (0.5 -> 2 -> 5 s in
+    production) and issues both the status and event queries in one session.
+    Both properties are asserted here so either regression fails the suite.
+
+    `wait_for` is driven directly rather than by wall-clock sleeping, so the
+    exact delay sequence is checked without depending on scheduler timing.
+    """
+    monkeypatch.setattr("backend.app.services.runs.log.MAX_POLL_SECONDS", 0.32)
+    run = await _new_run(session_factory)
+
+    sessions: list[RecordingRunSession] = []
+    delays: list[float] = []
+
+    def factory():
+        session = RecordingRunSession(session_factory().store)
+        sessions.append(session)
+        return session
+
+    class _StopPollingError(Exception):
+        pass
+
+    async def fake_wait_for(awaitable, timeout=None):
+        awaitable.close()
+        delays.append(timeout)
+        if len(delays) >= 7:
+            raise _StopPollingError
+        raise TimeoutError
+
+    monkeypatch.setattr(asyncio, "wait_for", fake_wait_for)
+
+    with suppress(_StopPollingError):
+        await _collect(tail_run(run.id, session_factory=factory, broker=broker, poll_seconds=0.01))
+
+    assert delays == pytest.approx([0.05, 0.1, 0.2, 0.32, 0.32, 0.32, 0.32])
+    assert len(sessions) == 7, "one initial poll plus one per idle timeout"
+    assert all(len(session.statements) == 2 for session in sessions), (
+        "each idle poll must read status and events in one session"
+    )
 
 
 async def test_the_end_of_run_sentinel_alone_stops_a_reader(session_factory, broker):
